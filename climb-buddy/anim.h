@@ -15,6 +15,8 @@ const int kSpriteW = 80;
 const int kSpriteH = 80;
 const int kBgW = 320;
 const int kBgH = 180;
+// Magenta, native RGB565 (not byte-swapped). pushImage skips this value.
+// The canvas must be setSwapBytes(true); see useNativeRgb565 in play.h.
 const uint16_t kClear = 0xF81F;
 
 struct ArtFrame {

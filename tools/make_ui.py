@@ -453,6 +453,37 @@ def save_strips(theme, kind, part):
     corners.save(OUT_PNG / ("%s_%s_corners.png" % (theme, kind)))
 
 
+def is_lime(r, g, b):
+    # Cave limestone. Skip the bright floor, the god ray, and the dark cracks.
+    if r < 120 or r > 220 or g < 80 or b > 150:
+        return False
+    if g > r + 8 or b > g:
+        return False
+    return r - b > 28
+
+
+def build_limestone(thick, hlen, vlen):
+    im = Image.open(ROOT / "art" / "select" / "cave_select_bg.png").convert("RGB")
+    # Left wall, clear of the lantern and the beam.
+    box = (12, 48, 96, 150)
+    top = hstrip(im, is_lime, box, thick, hlen, 0)
+    bot = hstrip(im, is_lime, box, thick, hlen, thick + 3)
+    left = vstrip(im, is_lime, box, thick, vlen, 0)
+    right = vstrip(im, is_lime, box, thick, vlen, thick + 4)
+    outline = shade(darkest(top + bot), -28)
+    top = bake_h(top, True, outline, "limestone", im)
+    bot = bake_h(bot, False, outline, "limestone", im)
+    left = bake_v(left, True, outline)
+    right = bake_v(right, False, outline)
+    corners = [
+        corner_block(top, left, thick, "TL", outline),
+        corner_block(top, right, thick, "TR", outline),
+        corner_block(bot, left, thick, "BL", outline),
+        corner_block(bot, right, thick, "BR", outline),
+    ]
+    return {"top": top, "bottom": bot, "left": left, "right": right, "corners": corners, "thick": thick}
+
+
 def main():
     OUT_PNG.mkdir(parents=True, exist_ok=True)
     lines = [
@@ -495,6 +526,28 @@ def main():
             stacked = corner_rows
             flat_rows = stacked
             write_rows(lines, "%s_%s_corners" % (theme, kind), flat_rows)
+
+    # Select-screen frame, sampled from the cave. Thinner than the play buttons
+    # so an 18px name plate still has room for one line of text.
+    lime_t, lime_h, lime_v = 5, 300, 220
+    lines.append("const int kLimeSlice = %d;" % lime_t)
+    lines.append("const int kLimeHLen = %d;" % lime_h)
+    lines.append("const int kLimeVLen = %d;" % lime_v)
+    lr, lg, lb = (38, 34, 32)
+    lines.append("const uint16_t limestone_fill = 0x%04X;" % rgb565(lr, lg, lb))
+    lines.append("const uint16_t limestone_confirm = 0x%04X;" % rgb565(32, 48, 34))
+    lines.append("")
+    part = build_limestone(lime_t, lime_h, lime_v)
+    save_strips("limestone", "frame", part)
+    write_rows(lines, "limestone_top", part["top"])
+    write_rows(lines, "limestone_bottom", part["bottom"])
+    write_rows(lines, "limestone_left", part["left"])
+    write_rows(lines, "limestone_right", part["right"])
+    corner_rows = []
+    for block in part["corners"]:
+        corner_rows.extend(block)
+    write_rows(lines, "limestone_corners", corner_rows)
+
     OUT_H.write_text("\n".join(lines) + "\n")
     print("wrote", OUT_H.relative_to(ROOT))
     for theme in THEMES:

@@ -5,7 +5,7 @@
   Tap Attempt or the left side to log an attempt.
   Tap Send or the right side to log a send.
   Tap Log for warm-up, training, endurance, and rest.
-  Hold for half a second to change climber.
+  Hold for half a second to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
 */
@@ -18,7 +18,7 @@
 int happiness = 50;
 int characterIndex = 0;
 int pickIndex = 0;
-bool picking = false;
+int selectMode = kSelectOff;
 int overlay = kOverlayNone;
 int pressed = 0;
 
@@ -31,6 +31,9 @@ int clockDay = 4;
 int clockHour = 12;
 int clockMinute = 0;
 bool needClock = false;
+int clockDown = 0;
+uint32_t clockRepeatAt = 0;
+uint32_t nextRtcAt = 0;
 
 M5Canvas canvas(&M5.Display);
 
@@ -137,46 +140,118 @@ int logRowAt(int y) {
   return (y - top) / kLogRowH;
 }
 
-void nudgeClock(int y, int x) {
-  int dir = x < kMidX ? -1 : 1;
-  int top = kPanelY + kPanelSlice + kClockTitleH;
-  int saveTop = top + kClockFields * kClockRowH;
-  if (y >= saveTop) {
-    m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
-    m5::rtc_time_t time(clockHour, clockMinute, 0);
-    M5.Rtc.setDateTime(&date, &time);
-    int today = todayYmd();
-    rollToToday(happiness, progress, today);
-    remember();
-    needClock = false;
-    overlay = kOverlayNone;
-    return;
+void clampClockDay() {
+  int last = daysInMonth(clockYear, clockMonth);
+  if (clockDay > last) {
+    clockDay = last;
   }
-  if (y < top) {
-    return;
+  if (clockDay < 1) {
+    clockDay = 1;
   }
-  int row = (y - top) / kClockRowH;
-  if (row == 0) {
-    clockYear += dir;
-    if (clockYear < 2024) clockYear = 2024;
-    if (clockYear > 2099) clockYear = 2099;
-  } else if (row == 1) {
-    clockMonth += dir;
-    if (clockMonth < 1) clockMonth = 12;
-    if (clockMonth > 12) clockMonth = 1;
-  } else if (row == 2) {
-    clockDay += dir;
-    if (clockDay < 1) clockDay = 31;
-    if (clockDay > 31) clockDay = 1;
-  } else if (row == 3) {
-    clockHour += dir;
-    if (clockHour < 0) clockHour = 23;
-    if (clockHour > 23) clockHour = 0;
-  } else if (row == 4) {
+}
+
+// field 0 hour, 1 minute, 2 AM/PM, 3 month, 4 day, 5 year.
+// Hour stays on the same side of noon: 12 steps to 1, AM/PM is its own field.
+void stepClock(int field, int dir) {
+  if (field == 0) {
+    bool pm = hourIsPm(clockHour);
+    int hour = hourTo12(clockHour) + dir;
+    if (hour > 12) hour = 1;
+    if (hour < 1) hour = 12;
+    clockHour = hourTo24(hour, pm);
+  } else if (field == 1) {
     clockMinute += dir;
-    if (clockMinute < 0) clockMinute = 59;
     if (clockMinute > 59) clockMinute = 0;
+    if (clockMinute < 0) clockMinute = 59;
+  } else if (field == 2) {
+    clockHour = (clockHour + 12) % 24;
+  } else if (field == 3) {
+    clockMonth += dir;
+    if (clockMonth > 12) clockMonth = 1;
+    if (clockMonth < 1) clockMonth = 12;
+    clampClockDay();
+  } else if (field == 4) {
+    int last = daysInMonth(clockYear, clockMonth);
+    clockDay += dir;
+    if (clockDay > last) clockDay = 1;
+    if (clockDay < 1) clockDay = last;
+  } else if (field == 5) {
+    clockYear += dir;
+    if (clockYear > 2099) clockYear = 2024;
+    if (clockYear < 2024) clockYear = 2099;
+    clampClockDay();
   }
+}
+
+void saveClock() {
+  clampClockDay();
+  m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
+  m5::rtc_time_t time(clockHour, clockMinute, 0);
+  M5.Rtc.setDateTime(&date, &time);
+  int today = todayYmd();
+  rollToToday(happiness, progress, today);
+  remember();
+  needClock = false;
+  clockDown = 0;
+  overlay = kOverlayNone;
+}
+
+void applyClock(int control) {
+  if (control == kClockSave) {
+    saveClock();
+    return;
+  }
+  if (control >= 1 && control <= 6) {
+    stepClock(control - 1, -1);
+  } else if (control >= 7 && control <= 12) {
+    stepClock(control - 7, 1);
+  }
+}
+
+void onClockTouch(uint32_t now) {
+  auto t = M5.Touch.getDetail();
+  if (!t.isPressed()) {
+    clockDown = 0;
+    return;
+  }
+  int control = clockControlAt(t.x, t.y);
+  if (t.wasPressed()) {
+    clockDown = control;
+    if (control) {
+      applyClock(control);
+    }
+    clockRepeatAt = now + 380;
+    return;
+  }
+  if (control != clockDown) {
+    clockDown = control;
+    clockRepeatAt = now + 380;
+    if (control && control != kClockSave) {
+      applyClock(control);
+    }
+    return;
+  }
+  // Hold a + or - and it keeps stepping. SAVE does not repeat.
+  if (control && control != kClockSave && (int32_t)(now - clockRepeatAt) >= 0) {
+    applyClock(control);
+    clockRepeatAt = now + 80;
+  }
+}
+
+void pullRtc(uint32_t now) {
+  if ((int32_t)(now - nextRtcAt) < 0) {
+    return;
+  }
+  nextRtcAt = now + 500;
+  m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
+  if (!dt.date.isValid() || !dt.time.isValid() || dt.date.year < 2024) {
+    return;
+  }
+  clockYear = dt.date.year;
+  clockMonth = dt.date.month;
+  clockDay = dt.date.date;
+  clockHour = dt.time.hours;
+  clockMinute = dt.time.minutes;
 }
 
 void onPlayTap(int x, int y) {
@@ -206,10 +281,28 @@ int buttonAt(int x, int y) {
   return 3;
 }
 
+void confirmSelect() {
+  characterIndex = pickIndex;
+  saveCharacter(characterIndex);
+  selectMode = kSelectOff;
+  cancelAction();
+  // The clock is only asked for on the way in from first boot.
+  if (needClock) {
+    overlay = kOverlayClock;
+  }
+}
+
 void paint(uint32_t now) {
-  int shown = picking ? pickIndex : characterIndex;
-  drawWorld(canvas, shown, happiness, picking, now, overlay, pressed, currentSummary(),
-            clockYear, clockMonth, clockDay, clockHour, clockMinute);
+  if (selectMode != kSelectOff) {
+    int info = selectMode == kSelectInfo ? pickIndex : -1;
+    drawSelect(canvas, now, info);
+    return;
+  }
+  if (overlay != kOverlayClock) {
+    pullRtc(now);
+  }
+  drawWorld(canvas, characterIndex, happiness, false, now, overlay, pressed, currentSummary(),
+            clockYear, clockMonth, clockDay, clockHour, clockMinute, clockDown);
 }
 
 // setup() runs once, when the Core2 powers on or resets.
@@ -225,22 +318,29 @@ void setup() {
     canvas.createSprite(kScreenW, kScreenH);
   }
   canvas.setTextWrap(false);
+  // Art is native RGB565. Without this, pushImage reads it as swap565.
+  useNativeRgb565(canvas);
 
   int saved = loadCharacter();
   if (saved >= 0 && saved < kCharacterCount) {
     characterIndex = saved;
     pickIndex = saved;
   } else {
-    picking = true;
+    selectMode = kSelectGrid;
     pickIndex = 0;
   }
   loadProgress(happiness, progress);
   if (!clockOk()) {
     needClock = true;
-    overlay = kOverlayClock;
   } else {
     rollToToday(happiness, progress, todayYmd());
     remember();
+  }
+  // First boot: choose a climber, then set the clock if it is not set.
+  // A saved climber skips the cave. A valid clock skips the time screen.
+  // Holding later opens the cave again and returns straight to play.
+  if (selectMode == kSelectOff && needClock) {
+    overlay = kOverlayClock;
   }
   paint(millis());
 }
@@ -250,33 +350,35 @@ void loop() {
   M5.update();
   auto t = M5.Touch.getDetail();
 
-  if (overlay == kOverlaySummary) {
+  if (selectMode == kSelectInfo) {
+    if (t.wasPressed()) {
+      int hit = selectInfoAt(t.x, t.y);
+      if (hit == 1) {
+        selectMode = kSelectGrid;
+      } else if (hit == 2) {
+        confirmSelect();
+      }
+    }
+  } else if (selectMode == kSelectGrid) {
+    if (t.wasPressed()) {
+      int who = selectAt(t.x, t.y);
+      if (who >= 0) {
+        pickIndex = who;
+        selectMode = kSelectInfo;
+      }
+    }
+  } else if (overlay == kOverlaySummary) {
     if (t.wasPressed()) {
       session = {};
       overlay = kOverlayNone;
     }
   } else if (overlay == kOverlayClock) {
-    if (t.wasPressed()) {
-      nudgeClock(t.y, t.x);
-    }
+    onClockTouch(millis());
   } else if (overlay == kOverlayLog) {
     if (t.wasPressed()) {
       int row = logRowAt(t.y);
       if (row >= 0) {
         logMenuItem(row);
-      }
-    }
-  } else if (picking) {
-    if (t.wasPressed() && t.y >= kButtonY) {
-      if (t.x < 107) {
-        pickIndex = (pickIndex + kCharacterCount - 1) % kCharacterCount;
-      } else if (t.x < 214) {
-        characterIndex = pickIndex;
-        saveCharacter(characterIndex);
-        picking = false;
-        cancelAction();
-      } else {
-        pickIndex = (pickIndex + 1) % kCharacterCount;
       }
     }
   } else {
@@ -291,7 +393,7 @@ void loop() {
       pressArmed = false;
       pressed = 0;
       pickIndex = characterIndex;
-      picking = true;
+      selectMode = kSelectGrid;
       cancelAction();
     }
     if (t.wasReleased() && pressArmed) {

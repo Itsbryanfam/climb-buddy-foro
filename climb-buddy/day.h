@@ -37,6 +37,47 @@ inline int daysFromCivil(int y, int m, int d) {
   return era * 146097 + (int)doe - 719468;
 }
 
+inline bool isLeapYear(int year) {
+  return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+}
+
+inline int daysInMonth(int year, int month) {
+  static const int days[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  if (month == 2) {
+    return isLeapYear(year) ? 29 : 28;
+  }
+  if (month < 1 || month > 12) {
+    return 31;
+  }
+  return days[month];
+}
+
+// 12-hour face. 12 AM is 0 on the RTC, 12 PM is 12.
+inline int hourTo12(int hour24) {
+  int hour = hour24 % 12;
+  if (hour < 0) {
+    hour += 12;
+  }
+  return hour == 0 ? 12 : hour;
+}
+
+inline bool hourIsPm(int hour24) {
+  return hour24 >= 12;
+}
+
+inline int hourTo24(int hour12, bool pm) {
+  if (hour12 < 1) {
+    hour12 = 1;
+  }
+  if (hour12 > 12) {
+    hour12 = 12;
+  }
+  if (hour12 == 12) {
+    return pm ? 12 : 0;
+  }
+  return pm ? hour12 + 12 : hour12;
+}
+
 inline int packYmd(int y, int m, int d) {
   return y * 10000 + m * 100 + d;
 }

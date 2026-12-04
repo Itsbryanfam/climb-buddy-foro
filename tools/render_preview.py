@@ -282,6 +282,167 @@ def theme_of(name):
     return {"Dusty": "dusty", "Kip": "kip", "Craggy": "craggy", "Momo": "momo"}.get(name, "dusty")
 
 
+def lime_frame(image, x, y, w, h, fill):
+    thick = 5
+    kind = "frame"
+    theme = "limestone"
+    top = Image.open(ART / "ui" / ("%s_%s_top.png" % (theme, kind))).convert("RGB")
+    bottom = Image.open(ART / "ui" / ("%s_%s_bottom.png" % (theme, kind))).convert("RGB")
+    left = Image.open(ART / "ui" / ("%s_%s_left.png" % (theme, kind))).convert("RGB")
+    right = Image.open(ART / "ui" / ("%s_%s_right.png" % (theme, kind))).convert("RGB")
+    corners = Image.open(ART / "ui" / ("%s_%s_corners.png" % (theme, kind))).convert("RGB")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([x, y, x + w - 1, y + h - 1], fill=fill)
+    hw = w - 2 * thick
+    vh = h - 2 * thick
+    hx = min(max(0, x), max(0, top.width - hw))
+    hy = min(max(0, y), max(0, left.height - vh))
+    image.paste(top.crop((hx, 0, hx + hw, thick)), (x + thick, y))
+    image.paste(bottom.crop((hx, 0, hx + hw, thick)), (x + thick, y + h - thick))
+    image.paste(left.crop((0, hy, thick, hy + vh)), (x, y + thick))
+    image.paste(right.crop((0, hy, thick, hy + vh)), (x + w - thick, y + thick))
+    for i, (dx, dy) in enumerate(((0, 0), (w - thick, 0), (0, h - thick), (w - thick, h - thick))):
+        image.paste(corners.crop((i * thick, 0, (i + 1) * thick, thick)), (x + dx, y + dy))
+
+
+def select_sprite(animal, hop=False):
+    if animal == "goat":
+        name = "kip_happy_hop.png" if hop else "kip_happy.png"
+        return Image.open(ART / "select" / name).convert("RGBA")
+    pose = "happy_hop" if hop else "happy"
+    return Image.open(ART / "sprites" / ("%s_%s.png" % (animal, pose))).convert("RGBA")
+
+
+def paste_feet(image, sprite, center, feet):
+    image.paste(sprite, (center - 40, feet - 80), sprite)
+
+
+def paint_select(info=None):
+    """Cave picker. info is an animal key, or None for the row of four."""
+    import json
+    image = Image.open(ART / "select" / "cave_select_bg.png").convert("RGB")
+    animals = ("gecko", "goat", "boulder", "monkey")
+    names = ("DUSTY", "KIP", "CRAGGY", "MOMO")
+    kinds = ("THE GECKO", "THE GOAT", "THE BOULDER", "THE MONKEY")
+    centers = (40, 120, 200, 280)
+    shade = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    pen = ImageDraw.Draw(shade)
+    for center in centers:
+        pen.ellipse([center - 16, 182, center + 16, 190], fill=(28, 18, 8, 100))
+        pen.ellipse([center - 10, 180, center + 10, 188], fill=(28, 18, 8, 70))
+    image = Image.alpha_composite(image.convert("RGBA"), shade).convert("RGB")
+    fill = (38, 34, 32)
+    for animal, name, center in zip(animals, names, centers):
+        paste_feet(image, select_sprite(animal), center, 186)
+        label_x = center - 35
+        lime_frame(image, label_x, 192, 70, 23, fill)
+        pen = ImageDraw.Draw(image)
+        # Inner box is 5px in, 13px tall. Cap is 7px, so the ink starts 3px down.
+        px_text(pen, label_x + 5 + (60 - len(name) * 8) // 2, 192 + 5 + (13 - 7) // 2, name, PIXEL, PAPER)
+    lime_frame(image, 70, 6, 180, 23, fill)
+    pen = ImageDraw.Draw(image)
+    title = "CHOOSE CLIMBER"
+    px_text(pen, 70 + 5 + (170 - len(title) * 8) // 2, 6 + 5 + (13 - 7) // 2, title, PIXEL, GOLD)
+    if info is None:
+        return image.convert("RGB")
+    dim = Image.blend(image, Image.new("RGB", image.size, (0, 0, 0)), 130 / 255)
+    image = dim
+    index = animals.index(info)
+    lime_frame(image, 30, 28, 259, 185, fill)
+    paste_feet(image, select_sprite(info), 160, 116)
+    pen = ImageDraw.Draw(image)
+    mid = 30 + 259 // 2
+    name = names[index]
+    px_text(pen, mid - len(name) * 4, 126, name, PIXEL, GOLD)
+    kind = kinds[index]
+    px_text(pen, mid - len(kind) * 4, 138, kind, PIXEL, (200, 190, 170))
+    blurbs = json.loads((ART / "select" / "blurbs.json").read_text())
+    lines = blurbs[{"gecko": "dusty", "goat": "kip", "boulder": "craggy", "monkey": "momo"}[info]]
+    text_y = 154
+    for line in lines:
+        px_text(pen, mid - len(line) * 4, text_y, line, PIXEL, PAPER)
+        text_y += 11
+    lime_frame(image, 44, 181, 104, 24, fill)
+    lime_frame(image, 172, 181, 104, 24, (32, 48, 34))
+    pen = ImageDraw.Draw(image)
+    px_text(pen, 44 + 5 + (94 - 32) // 2, 181 + 5 + (14 - 7) // 2, "BACK", PIXEL, PAPER)
+    px_text(pen, 172 + 5 + (94 - 56) // 2, 181 + 5 + (14 - 7) // 2, "CONFIRM", PIXEL, (170, 230, 160))
+    return image.convert("RGB")
+
+
+def paint_log(base, theme):
+    image = base.copy()
+    stone_frame(image, theme, "panel", 16, 20, 288, 180, FILLS[theme])
+    pen = ImageDraw.Draw(image)
+    px_text(pen, 34, 33, "Log", PIXEL2, GOLD)
+    menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Done"]
+    for i, item in enumerate(menu):
+        px_text(pen, 34, 46 + i * 24 + (24 - 7) // 2, item, PIXEL, PAPER)
+    return image
+
+
+def paint_summary(base, theme):
+    image = base.copy()
+    stone_frame(image, theme, "panel", 16, 20, 288, 180, FILLS[theme])
+    pen = ImageDraw.Draw(image)
+    px_text(pen, 34, 33, "Session", PIXEL2, GOLD)
+    labels = ["Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"]
+    values = ["4", "2", "1", "1", "0", "1"]
+    value_right = 16 + 288 - 10 - 24
+    pitch = 14
+    for i, (label, value) in enumerate(zip(labels, values)):
+        top = 50 + i * pitch + (pitch - 7) // 2
+        px_text(pen, 34, top, label, PIXEL, PAPER)
+        px_text(pen, value_right - len(value) * 8, top, value, PIXEL, PAPER)
+    today_top = 50 + 6 * pitch + (pitch - 7) // 2
+    px_text(pen, 34, today_top, "Today", PIXEL, GOLD)
+    px_text(pen, value_right - len("+24") * 8, today_top, "+24", PIXEL, GOLD)
+    date = "SEP 30 2026  3:05 PM"
+    px_text(pen, 34, 178 - 20, date, PIXEL, PAPER)
+    close = "Tap to close"
+    px_text(pen, 16 + 10 + (268 - len(close) * 8) // 2, 178, close, PIXEL, GOLD)
+    return image
+
+
+def paint_clock(base, theme, name):
+    """Set-clock screen. Geometry matches clockCell / drawClock in play.h.
+
+    15:05 is drawn as 3:05 PM. Month names and AM/PM match the sketch.
+    """
+    clock = base.copy()
+    pen = ImageDraw.Draw(clock)
+    pen.rectangle([0, 0, W, TOP - 1], fill=(24, 28, 38))
+    px_text(pen, 4, 6, "HAPPY", PIXEL, PAPER)
+    pen.rectangle([48, 6, 93, 13], fill=(60, 64, 78))
+    pen.rectangle([49, 7, 49 + (44 * 80) // 100 - 1, 12], fill=(232, 72, 96))
+    px_text(pen, 98, 6, "80", PIXEL, PAPER)
+    when = "DEC 4 3:05 PM"
+    name_x = W - 4 - len(name) * 8
+    px_text(pen, name_x - 6 - len(when) * 8, 6, when, PIXEL, PAPER)
+    px_text(pen, name_x, 6, name, PIXEL, GOLD)
+    stone_frame(clock, theme, "panel", 16, 20, 288, 180, FILLS[theme])
+    # Same field order as drawClock: time is 0..2 (right), date is 3..5 (left).
+    labels = ["HOUR", "MIN", "AM/PM", "MONTH", "DAY", "YEAR"]
+    values = ["3", "05", "PM", "DEC", "4", "2026"]
+    for i in range(6):
+        col = 1 if i < 3 else 0
+        row_i = i % 3
+        cx = 16 + 10 + col * (130 + 8)
+        cy = 20 + 10 + row_i * 40
+        stone_frame(clock, theme, "btn", cx, cy, 40, 40, FILLS[theme])
+        stone_frame(clock, theme, "btn", cx + 90, cy, 40, 40, FILLS[theme])
+        pen = ImageDraw.Draw(clock)
+        px_text(pen, cx + 16, cy + 16, "-", PIXEL, PAPER)
+        px_text(pen, cx + 90 + 16, cy + 16, "+", PIXEL, PAPER)
+        for text, top, fill in ((labels[i], cy + 11, GOLD), (values[i], cy + 22, PAPER)):
+            tw = len(text) * 8
+            px_text(pen, cx + 40 + (50 - tw) // 2, top, text, PIXEL, fill)
+    stone_frame(clock, theme, "btn", 26, 150, 268, 40, FILLS[theme])
+    pen = ImageDraw.Draw(clock)
+    px_text(pen, 26 + (268 - 32) // 2, 150 + 16, "SAVE", PIXEL, PAPER)
+    return clock
+
+
 def chrome(image, name, happiness, picking=False):
     draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, W, TOP - 1], fill=(24, 28, 38))
@@ -579,37 +740,38 @@ def main():
     print("wrote", path)
 
     # Log menu and session summary, one per rock theme, over the happy scene.
-    menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Done"]
-    summary_lines = ["Attempts  4", "Sends  2", "Warm-ups  1", "Training  1", "Endurance  0", "Rest  1"]
     bars = Image.new("RGB", (W * 3, 40 * 4 * 3), (16, 18, 24))
     for index, (who, row) in enumerate(zip(CAST, stills)):
         theme = PREFIX[who[0]]
-        base = row[2].copy()
-        stone_frame(base, theme, "panel", 16, 20, 288, 180, FILLS[theme])
-        pen = ImageDraw.Draw(base)
-        px_text(pen, 34, 30, "Log", PIXEL2, GOLD)
-        for i, item in enumerate(menu):
-            px_text(pen, 34, 54 + i * 24, item, PIXEL, PAPER)
+        log = paint_log(row[2], theme)
         log_path = OUT / ("%s-log.png" % theme)
-        base.save(log_path)
+        log.save(log_path)
         print("wrote", log_path)
 
-        base = row[2].copy()
-        stone_frame(base, theme, "panel", 16, 20, 288, 180, FILLS[theme])
-        pen = ImageDraw.Draw(base)
-        px_text(pen, 34, 30, "Session", PIXEL2, GOLD)
-        for i, item in enumerate(summary_lines):
-            px_text(pen, 34, 50 + i * 16, item, PIXEL, PAPER)
-        px_text(pen, 34, 50 + 6 * 16 + 2, "Today +24", PIXEL, GOLD)
-        px_text(pen, 34, 20 + 180 - 10 - 14, "Tap to close", PIXEL, GOLD)
+        summary = paint_summary(row[2], theme)
         sum_path = OUT / ("%s-summary.png" % theme)
-        base.save(sum_path)
+        summary.save(sum_path)
         print("wrote", sum_path)
+
+        clock = paint_clock(row[2], theme, who[1])
+        clock_path = OUT / ("%s-clock.png" % theme)
+        clock.save(clock_path)
+        print("wrote", clock_path)
 
         strip = row[2].crop((0, 200, W, 240)).resize((W * 3, 40 * 3), Image.NEAREST)
         bars.paste(strip, (0, index * 40 * 3))
     bars.save(OUT / "buttons.png")
     print("wrote", OUT / "buttons.png")
+
+    select = paint_select()
+    select_path = OUT / "select.png"
+    select.save(select_path)
+    print("wrote", select_path)
+    for animal, key in (("gecko", "dusty"), ("goat", "kip"), ("boulder", "craggy"), ("monkey", "momo")):
+        info = paint_select(animal)
+        info_path = OUT / ("select-info-%s.png" % key)
+        info.save(info_path)
+        print("wrote", info_path)
 
 
 if __name__ == "__main__":
