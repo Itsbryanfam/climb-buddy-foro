@@ -245,9 +245,89 @@ def confetti(draw, cx, feet, tick):
         draw.rectangle([x, TOP + y, x + 1, TOP + y + 1], fill=cols[i % 5])
 
 
+# GFXfont metrics from the same header the Core2 draws. M5GFX top_left
+# puts the bitmap at cursor + (ascent + yOffset). Ascent is 8, so a cap
+# (yOffset -8) starts on the cursor and a letter like g (yOffset -6)
+# starts 2px lower. Pillow's "lt" anchor pins every glyph to the cursor,
+# which is why previews used to sit high on descenders.
+_GFX = None
+_GFX_ASCENT = 8
+
+
+def gfx_font():
+    global _GFX
+    if _GFX is None:
+        text = (ROOT / "climb-buddy" / "generated" / "press_start_2p.h").read_text()
+        bitmap_src = text.split("PressStart2PBitmaps[] = {", 1)[1].split("};", 1)[0]
+        glyph_src = text.split("PressStart2PGlyphs[] = {", 1)[1].split("};", 1)[0]
+        bitmaps = [int(part, 16) for part in re.findall(r"0x([0-9A-Fa-f]{2})", bitmap_src)]
+        glyphs = [
+            tuple(int(part) for part in match.groups())
+            for match in re.finditer(
+                r"\{\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(-?\d+),\s*(-?\d+)\s*\}",
+                glyph_src,
+            )
+        ]
+        _GFX = (bytes(bitmaps), glyphs)
+    return _GFX
+
+
+def gfx_ink_box(text, scale=1):
+    """Ink rectangle relative to the M5GFX cursor. Empty text is a zero box."""
+    _, glyphs = gfx_font()
+    x0 = y0 = 10 ** 9
+    x1 = y1 = -10 ** 9
+    cursor = 0
+    for ch in text:
+        index = ord(ch) - 0x20
+        if index < 0 or index >= len(glyphs):
+            cursor += 8 * scale
+            continue
+        _, width, height, advance, xo, yo = glyphs[index]
+        if width and height:
+            left = cursor + xo * scale
+            top = (_GFX_ASCENT + yo) * scale
+            x0 = min(x0, left)
+            y0 = min(y0, top)
+            x1 = max(x1, left + width * scale)
+            y1 = max(y1, top + height * scale)
+        cursor += advance * scale
+    if x1 < x0:
+        return (0, 0, 0, 0)
+    return (x0, y0, x1, y1)
+
+
+def _blit_gfx(draw, x, y, text, fill, scale):
+    bitmaps, glyphs = gfx_font()
+    cursor = x
+    for ch in text:
+        index = ord(ch) - 0x20
+        if index < 0 or index >= len(glyphs):
+            cursor += 8 * scale
+            continue
+        offset, width, height, advance, xo, yo = glyphs[index]
+        if width and height:
+            top = y + (_GFX_ASCENT + yo) * scale
+            left = cursor + xo * scale
+            bit = 0
+            for row in range(height):
+                for col in range(width):
+                    byte = bitmaps[offset + (bit >> 3)]
+                    if byte & (0x80 >> (bit & 7)):
+                        px = left + col * scale
+                        py = top + row * scale
+                        if scale == 1:
+                            draw.point((px, py), fill=fill)
+                        else:
+                            draw.rectangle([px, py, px + scale - 1, py + scale - 1], fill=fill)
+                    bit += 1
+        cursor += advance * scale
+
+
 def px_text(draw, x, y, text, font, fill):
-    draw.text((x + 1, y + 1), text, font=font, fill=INK, anchor="lt")
-    draw.text((x, y), text, font=font, fill=fill, anchor="lt")
+    scale = 2 if getattr(font, "size", 8) >= 16 else 1
+    _blit_gfx(draw, x + 1, y + 1, text, INK, scale)
+    _blit_gfx(draw, x, y, text, fill, scale)
 
 
 def paste_sheet(dst, sheet, sx, sy, sw, sh, dx, dy):
@@ -317,7 +397,7 @@ def paste_feet(image, sprite, center, feet):
     image.paste(sprite, (center - 40, feet - 80), sprite)
 
 
-def paint_select(info=None):
+def paint_select(info=None, back=False):
     """Cave picker. info is an animal key, or None for the row of four."""
     import json
     image = Image.open(ART / "select" / "cave_select_bg.png").convert("RGB")
@@ -343,6 +423,10 @@ def paint_select(info=None):
     pen = ImageDraw.Draw(image)
     title = "CHOOSE CLIMBER"
     px_text(pen, 70 + 5 + (170 - len(title) * 8) // 2, 6 + 5 + (13 - 7) // 2, title, PIXEL, GOLD)
+    if back:
+        lime_frame(image, 4, 6, 60, 23, fill)
+        pen = ImageDraw.Draw(image)
+        px_text(pen, 4 + (60 - 32) // 2, 6 + 5 + (13 - 7) // 2, "BACK", PIXEL, PAPER)
     if info is None:
         return image.convert("RGB")
     dim = Image.blend(image, Image.new("RGB", image.size, (0, 0, 0)), 130 / 255)
@@ -375,9 +459,13 @@ def paint_log(base, theme):
     stone_frame(image, theme, "panel", 16, 20, 288, 180, FILLS[theme])
     pen = ImageDraw.Draw(image)
     px_text(pen, 34, 33, "Log", PIXEL2, GOLD)
-    menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Done"]
+    menu = ["Warm-up", "Training", "Endurance", "Rest", "End session", "Change climber", "Set clock", "Done"]
+    # Matches kLogTitleH / kLogRowH. The g in "Log" ends 16px down, so the
+    # first cap starts at 56 and the eight rows stay 17px apart.
+    row_h = 17
+    list_y = 30 + 21
     for i, item in enumerate(menu):
-        px_text(pen, 34, 46 + i * 24 + (24 - 7) // 2, item, PIXEL, PAPER)
+        px_text(pen, 34, list_y + i * row_h + (row_h - 7) // 2, item, PIXEL, PAPER)
     return image
 
 
@@ -437,9 +525,11 @@ def paint_clock(base, theme, name):
         for text, top, fill in ((labels[i], cy + 11, GOLD), (values[i], cy + 22, PAPER)):
             tw = len(text) * 8
             px_text(pen, cx + 40 + (50 - tw) // 2, top, text, PIXEL, fill)
-    stone_frame(clock, theme, "btn", 26, 150, 268, 40, FILLS[theme])
+    stone_frame(clock, theme, "btn", 26, 150, 130, 40, FILLS[theme])
+    stone_frame(clock, theme, "btn", 164, 150, 130, 40, FILLS[theme])
     pen = ImageDraw.Draw(clock)
-    px_text(pen, 26 + (268 - 32) // 2, 150 + 16, "SAVE", PIXEL, PAPER)
+    px_text(pen, 26 + (130 - 48) // 2, 150 + 16, "CANCEL", PIXEL, PAPER)
+    px_text(pen, 164 + (130 - 32) // 2, 150 + 16, "SAVE", PIXEL, PAPER)
     return clock
 
 

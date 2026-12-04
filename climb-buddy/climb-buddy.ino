@@ -4,7 +4,7 @@
   A climbing pet for the M5Stack Core2.
   Tap Attempt or the left side to log an attempt.
   Tap Send or the right side to log a send.
-  Tap Log for warm-up, training, endurance, and rest.
+  Tap Log for warm-up, training, endurance, rest, Change climber, and Set clock.
   Hold for half a second to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
@@ -19,6 +19,7 @@ int happiness = 50;
 int characterIndex = 0;
 int pickIndex = 0;
 int selectMode = kSelectOff;
+bool selectCanReturn = false;
 int overlay = kOverlayNone;
 int pressed = 0;
 
@@ -34,6 +35,11 @@ bool needClock = false;
 int clockDown = 0;
 uint32_t clockRepeatAt = 0;
 uint32_t nextRtcAt = 0;
+int clockSnapYear = 2026;
+int clockSnapMonth = 12;
+int clockSnapDay = 4;
+int clockSnapHour = 12;
+int clockSnapMinute = 0;
 
 M5Canvas canvas(&M5.Display);
 
@@ -124,6 +130,16 @@ void logMenuItem(int row) {
   } else if (row == 4) {
     overlay = kOverlaySummary;
     return;
+  } else if (row == 5) {
+    pickIndex = characterIndex;
+    selectCanReturn = true;
+    selectMode = kSelectGrid;
+    overlay = kOverlayNone;
+    cancelAction();
+    return;
+  } else if (row == 6) {
+    openClock();
+    return;
   } else {
     overlay = kOverlayNone;
     return;
@@ -183,6 +199,41 @@ void stepClock(int field, int dir) {
   }
 }
 
+void snapshotClock() {
+  clockSnapYear = clockYear;
+  clockSnapMonth = clockMonth;
+  clockSnapDay = clockDay;
+  clockSnapHour = clockHour;
+  clockSnapMinute = clockMinute;
+}
+
+void restoreClock() {
+  clockYear = clockSnapYear;
+  clockMonth = clockSnapMonth;
+  clockDay = clockSnapDay;
+  clockHour = clockSnapHour;
+  clockMinute = clockSnapMinute;
+}
+
+void readRtcIntoClock() {
+  m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
+  if (!dt.date.isValid() || !dt.time.isValid() || dt.date.year < 2024) {
+    return;
+  }
+  clockYear = dt.date.year;
+  clockMonth = dt.date.month;
+  clockDay = dt.date.date;
+  clockHour = dt.time.hours;
+  clockMinute = dt.time.minutes;
+}
+
+void openClock() {
+  readRtcIntoClock();
+  snapshotClock();
+  clockDown = 0;
+  overlay = kOverlayClock;
+}
+
 void saveClock() {
   clampClockDay();
   m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
@@ -196,9 +247,19 @@ void saveClock() {
   overlay = kOverlayNone;
 }
 
+void cancelClock() {
+  restoreClock();
+  clockDown = 0;
+  overlay = kOverlayNone;
+}
+
 void applyClock(int control) {
   if (control == kClockSave) {
     saveClock();
+    return;
+  }
+  if (control == kClockCancel) {
+    cancelClock();
     return;
   }
   if (control >= 1 && control <= 6) {
@@ -226,13 +287,13 @@ void onClockTouch(uint32_t now) {
   if (control != clockDown) {
     clockDown = control;
     clockRepeatAt = now + 380;
-    if (control && control != kClockSave) {
+    if (control && control != kClockSave && control != kClockCancel) {
       applyClock(control);
     }
     return;
   }
-  // Hold a + or - and it keeps stepping. SAVE does not repeat.
-  if (control && control != kClockSave && (int32_t)(now - clockRepeatAt) >= 0) {
+  // Hold a + or - and it keeps stepping. SAVE and CANCEL do not repeat.
+  if (control && control != kClockSave && control != kClockCancel && (int32_t)(now - clockRepeatAt) >= 0) {
     applyClock(control);
     clockRepeatAt = now + 80;
   }
@@ -286,16 +347,24 @@ void confirmSelect() {
   saveCharacter(characterIndex);
   selectMode = kSelectOff;
   cancelAction();
-  // The clock is only asked for on the way in from first boot.
-  if (needClock) {
-    overlay = kOverlayClock;
+  // First boot still asks for the time. Changing climber keeps happiness
+  // and goes straight back to play.
+  if (!selectCanReturn && needClock) {
+    openClock();
+  } else {
+    overlay = kOverlayNone;
   }
+}
+
+void leaveSelect() {
+  selectMode = kSelectOff;
+  overlay = kOverlayNone;
 }
 
 void paint(uint32_t now) {
   if (selectMode != kSelectOff) {
     int info = selectMode == kSelectInfo ? pickIndex : -1;
-    drawSelect(canvas, now, info);
+    drawSelect(canvas, now, info, selectCanReturn);
     return;
   }
   if (overlay != kOverlayClock) {
@@ -340,7 +409,7 @@ void setup() {
   // A saved climber skips the cave. A valid clock skips the time screen.
   // Holding later opens the cave again and returns straight to play.
   if (selectMode == kSelectOff && needClock) {
-    overlay = kOverlayClock;
+    openClock();
   }
   paint(millis());
 }
@@ -361,10 +430,14 @@ void loop() {
     }
   } else if (selectMode == kSelectGrid) {
     if (t.wasPressed()) {
-      int who = selectAt(t.x, t.y);
-      if (who >= 0) {
-        pickIndex = who;
-        selectMode = kSelectInfo;
+      if (selectCanReturn && selectBackAt(t.x, t.y)) {
+        leaveSelect();
+      } else {
+        int who = selectAt(t.x, t.y);
+        if (who >= 0) {
+          pickIndex = who;
+          selectMode = kSelectInfo;
+        }
       }
     }
   } else if (overlay == kOverlaySummary) {
@@ -393,6 +466,7 @@ void loop() {
       pressArmed = false;
       pressed = 0;
       pickIndex = characterIndex;
+      selectCanReturn = true;
       selectMode = kSelectGrid;
       cancelAction();
     }

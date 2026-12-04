@@ -39,9 +39,13 @@ const int kPanelX = 16;
 const int kPanelY = 20;
 const int kPanelW = 288;
 const int kPanelH = 180;
-const int kLogTitleH = 16;
-const int kLogRowH = 24;
-const int kLogRows = 6;
+// Space above the list. "Log" is drawn at 2x, and the g drops to 16px,
+// so the first row starts low enough to leave 6px under that ink.
+const int kLogTitleH = 21;
+// Eight rows share the room under the title. 17px keeps them even and
+// leaves Done at least 3px above the panel border.
+const int kLogRowH = 17;
+const int kLogRows = 8;
 // Set-clock screen. Six fields in two columns, each with a 40px - and +.
 // Left column is the date (month, day, year). Right column is the time
 // (hour, minute, AM/PM). SAVE sits under them.
@@ -52,6 +56,7 @@ const int kClockBtn = 40;
 const int kClockGap = 8;
 const int kClockColW = 130;
 const int kClockSave = 13;
+const int kClockCancel = 14;
 
 const char *kMonthNames[] = {
   "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -158,19 +163,26 @@ void drawRain(M5Canvas &canvas, uint32_t now) {
   }
 }
 
-// Press Start 2P caps are 7px tall and sit in the top of an 8px cell.
-// `top` is the top of that ink, not the baseline. The baseline is 8px below it.
+// Press Start 2P caps are 7px tall. They sit in the top of an 8px cell
+// (yOffset -8, height 7). `top` is the top of that ink.
 const int kCapPx = 7;
 
+// LovyanGFX's default datum is top_left, not the Adafruit baseline.
+// LGFXBase::write subtracts FontMetrics::y_offset, and GFXfont::drawChar
+// adds it back, so the two cancel. The bitmap is then drawn at
+// cursor_y + (ascent + glyph.yOffset) * size. Ascent is 8 and a cap's
+// yOffset is -8, so the 7px ink starts on the cursor. Passing the
+// baseline (top + 8) dropped every label by 8px. On the Core2 that put
+// ATTEMPT / LOG / SEND on the bottom edge of the button.
 void drawPx(M5Canvas &canvas, int x, int top, const char *text, int scale, uint16_t color) {
   canvas.setFont(&PressStart2P);
   canvas.setTextSize(scale);
-  int baseline = top + 8 * scale;
+  canvas.setTextDatum(lgfx::textdatum_t::top_left);
   canvas.setTextColor(rgb565(12, 8, 6));
-  canvas.setCursor(x + 1, baseline + 1);
+  canvas.setCursor(x + 1, top + 1);
   canvas.print(text);
   canvas.setTextColor(color);
-  canvas.setCursor(x, baseline);
+  canvas.setCursor(x, top);
   canvas.print(text);
 }
 
@@ -392,12 +404,15 @@ void drawPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
 }
 
 void drawLogMenu(M5Canvas &canvas, int theme) {
-  const char *items[] = {"Warm-up", "Training", "Endurance", "Rest", "End session", "Done"};
+  const char *items[] = {
+    "Warm-up", "Training", "Endurance", "Rest", "End session",
+    "Change climber", "Set clock", "Done"
+  };
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
   int innerY = kPanelY + kPanelSlice;
   drawPx(canvas, x, innerY + 3, "Log", 2, kName);
-  int listY = innerY + 16;
+  int listY = innerY + kLogTitleH;
   for (int i = 0; i < kLogRows; i++) {
     drawLeftText(canvas, x, listY + i * kLogRowH, kLogRowH, items[i], 1, kPaper);
   }
@@ -443,11 +458,14 @@ void clockCell(int index, int &x, int &y) {
   y = kPanelY + kPanelSlice + row * kClockBtn;
 }
 
-void clockSaveRect(int &x, int &y, int &w, int &h) {
-  x = kPanelX + kPanelSlice;
+void clockActionRect(int which, int &x, int &y, int &w, int &h) {
+  // which 0 is CANCEL, 1 is SAVE. They split the strip under the fields.
+  int stripX = kPanelX + kPanelSlice;
+  int stripW = kPanelW - 2 * kPanelSlice;
   y = kPanelY + kPanelSlice + kClockRows * kClockBtn;
-  w = kPanelW - 2 * kPanelSlice;
   h = kPanelH - 2 * kPanelSlice - kClockRows * kClockBtn;
+  w = (stripW - kClockGap) / 2;
+  x = stripX + which * (w + kClockGap);
 }
 
 // 0 is a miss. 1..6 step that field down, 7..12 step it up, kClockSave saves.
@@ -468,7 +486,11 @@ int clockControlAt(int x, int y) {
     }
   }
   int sx, sy, sw, sh;
-  clockSaveRect(sx, sy, sw, sh);
+  clockActionRect(0, sx, sy, sw, sh);
+  if (x >= sx && y >= sy && x < sx + sw && y < sy + sh) {
+    return kClockCancel;
+  }
+  clockActionRect(1, sx, sy, sw, sh);
   if (x >= sx && y >= sy && x < sx + sw && y < sy + sh) {
     return kClockSave;
   }
@@ -512,7 +534,9 @@ void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int ho
     drawCenteredText(canvas, zoneX, stack + kCapPx + 4, zoneW, kCapPx, value, 1, kPaper);
   }
   int sx, sy, sw, sh;
-  clockSaveRect(sx, sy, sw, sh);
+  clockActionRect(0, sx, sy, sw, sh);
+  drawRockButton(canvas, theme, sx, sy, sw, sh, "CANCEL", down == kClockCancel);
+  clockActionRect(1, sx, sy, sw, sh);
   drawRockButton(canvas, theme, sx, sy, sw, sh, "SAVE", down == kClockSave);
 }
 
@@ -1100,6 +1124,11 @@ const int kSelectTitleX = 70;
 const int kSelectTitleY = 6;
 const int kSelectTitleW = 180;
 const int kSelectTitleH = 23;
+// Shown on the cave only when a climber is already saved. Sits left of the title.
+const int kSelectBackX = 4;
+const int kSelectBackY = 6;
+const int kSelectBackW = 60;
+const int kSelectBackH = 23;
 const int kInfoBtnY = 181;
 const int kInfoBtnH = 24;
 const int kInfoBtnW = 104;
@@ -1167,6 +1196,11 @@ int selectAt(int x, int y) {
   return x / 80;
 }
 
+bool selectBackAt(int x, int y) {
+  return x >= kSelectBackX && x < kSelectBackX + kSelectBackW
+      && y >= kSelectBackY && y < kSelectBackY + kSelectBackH;
+}
+
 // 1 is BACK, 2 is CONFIRM.
 int selectInfoAt(int x, int y) {
   if (y < kInfoBtnY || y >= kInfoBtnY + kInfoBtnH) {
@@ -1197,7 +1231,7 @@ void drawSelectInfo(M5Canvas &canvas, int index, bool hop) {
   drawCenteredText(canvas, 172 + kLimeSlice, kInfoBtnY + kLimeSlice, kInfoBtnW - 2 * kLimeSlice, kInfoBtnH - 2 * kLimeSlice, "CONFIRM", 1, kConfirmInk);
 }
 
-void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex) {
+void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex, bool canReturn) {
   canvas.pushImage(0, 0, kScreenW, kScreenH, cave_select_bg);
   bool hop = ((now / 420) % 2) == 1;
   int bob = hop ? 2 : 0;
@@ -1213,6 +1247,10 @@ void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex) {
   }
   drawLimeBox(canvas, kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH, limestone_fill);
   drawCenteredText(canvas, kSelectTitleX + kLimeSlice, kSelectTitleY + kLimeSlice, kSelectTitleW - 2 * kLimeSlice, kSelectTitleH - 2 * kLimeSlice, "CHOOSE CLIMBER", 1, kName);
+  if (canReturn) {
+    drawLimeBox(canvas, kSelectBackX, kSelectBackY, kSelectBackW, kSelectBackH, limestone_fill);
+    drawCenteredText(canvas, kSelectBackX + kLimeSlice, kSelectBackY + kLimeSlice, kSelectBackW - 2 * kLimeSlice, kSelectBackH - 2 * kLimeSlice, "BACK", 1, kPaper);
+  }
   if (infoIndex >= 0) {
     canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
     drawSelectInfo(canvas, infoIndex, hop);
