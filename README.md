@@ -1,2 +1,113 @@
 # climb-buddy
 Fun interactable game-like program meant to keep climbers accountable. M5Stack Core2 compatible.
+
+A tiny climbing pet for the M5Stack Core2. Pick one of four climbers. Each one lives in a painted place, at the size the art was drawn (nothing is scaled up). Log attempts, sends, and the work around them. Happiness goes up, the mood changes, and a send makes that climber climb to a higher spot and cheer.
+
+The pictures are stored in the sketch, so no SD card is needed. The climber, the happiness number, and today's counts are saved on the board.
+
+![The four places](sprites/previews/scenes.png)
+
+## Hardware
+
+You need:
+
+- An M5Stack Core2 v1.3 (ESP32, 2.0 inch 320x240 touch screen)
+- A USB-C cable that carries data, not a charge-only cable
+- A computer with the Arduino IDE
+
+No SD card is needed. The sketch runs from the board's flash.
+
+## Set up the Arduino IDE
+
+1. Install the [Arduino IDE](https://www.arduino.cc/en/software) (2.x is fine) if you do not have it yet.
+2. Open **File > Preferences**. Next to **Additional boards manager URLs**, click the icon on the right. Paste this URL on its own line, then click OK:
+
+   `https://static-cdn.m5stack.com/resource/arduino/package_m5stack_index.json`
+3. Open **Tools > Board > Boards Manager**. Search for `M5Stack`. Install **M5Stack** by M5Stack. This download is large and can take a few minutes.
+4. Open **Tools > Board > M5Stack Arduino** and choose **M5Core2**.
+5. Open **Tools > Manage Libraries**. Search for `M5Unified`. Install **M5Unified** by M5Stack. If the IDE asks to install dependencies (M5GFX), say yes.
+
+### If no port shows up
+
+Core2 v1.3 talks to the computer through a CH9102 USB chip. After you plug it in, check **Tools > Port**.
+
+- If a port appears, you are set. On Linux it often looks like `/dev/ttyUSB0` or `/dev/ttyACM0`.
+- If nothing new appears, install the CH9102 driver from the [M5Stack download page](https://docs.m5stack.com/en/download), then unplug the board and plug it back in. On macOS you may also need to allow the driver in System Settings. The cable has to be a data cable. A charge-only cable will power the screen and still never show a port.
+
+The Core2 product page has the same notes: [M5Stack Core2](https://docs.m5stack.com/en/core/Core2).
+
+## Upload
+
+1. Plug the Core2 into the computer with the USB-C data cable.
+2. In the Arduino IDE, choose **File > Open** and open `climb-buddy/climb-buddy.ino`. The folder name matches the sketch name, which is what the IDE expects.
+3. Check **Tools > Board** is **M5Core2**, then pick the new port under **Tools > Port**.
+4. Click the Upload button (the arrow). The first compile takes a minute. When it finishes, the pet should show up on the screen.
+
+If upload fails with a port error, close anything else that might be using the port (a serial monitor from an old window), pick the port again, and retry.
+
+## How to use this version
+
+The first time you turn the board on, it asks you to pick a climber. **PREV** and **NEXT** walk through the cast. **PICK** saves that climber on the board.
+
+The top bar says **HAPPY**, then a meter and the number (0 to 100). The climber's name is on the right.
+
+- Tap **ATTEMPT**, or the left half of the scene, to log an attempt. Happiness goes up by 2.
+- Tap **SEND**, or the right half of the scene, to log a send. Happiness goes up by 10. The climber climbs, cheers, then comes back.
+- Tap **LOG** for warm-up (+3), training (+5), endurance (+5), and rest (+4). Anything you log, including rest, protects that day from the daily drop. **End session** shows this session's counts and the happiness gained today. Tap the summary to close it. The session counts reset. The daily totals stay saved. **Done** closes the list.
+- Press and hold anywhere for about half a second to open the picker. A hold does not also press the button under your finger.
+
+The buttons can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10. Those two numbers live in `rewards.h`.
+
+The clock is the Core2's built-in clock. If it has never been set, the board asks you to set the date and time before the pet starts. Left side of a row goes down, right side goes up, then tap SAVE.
+
+Mood:
+
+- **Sad** at 30 or below. The climber slumps on the grey version of their place, and it rains.
+- **Okay** from 31 to 60. A calm idle: Dusty blinks, Kip walks the ledge, Craggy chalks up, Momo sits.
+- **Happy** above 60. They pace or bounce, hop on the beat, and a little heart pops up. The sky is the bright version.
+
+Turning the board off keeps the climber, the happiness number, and today's counts. The session counts start over when you close the summary.
+
+## The cast
+
+- **Dusty**, a chalk-dusted gecko, stands on the canyon floor. An attempt is a short cling on the main crack. A send climbs that crack and cheers on the rim.
+- **Kip**, a goat in a red helmet, walks the low ledge on Half Dome. An attempt hops up two ledges, slips, and shakes it off. A send hops ledge to ledge to the top.
+- **Craggy**, a boulder with a chalk bag, waits by the lavender crash pad. An attempt hops at the pad and slides off. A send tops out on the mossy boulder.
+- **Momo**, a monkey in an orange headband, sits on a jungle shelf. An attempt reaches up the tufas and drops back. A send climbs to the upper shelf.
+
+## The art
+
+The drawings Cameron approved live in `art/`.
+
+- `art/sprites/` is one 80x80 picture per pose, with a transparent background. Poses are `happy`, `happy_hop`, `okay`, `okay_alt`, `sad`, `sad_alt`, `send_climb`, and `send_cheer`.
+- `art/backgrounds/` is the 320x180 scene for `happy`, `okay`, and `sad`. On the device that picture sits between a 20 pixel status bar and a 40 pixel button bar. It is drawn at 1x. It is not scaled.
+- `art/ui/` is a rock frame for each climber, cut from that climber's okay background. Buttons and panels are a dark fill with that frame around the edge. `tools/make_ui.py` builds the frames.
+- Text uses Press Start 2P, an 8px pixel font (SIL Open Font License, see `fonts/OFL.txt`). `tools/font_to_gfx.py` turns it into the bitmap font in the sketch. Titles are drawn at 16px.
+- `art/pipeline/` and `art/HOW_THE_ART_WAS_MADE.md` describe how the character PNGs were painted.
+
+The sketch does not read the PNGs. `tools/convert_art.py` turns them into RGB565 arrays in `climb-buddy/generated/`. Transparent sprite pixels become magenta (`0xF81F`), and the sketch skips that color. Backgrounds are stored in flash and copied into the off-screen framebuffer each frame, so the screen does not flicker.
+
+Stand, walk, and climb positions for all four climbers are in `climb-buddy/layout.h`. That is the file to edit when a new background moves a ledge, a branch, or Craggy's crash pad. Then run the converter again.
+
+After you change a PNG or `layout.h`, from the repo folder run:
+
+```bash
+pip install pillow
+python3 tools/convert_art.py
+```
+
+Then upload the sketch again.
+
+## Adding frames
+
+The pose swaps are a bit stiff because each pose is a single picture. The playback code already walks a list of frames, so more drawings can be dropped in without changing `play.h`.
+
+1. Export the new frame as an 80x80 PNG with a transparent background. PixelLab frames work if you crop or scale them to that size first.
+2. Name it with the next number. `art/sprites/gecko_happy.png` is frame 0. The next one is `art/sprites/gecko_happy_1.png`, then `gecko_happy_2.png`, and so on. The same pattern works for every pose (`happy_hop`, `okay`, `okay_alt`, `sad`, `sad_alt`, `send_climb`, `send_cheer`) and every animal (`gecko`, `goat`, `boulder`, `monkey`).
+3. Run `python3 tools/convert_art.py` and upload.
+
+Each frame stays on screen for 125 milliseconds, then the next one in the list plays. The count updates itself. You do not edit the generated headers, and you do not have to touch the movement code.
+
+## Roadmap
+
+- A 3D-printed case shaped like a climbing hold.

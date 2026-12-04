@@ -1,0 +1,215 @@
+{
+  "scene_size": [
+    320,
+    180
+  ],
+  "screen_size": [
+    320,
+    240
+  ],
+  "scene_origin_on_screen": [
+    0,
+    20
+  ],
+  "sprite_canvas": [
+    80,
+    80
+  ],
+  "notes": "place/feet coords: sprite is 80x80, drawn at (x-40, y-80) so (x,y) is bottom-centre of the canvas (feet). hang coords: (x,y) is the top of the raised fists; draw at (x-40, y - topOpaqueRow(sprite)) where topOpaqueRow is the first non-transparent row (see sprite_meta). All y values are scene coords; add 20 for screen y.",
+  "characters": {
+    "gecko": {
+      "name": "Dusty",
+      "sprite_prefix": "gecko",
+      "background_prefix": "gecko",
+      "bg_scene": "crack",
+      "stand": {
+        "x": 120,
+        "y": 172
+      },
+      "pace_x": [
+        100,
+        150
+      ],
+      "climb": {
+        "base": {
+          "x": 160,
+          "y": 176
+        },
+        "mid": {
+          "x": 160,
+          "y": 150
+        },
+        "top": {
+          "x": 160,
+          "y": 130
+        },
+        "lip": {
+          "x": 160,
+          "y": 112
+        }
+      },
+      "top": {
+        "x": 157,
+        "y": 69
+      },
+      "poses": {
+        "idle": "okay/okay_alt (blink)",
+        "happy": "happy/happy_hop",
+        "sad": "sad/sad_alt",
+        "attempt": "cling,cling_reach_r,cling_reach_l,cling_jam,cling_slip",
+        "send": "cling* up the crack -> cling_topout -> send_cheer on rim"
+      },
+      "climb_anchor": "y = bottom of cling_* sprite (tail tip); crack centre x=160"
+    },
+    "goat": {
+      "name": "Kip",
+      "sprite_prefix": "goat",
+      "background_prefix": "goat",
+      "bg_scene": "halfdome",
+      "stand": {
+        "x": 196,
+        "y": 133
+      },
+      "pace_x": [
+        182,
+        212
+      ],
+      "climb": {
+        "base": {
+          "x": 188,
+          "y": 133
+        },
+        "l4": {
+          "x": 152,
+          "y": 119
+        },
+        "n1": {
+          "x": 179,
+          "y": 104
+        },
+        "mid": {
+          "x": 156,
+          "y": 90
+        },
+        "n2": {
+          "x": 180,
+          "y": 77
+        },
+        "l2": {
+          "x": 156,
+          "y": 64
+        },
+        "n3": {
+          "x": 177,
+          "y": 53
+        },
+        "top": {
+          "x": 156,
+          "y": 42
+        }
+      },
+      "top": {
+        "x": 156,
+        "y": 42
+      },
+      "poses": {
+        "idle": "okay/okay_alt (walk)",
+        "happy": "happy/happy_hop",
+        "sad": "sad/sad_alt",
+        "attempt": "crouch/leap/scramble/land hops to 2 ledges, slip, falls to low ledge, dazed shake",
+        "send": "crouch,leap,scramble,land hop ledge to ledge (climb dict order base..top) -> cheer2 on top ledge"
+      }
+    },
+    "boulder": {
+      "name": "Craggy",
+      "sprite_prefix": "boulder",
+      "background_prefix": "boulder",
+      "bg_scene": "boulder",
+      "stand": {
+        "x": 86,
+        "y": 160
+      },
+      "pace_x": [
+        66,
+        112
+      ],
+      "climb": {
+        "base": {
+          "x": 150,
+          "y": 152
+        },
+        "pad": {
+          "x": 172,
+          "y": 141
+        },
+        "p2": {
+          "x": 194,
+          "y": 124
+        },
+        "mid": {
+          "x": 204,
+          "y": 100
+        },
+        "top": {
+          "x": 214,
+          "y": 74
+        }
+      },
+      "top": {
+        "x": 216,
+        "y": 63
+      },
+      "poses": {
+        "idle": "okay/okay_alt (chalk up)",
+        "happy": "happy/happy_hop",
+        "sad": "sad/sad_alt",
+        "attempt": "send_climb hop on pad, slides off",
+        "send": "send_climb up boulder -> send_cheer on top"
+      }
+    },
+    "monkey": {
+      "name": "Momo",
+      "sprite_prefix": "monkey",
+      "background_prefix": "monkey",
+      "bg_scene": "tufa",
+      "stand": {
+        "x": 158,
+        "y": 124
+      },
+      "pace_x": [
+        150,
+        168
+      ],
+      "climb": {
+        "base": {
+          "x": 160,
+          "y": 108
+        },
+        "mid": {
+          "x": 160,
+          "y": 84
+        },
+        "top": {
+          "x": 160,
+          "y": 62
+        },
+        "lip": {
+          "x": 160,
+          "y": 50
+        }
+      },
+      "top": {
+        "x": 156,
+        "y": 57
+      },
+      "poses": {
+        "idle": "okay_alt (sit) / okay",
+        "happy": "happy/happy_hop",
+        "sad": "sad_alt (sit) / sad",
+        "attempt": "hang,hang_reach_r,hang_reach_l,hang_strain,hang_one,hang_sad",
+        "send": "hang_* up the tufas -> hang_topout -> send_cheer on upper shelf"
+      },
+      "climb_anchor": "y = fist (hand) height for hang_* sprites"
+    }
+  }
+}

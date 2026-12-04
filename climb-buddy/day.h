@@ -1,0 +1,152 @@
+#pragma once
+
+// The date, the daily cap, and what is saved across restarts.
+// Session counts live in RAM and are cleared when the summary is closed.
+
+#include <M5Unified.h>
+#include <Preferences.h>
+#include "rewards.h"
+
+struct Progress {
+  int ymd;
+  int gained;
+  bool protectedDay;
+  int attempts;
+  int sends;
+  int warm;
+  int train;
+  int endure;
+  int rest;
+};
+
+struct Session {
+  int attempts;
+  int sends;
+  int warm;
+  int train;
+  int endure;
+  int rest;
+};
+
+inline int daysFromCivil(int y, int m, int d) {
+  y -= m <= 2;
+  int era = (y >= 0 ? y : y - 399) / 400;
+  unsigned yoe = (unsigned)(y - era * 400);
+  unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + (int)doe - 719468;
+}
+
+inline int packYmd(int y, int m, int d) {
+  return y * 10000 + m * 100 + d;
+}
+
+inline void unpackYmd(int ymd, int &y, int &m, int &d) {
+  y = ymd / 10000;
+  m = (ymd / 100) % 100;
+  d = ymd % 100;
+}
+
+inline bool clockOk() {
+  m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
+  return dt.date.isValid() && dt.time.isValid() && dt.date.year >= 2024;
+}
+
+inline int todayYmd() {
+  m5::rtc_date_t date = M5.Rtc.getDate();
+  if (!date.isValid() || date.year < 2024) {
+    return 0;
+  }
+  return packYmd(date.year, date.month, date.date);
+}
+
+inline void saveProgress(int happiness, const Progress &progress) {
+  Preferences prefs;
+  if (!prefs.begin("climb-buddy", false)) {
+    return;
+  }
+  prefs.putInt("happy", happiness);
+  prefs.putInt("ymd", progress.ymd);
+  prefs.putInt("gained", progress.gained);
+  prefs.putUChar("prot", progress.protectedDay ? 1 : 0);
+  prefs.putInt("dA", progress.attempts);
+  prefs.putInt("dS", progress.sends);
+  prefs.putInt("dW", progress.warm);
+  prefs.putInt("dT", progress.train);
+  prefs.putInt("dE", progress.endure);
+  prefs.putInt("dR", progress.rest);
+  prefs.end();
+}
+
+inline void loadProgress(int &happiness, Progress &progress) {
+  Preferences prefs;
+  progress = {};
+  if (!prefs.begin("climb-buddy", true)) {
+    return;
+  }
+  happiness = prefs.getInt("happy", happiness);
+  progress.ymd = prefs.getInt("ymd", 0);
+  progress.gained = prefs.getInt("gained", 0);
+  progress.protectedDay = prefs.getUChar("prot", 0) != 0;
+  progress.attempts = prefs.getInt("dA", 0);
+  progress.sends = prefs.getInt("dS", 0);
+  progress.warm = prefs.getInt("dW", 0);
+  progress.train = prefs.getInt("dT", 0);
+  progress.endure = prefs.getInt("dE", 0);
+  progress.rest = prefs.getInt("dR", 0);
+  prefs.end();
+}
+
+// Drop happiness for each day that passed with nothing logged.
+// A protected day (any log, including rest) does not decay.
+inline void rollToToday(int &happiness, Progress &progress, int today) {
+  if (today == 0 || progress.ymd == 0) {
+    progress.ymd = today;
+    progress.gained = 0;
+    progress.protectedDay = false;
+    return;
+  }
+  if (today <= progress.ymd) {
+    return;
+  }
+  int y0, m0, d0, y1, m1, d1;
+  unpackYmd(progress.ymd, y0, m0, d0);
+  unpackYmd(today, y1, m1, d1);
+  int gap = daysFromCivil(y1, m1, d1) - daysFromCivil(y0, m0, d0);
+  int decayDays = gap;
+  if (progress.protectedDay && decayDays > 0) {
+    decayDays -= 1;
+  }
+  if (decayDays > 0) {
+    happiness -= decayDays * kDailyDecay;
+    if (happiness < 0) {
+      happiness = 0;
+    }
+  }
+  progress.ymd = today;
+  progress.gained = 0;
+  progress.protectedDay = false;
+  progress.attempts = 0;
+  progress.sends = 0;
+  progress.warm = 0;
+  progress.train = 0;
+  progress.endure = 0;
+  progress.rest = 0;
+}
+
+inline int applyGain(int &happiness, Progress &progress, int want) {
+  int room = kDailyCap - progress.gained;
+  if (room < 0) {
+    room = 0;
+  }
+  if (want > room) {
+    want = room;
+  }
+  happiness += want;
+  if (happiness > 100) {
+    happiness = 100;
+  }
+  progress.gained += want;
+  progress.protectedDay = true;
+  return want;
+}
