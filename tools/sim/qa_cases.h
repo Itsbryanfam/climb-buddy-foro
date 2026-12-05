@@ -271,5 +271,26 @@ std::vector<Scenario> qaCases(void)
       tap("bezel.middle"), wait(300), expectText("CLOSE"), expectText("TODAY +12/40"),
       tap("bezel.left"), wait(300), expectText("HAPPY 62"), tap("bezel.middle"), wait(300), expectText("ATTEMPT LOG SEND"),
     }},
+    {"logs-keep-working-across-the-millis-wrap", kipBeforeWrap, {
+      wait(9000), tap("send"), wait(300), expectText("HAPPY 60"), wait(1500),
+      tap("attempt"), wait(300), expectText("+2"), expectText("HAPPY 62"), expectNvs("happy", 62),
+    }},
+    {"animations-keep-working-across-the-millis-wrap", kipBeforeWrap, {
+      wait(9600), tap("send"), wait(500), expectText("+10"), wait(800), expectNoText("+10"),
+    }},
+    {"holding-opens-the-cave-across-the-millis-wrap", kipBeforeWrap, {
+      wait(9700), hold("scene-right", 700), wait(300), expectText("CHOOSE CLIMBER"),
+    }},
+    {"undo-keeps-working-across-the-millis-wrap", kipBeforeWrap, {
+      wait(8000), tap("send"), wait(1000), expectText("UNDO"), wait(2000), expectText("UNDO"), tap("undo"), wait(300),
+      expectText("UNDONE"), expectText("HAPPY 50"), expectNvs("happy", 50),
+    }},
+    {"undo-leaves-on-time-across-the-millis-wrap", kipBeforeWrap, {
+      wait(7000), tap("send"), wait(4700), expectText("UNDO"), wait(500), expectNoText("UNDO"),
+    }},
+    {"paints-keep-working-across-the-millis-wrap", kipBeforeWrap, {
+      wait(9000), tap("log"), wait(300), expectText("CLOSE"), wait(1000), tap("log.done"), wait(300), expectText("ATTEMPT LOG SEND"),
+      wait(60000), expectText("HAPPY 50 DEC 4 3:06 PM Kip"),
+    }},
   };
 }
