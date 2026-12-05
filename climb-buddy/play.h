@@ -712,6 +712,64 @@ struct Held {
   bool repeating;
 };
 
+const int kPopNone = 0;
+const int kPopPoints = 1;
+const int kPopMax = 2;
+
+// A note floating up from above the climber: the points a log earned, or
+// MAX when the daily cap left none. x is the center and y the top of the
+// text. Off is all zero, so it equals any other pop that is off.
+struct Pop {
+  int kind;
+  int value;
+  int scale;
+  int x;
+  int y;
+};
+
+void popText(const Pop &pop, char *buf, size_t n) {
+  if (pop.kind == kPopPoints) {
+    snprintf(buf, n, "+%d", pop.value);
+  } else {
+    snprintf(buf, n, "MAX");
+  }
+}
+
+int popLeft(const Pop &pop, const char *text) {
+  return pop.x - (int)strlen(text) * 8 * pop.scale / 2;
+}
+
+// Each glyph inks inside its 8px cell at any scale, and the outline adds
+// 1px all around.
+Rect popRect(const Pop &pop) {
+  if (pop.kind == kPopNone) {
+    return kNoRect;
+  }
+  char text[8];
+  popText(pop, text, sizeof(text));
+  return {popLeft(pop, text) - 1, pop.y - 1, (int)strlen(text) * 8 * pop.scale + 2, 8 * pop.scale + 2};
+}
+
+// Outlined, not just shadowed, so it reads on the bright skies and the pale rock.
+void drawPop(M5Canvas &canvas, const Pop &pop) {
+  char text[8];
+  popText(pop, text, sizeof(text));
+  int left = popLeft(pop, text);
+  canvas.setFont(&PressStart2P);
+  canvas.setTextSize(pop.scale);
+  canvas.setTextDatum(lgfx::textdatum_t::top_left);
+  canvas.setTextColor(rgb565(12, 8, 6));
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      canvas.setCursor(left + dx, pop.y + dy);
+      canvas.print(text);
+    }
+  }
+  canvas.setTextColor(kName);
+  canvas.setCursor(left, pop.y);
+  canvas.print(text);
+}
+
 // screen is kSelectOff for play, kSelectGrid or kSelectInfo for the cave,
 // or kScreenNone before the first paint.
 const int kScreenNone = -1;
@@ -735,6 +793,7 @@ struct Scene {
   bool hop;
   bool canReturn;
   int caveDown;
+  Pop pop;
 };
 
 // The play screen's backdrop, climber, and effects at `now`. Call
@@ -989,6 +1048,9 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.zzz.on) {
     drawZzz(canvas, scene.zzz.x, scene.zzz.y, scene.zzz.t);
   }
+  if (scene.pop.kind != kPopNone) {
+    drawPop(canvas, scene.pop);
+  }
   const StatusBar &status = scene.status;
   drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
@@ -1061,6 +1123,10 @@ bool sameEffect(const Effect &a, const Effect &b) {
   return a.on == b.on && a.x == b.x && a.y == b.y && a.t == b.t;
 }
 
+bool samePop(const Pop &a, const Pop &b) {
+  return a.kind == b.kind && a.value == b.value && a.scale == b.scale && a.x == b.x && a.y == b.y;
+}
+
 bool sameStatus(const StatusBar &a, const StatusBar &b) {
   return a.happiness == b.happiness && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute;
 }
@@ -1122,6 +1188,9 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
     }
     if (!sameEffect(was.zzz, now.zzz)) {
       addMoved(damage, now, zzzRect(was.zzz), zzzRect(now.zzz));
+    }
+    if (!samePop(was.pop, now.pop)) {
+      addMoved(damage, now, popRect(was.pop), popRect(now.pop));
     }
     if (!sameStatus(was.status, now.status)) {
       addDamage(damage, kStatusRect);
