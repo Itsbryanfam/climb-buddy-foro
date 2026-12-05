@@ -168,11 +168,11 @@ struct Shadow {
   int x;
   int ground;
   int lift;
-  int fadeMs;
+  int fadeIn;
 };
 
 int shadowRise(const Shadow &shadow) {
-  return shadow.lift + kMaxShadowLift * shadow.fadeMs / kTickMs;
+  return shadow.lift + shadow.fadeIn;
 }
 
 bool sameShadow(const Shadow &a, const Shadow &b) {
@@ -221,7 +221,7 @@ void drawShadow(M5Canvas &canvas, const Shadow &shadow, int halfW) {
 }
 
 Shadow shadowAt(int x, int ground, int lift, int fadeMs) {
-  Shadow shadow = {true, x, ground, lift > 0 ? lift : 0, fadeMs};
+  Shadow shadow = {true, x, ground, lift > 0 ? lift : 0, kMaxShadowLift * fadeMs / kTickMs};
   if (shadowRise(shadow) >= kMaxShadowLift) {
     return {};
   }
