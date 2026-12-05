@@ -67,5 +67,85 @@ std::vector<Scenario> qaCases(void)
       wait(500), expectText("CHOOSE CLIMBER"), tap("select.kip"), wait(500), tap("info.confirm"), wait(500),
       expectText("HAPPY 50 DEC 4 3:05 PM Kip"), expectNoText("SAVE"),
     }},
+    {"top-bar-shows-happiness-time-and-name", kip, {
+      wait(500), expectText("HAPPY 50 DEC 4 3:05 PM Kip"),
+    }},
+    {"attempt-adds-2", kip, {
+      wait(500), tap("attempt"), wait(300), expectText("+2"), expectText("HAPPY 52"), expectNvs("happy", 52), expectNvs("dA", 1),
+    }},
+    {"send-adds-10", kip, {
+      wait(500), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"), expectNvs("happy", 60), expectNvs("dS", 1),
+    }},
+    {"buttons-act-when-the-finger-lifts", kip, {
+      wait(500), hold("attempt", 300), expectText("HAPPY 50"), wait(300), expectText("HAPPY 52"),
+    }},
+    {"sliding-off-before-lifting-cancels", kip, join({{
+      wait(500), slide("attempt", "send"), wait(300), expectText("HAPPY 50"), expectNvs("happy", 50),
+    }, openLog, {
+      slide("log.training", "log.rest"), wait(300), expectText("CLOSE"), expectText("TODAY +0/40"), expectText("HAPPY 50"),
+    }})},
+    {"log-sheet-shows-four-tiles-with-their-points", kip, join({{wait(500)}, openLog, {
+      expectText("LOG"), expectText("WARM-UP TRAINING"), expectText("+3 +5"), expectText("ENDURANCE REST"), expectText("+5 +4"),
+      expectText("SESSION CLIMBER CLOCK"), expectText("TODAY +0/40"),
+    }})},
+    {"log-tiles-add-their-points", kip, join({{wait(500)}, openLog, {
+      tap("log.warmup"), wait(300), expectText("+3"), expectText("HAPPY 53"), expectNvs("dW", 1),
+    }, openLog, {
+      tap("log.training"), wait(300), expectText("+5"), expectText("HAPPY 58"), expectNvs("dT", 1),
+    }, openLog, {
+      tap("log.endurance"), wait(300), expectText("+5"), expectText("HAPPY 63"), expectNvs("dE", 1),
+    }, openLog, {
+      tap("log.rest"), wait(300), expectText("+4"), expectText("HAPPY 67"), expectNvs("dR", 1), wait(1000),
+    }, openLog, {
+      expectText("TODAY +17/40"),
+    }})},
+    {"log-sheet-dims-attempt-and-send-and-they-do-nothing", kip, join({{wait(500)}, openLog, {
+      expectText("CLOSE"), expectNoText("ATTEMPT"), expectNoText("SEND"),
+      tap("attempt"), wait(300), tap("send"), wait(300), expectText("TODAY +0/40"), expectText("HAPPY 50"), expectNvs("happy", 50),
+      tap("log.done"), wait(300), expectText("ATTEMPT LOG SEND"),
+    }})},
+    {"session-shows-counts-and-todays-gain", kip, join({sessionLogs, openSummary, {
+      expectText("Session"), expectText("Attempts 2"), expectText("Sends 1"), expectText("Warm-ups 1"), expectText("Training 0"),
+      expectText("Endurance 0"), expectText("Rest 1"), expectText("Today +21"), expectText("DEC 4 2026  3:05 PM"),
+    }})},
+    {"closing-the-summary-resets-the-session-and-keeps-the-day", kip, join({sessionLogs, openSummary, {
+      tap("summary.close"), wait(300), expectNoText("Session"),
+    }, openSummary, {
+      expectText("Attempts 0"), expectText("Sends 0"), expectText("Warm-ups 0"), expectText("Rest 0"), expectText("Today +21"),
+      tap("summary.close"), wait(300),
+    }, openLog, {
+      expectText("TODAY +21/40"), expectNvs("dA", 2), expectNvs("dS", 1), expectNvs("dW", 1), expectNvs("dR", 1), expectNvs("gained", 21),
+    }})},
+    {"climber-tile-opens-the-cave", kip, join({{wait(500)}, openLog, {
+      tap("log.change"), wait(500), expectText("CHOOSE CLIMBER"), expectText("BACK"),
+    }})},
+    {"clock-tile-opens-with-the-current-time", kip, join({{
+      wait(500), setRtc(2027, 3, 9, 7, 42), wait(700), expectText("HAPPY 50 MAR 9 7:42 AM Kip"),
+    }, openClock, {
+      expectText("MAR 7"), expectText("9 42"), expectText("2027 AM"),
+    }})},
+    {"logging-adds-at-most-40-a-day-then-shows-max", kipAt20, join({sendFourTimes, {
+      expectText("HAPPY 60"), wait(1000),
+    }, openLog, {
+      expectText("TODAY +40/40"), tap("log.done"), wait(300),
+      tap("attempt"), wait(300), expectText("MAX"), expectText("HAPPY 60"), expectNvs("happy", 60), expectNvs("gained", 40),
+    }})},
+    {"a-log-floats-only-the-points-it-earned", kipAt20, join({reach38, {
+      expectText("HAPPY 58"), tap("send"), wait(300), expectText("+2"), expectNoText("+10"), expectText("HAPPY 60"),
+    }})},
+    {"today-turns-gold-at-the-cap", kipAt20, join({reach38, {wait(1000)}, openLog, {
+      expectText("TODAY +38/40"), expectPixel(280, 36, 236, 236, 226), tap("log.done"), wait(300),
+      tap("attempt"), wait(1000),
+    }, openLog, {
+      expectText("TODAY +40/40"), expectPixel(280, 36, 255, 214, 120),
+    }})},
+    {"the-meter-never-goes-past-100", {1, 95, true}, {
+      wait(500), tap("send"), wait(300), expectText("HAPPY 100"), expectNvs("happy", 100),
+      tap("attempt"), wait(300), expectText("HAPPY 100"), expectNvs("happy", 100),
+    }},
+    {"meter-is-blue-at-30", {1, 30, true}, {wait(500), expectText("HAPPY 30"), expectPixel(50, 10, 110, 140, 200)}},
+    {"meter-is-amber-at-31", {1, 31, true}, {wait(500), expectText("HAPPY 31"), expectPixel(50, 10, 240, 180, 60)}},
+    {"meter-is-amber-at-60", {1, 60, true}, {wait(500), expectText("HAPPY 60"), expectPixel(50, 10, 240, 180, 60)}},
+    {"meter-is-red-at-61", {1, 61, true}, {wait(500), expectText("HAPPY 61"), expectPixel(50, 10, 232, 72, 96)}},
   };
 }
