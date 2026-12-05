@@ -283,6 +283,21 @@ std::vector<Scenario> qaCases(void)
       expectText("HAPPY 60 DEC 5 12:00 AM Kip"), expectNoText("UNDO"), tap("undo"), wait(300),
       expectNoText("UNDONE"), expectText("HAPPY 60"), expectNvs("ymd", 20261205), expectNvs("happy", 60),
     }},
+    {"saving-a-later-date-moves-today-there-without-decay", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300), expectText("HAPPY 62"),
+    }, openClock, {
+      tap("clock.day+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 62 DEC 5 3:05 PM Kip"),
+      expectNvs("ymd", 20261205), expectNvs("gained", 12), expectNvs("prot", 1), expectNvs("dA", 1), expectNvs("dS", 1),
+    }, openLog, {
+      expectText("TODAY +12/40"),
+    }})},
+    {"an-rtc-behind-the-saved-day-relabels-it-then-rolls-on", kip, {
+      wait(500), tap("attempt"), wait(300), expectText("HAPPY 52"),
+      setRtc(2026, 12, 2, 9, 0), wait(1000), expectText("HAPPY 52 DEC 2 9:00 AM Kip"),
+      expectNvs("ymd", 20261202), expectNvs("gained", 2), expectNvs("prot", 1),
+      setRtc(2026, 12, 3, 9, 0), wait(1000), expectText("HAPPY 52 DEC 3 9:00 AM Kip"),
+      expectNvs("ymd", 20261203), expectNvs("gained", 0), expectNvs("dA", 0),
+    }},
     {"clock-save-stores-the-time", kip, join({{wait(500)}, openClock, {
       tap("clock.hour+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
       reboot(), wait(500), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
