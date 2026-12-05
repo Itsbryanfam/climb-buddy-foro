@@ -663,7 +663,11 @@ bool handleTouch(uint32_t now) {
     held = {};
     acted = true;
   }
-  if (owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
+  // A thumb holding the board rests on the bezel below the glass, so a hold there presses nothing.
+  if (owner->wasHold() && owner->base_y >= kScreenH) {
+    held = {};
+    acted = true;
+  } else if (owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
     held = {};
     openCave();
     acted = true;
