@@ -102,21 +102,28 @@ inline int todayYmd() {
   return packYmd(date.year, date.month, date.date);
 }
 
-inline void saveProgress(int happiness, const Progress &progress) {
+// One blob, one commit: a power cut keeps either the whole old save or the
+// whole new one. Firmware before the blob saved each field under its own key.
+const uint8_t kSaveVersion = 1;
+
+struct Saved {
+  uint8_t version;
+  int happiness;
+  Progress progress;
+  Session session;
+};
+
+inline void saveProgress(int happiness, const Progress &progress, const Session &session) {
   TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
     return;
   }
-  prefs.putInt("happy", happiness);
-  prefs.putInt("ymd", progress.ymd);
-  prefs.putInt("gained", progress.gained);
-  prefs.putUChar("prot", progress.protectedDay ? 1 : 0);
-  prefs.putInt("dA", progress.attempts);
-  prefs.putInt("dS", progress.sends);
-  prefs.putInt("dW", progress.warm);
-  prefs.putInt("dT", progress.train);
-  prefs.putInt("dE", progress.endure);
-  prefs.putInt("dR", progress.rest);
+  Saved saved = {};
+  saved.version = kSaveVersion;
+  saved.happiness = happiness;
+  saved.progress = progress;
+  saved.session = session;
+  prefs.putBytes("state", &saved, sizeof(saved));
   prefs.end();
 }
 
@@ -126,16 +133,22 @@ inline void loadProgress(int &happiness, Progress &progress) {
   if (!prefs.begin("climb-buddy", true)) {
     return;
   }
-  happiness = prefs.getInt("happy", happiness);
-  progress.ymd = prefs.getInt("ymd", 0);
-  progress.gained = prefs.getInt("gained", 0);
-  progress.protectedDay = prefs.getUChar("prot", 0) != 0;
-  progress.attempts = prefs.getInt("dA", 0);
-  progress.sends = prefs.getInt("dS", 0);
-  progress.warm = prefs.getInt("dW", 0);
-  progress.train = prefs.getInt("dT", 0);
-  progress.endure = prefs.getInt("dE", 0);
-  progress.rest = prefs.getInt("dR", 0);
+  Saved saved = {};
+  if (prefs.getBytes("state", &saved, sizeof(saved)) == sizeof(saved) && saved.version == kSaveVersion) {
+    happiness = saved.happiness;
+    progress = saved.progress;
+  } else {
+    happiness = prefs.getInt("happy", happiness);
+    progress.ymd = prefs.getInt("ymd", 0);
+    progress.gained = prefs.getInt("gained", 0);
+    progress.protectedDay = prefs.getUChar("prot", 0) != 0;
+    progress.attempts = prefs.getInt("dA", 0);
+    progress.sends = prefs.getInt("dS", 0);
+    progress.warm = prefs.getInt("dW", 0);
+    progress.train = prefs.getInt("dT", 0);
+    progress.endure = prefs.getInt("dE", 0);
+    progress.rest = prefs.getInt("dR", 0);
+  }
   prefs.end();
 }
 
