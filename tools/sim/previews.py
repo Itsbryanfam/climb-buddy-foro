@@ -21,7 +21,7 @@ OUT = ROOT / "sprites" / "previews"
 FPS = 25
 NAMES = ("dusty", "kip", "craggy", "momo")
 TITLES = ("Dusty", "Kip", "Craggy", "Momo")
-CLIPS = {"okay": 4.0, "attempt": 4.5, "send": 6.0, "happy": 4.0}
+GIF_SECONDS_BY_LABEL = {"okay": 4.0, "attempt": 4.5, "send": 6.0, "happy": 4.0}
 INK = (40, 32, 28)
 PAPER = (255, 252, 248)
 
@@ -93,7 +93,7 @@ def main():
             shot(out, scenario, "select-info").save(OUT / ("select-info-%s.png" % name))
             screens[(name, "select-info")] = shot(out, scenario, "select-info")
             screens["select"] = shot(out, scenario, "select")
-            for label, seconds in CLIPS.items():
+            for label, seconds in GIF_SECONDS_BY_LABEL.items():
                 gif(out, scenario, segments, label, seconds, OUT / ("%s-%s.gif" % (name, label)))
             sad, sad_segments = run(sim, "sad-" + name, work)
             screens[(name, "sad")] = shot(sad, "sad-" + name, "sad")
