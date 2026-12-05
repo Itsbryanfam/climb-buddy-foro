@@ -715,6 +715,7 @@ std::vector<Scenario> qaCases(void)
   }
 
   // What growth and stats show. The banner waits for the points pop to finish.
+  const std::vector<Action> openStats = {tap("log"), wait(300), tap("log.stats"), wait(300)};
   // Each stage's gear has a color that its earlier stages' gear and the climber's scene lack.
   auto wears = [&](const char *name, int who, int stage, int r, int g, int b) {
     return Scenario{name, grown(who, kStages[stage].days, stage, {}), {wait(500), expectColorIn(0, 20, 320, 180, r, g, b)}};
@@ -766,7 +767,38 @@ std::vector<Scenario> qaCases(void)
       wait(500), tap("attempt"), wait(1200), expectNoText("LEVEL UP!"), expectNoText("SCRAMBLER"),
     }},
   });
-  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps})
+  const Stats someStats = {3, 5, 10, 4, 20, 20261130, 25, 60};
+  std::vector<Scenario> statsSheet = requiring(kStats, {
+    {"stats-shows-days-together-climbs-sends-the-streak-and-the-week", grown(1, 5, 1, someStats), join({{wait(500)}, openStats, {
+      expectText("DAYS TOGETHER 34"), expectText("CLIMBS 14 SENDS 4"), expectText("STREAK 3 DAYS BEST 5 DAYS"),
+      expectText("THIS WEEK +25 BEST +60"),
+    }})},
+    {"a-log-shows-on-stats", kip, join({{wait(500), tap("send"), wait(300)}, openStats, {
+      expectText("DAYS TOGETHER 1"), expectText("CLIMBS 1 SENDS 1"), expectText("STREAK 1 DAY BEST 1 DAY"),
+      expectText("THIS WEEK +10 BEST +10"),
+    }})},
+    {"stats-turns-the-day-over-while-it-is-open", kip, join({{wait(500), tap("send"), wait(300)}, openStats, {
+      expectText("DAYS TOGETHER 1"), setRtc(2026, 12, 5, 9, 0), wait(1000), expectText("STATS"), expectText("DAYS TOGETHER 2"),
+      expectText("STREAK 1 DAY BEST 1 DAY"),
+    }})},
+  });
+  std::vector<Scenario> stageOnStats = requiring(kGrowth && kStats, {
+    {"stats-shows-the-stage-and-the-logged-days-to-the-next", kipAfter(5, 1), join({{wait(500)}, openStats, {
+      expectText("SCRAMBLER"), expectText("NEXT: SENDER 5/7 DAYS"),
+    }})},
+    {"a-rookie-sees-what-it-grows-into", kipAfter(0, 0), join({{wait(500)}, openStats, {
+      expectText("ROOKIE"), expectText("NEXT: SCRAMBLER 0/3 DAYS"),
+    }})},
+    {"a-legend-has-reached-the-top-stage", kipAfter(120, 4), join({{wait(500)}, openStats, {
+      expectText("LEGEND"), expectText("THE TOP STAGE 120 DAYS"),
+    }})},
+  });
+  std::vector<Scenario> noStageOnStats = requiring(!kGrowth && kStats, {
+    {"without-growth-stats-shows-no-stage", kipAfter(5, 1), join({{wait(500)}, openStats, {
+      expectText("DAYS TOGETHER 34"), expectNoText("SCRAMBLER"), expectNoText("NEXT:"),
+    }})},
+  });
+  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps, &statsSheet, &stageOnStats, &noStageOnStats})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
