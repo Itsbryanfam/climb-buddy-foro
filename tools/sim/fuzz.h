@@ -5,6 +5,9 @@
 //                                                            run a saved or shrunk step list instead of the seed's
 //   SIM_FUZZ_IGNORE=log-counts-today,nvs-matches-memory ...  skip invariants, also in bench.py and fuzz.py runs
 //   python3 tools/sim/fuzz.py --seeds 1-500                  many seeds in parallel, then shrink each violation
+//   cut N K, in a step list                                  power fails after N more NVS writes and the board reboots
+//                                                            from what NVS kept; with K >= 0 that boot arms the next
+//                                                            cut, K writes on, so a cut can land inside setup()
 //
 // fuzz-1 .. fuzz-8 are preview scenarios, so bench.py --parity compares every frame of them too.
 // Every run writes the steps it took to fuzz-<seed>.steps in --out, so a violation or a crash
@@ -23,7 +26,7 @@ namespace fuzz
   uint32_t seconds = 60;
   std::string replayPath;
 
-  enum class Kind { Wait, Touch, Slide, Rtc };
+  enum class Kind { Wait, Touch, Slide, Rtc, Cut };
 
   struct Step
   {
@@ -33,6 +36,7 @@ namespace fuzz
     long seconds = 0;
     uint32_t aim = 0, aim2 = 0;
     bool again = false;
+    int writes = 0, bootWrites = -1;
   };
 
   struct Count
@@ -229,6 +233,13 @@ namespace fuzz
         s.ms = rng.in(30, 300);
         add(s);
       }
+      else if (roll < 72)
+      {
+        s = {Kind::Cut, 0};
+        s.writes = rng.in(0, 3) ? rng.in(0, 2) : rng.in(3, 12);
+        s.bootWrites = rng.in(0, 1) ? -1 : rng.in(0, 10);
+        add(s);
+      }
       else if (roll < 88)
       {
         add({Kind::Wait, rng.in(20, 1200)});
@@ -320,6 +331,7 @@ namespace fuzz
     case Kind::Touch: snprintf(buf, sizeof(buf), "touch %d %d %d", s.x, s.y, s.ms); break;
     case Kind::Slide: snprintf(buf, sizeof(buf), "slide %d %d %d %d %d", s.x, s.y, s.x2, s.y2, s.ms); break;
     case Kind::Rtc: snprintf(buf, sizeof(buf), "rtc %ld", s.seconds); break;
+    case Kind::Cut: snprintf(buf, sizeof(buf), "cut %d %d", s.writes, s.bootWrites); break;
     }
     return buf;
   }
@@ -384,6 +396,7 @@ namespace fuzz
       else if (op == "touch") { s.kind = Kind::Touch; words >> s.x >> s.y >> s.ms; }
       else if (op == "slide") { s.kind = Kind::Slide; words >> s.x >> s.y >> s.x2 >> s.y2 >> s.ms; }
       else if (op == "rtc") { s.kind = Kind::Rtc; words >> s.seconds; }
+      else if (op == "cut") { s.kind = Kind::Cut; words >> s.writes >> s.bootWrites; }
       else
       {
         fprintf(stderr, "%s: unknown step: %s\n", path.c_str(), line.c_str());
@@ -460,13 +473,22 @@ namespace fuzz
     uint32_t behindSince = 0;
     const char *view = "";
     std::map<std::string, int> tally;
+    int fresh = 0;
+    size_t next = 0;
+    std::string armedAt;
+    int bootWrites = -1;
+    uint64_t writesAtArm = 0;
+    uint64_t writesAtLoop = 0;
+    // While a cut is armed: the last state NVS read back exactly as memory held it.
+    Snapshot whole = {};
   };
   Run current;
 
   [[noreturn]] void fail(const char *invariant, const std::string &detail)
   {
     const Run &r = current;
-    fprintf(stderr, "fuzz-%u violates %s at %s, %u ms: %s\n", r.seed, invariant, r.step.c_str(), sim::clockMs, detail.c_str());
+    fprintf(stderr, "fuzz-%u violates %s at %s, %u ms: %s\n", r.seed, invariant, r.step.c_str(), r.rec->earlierBootsMs + sim::clockMs,
+            detail.c_str());
     r.rec->shot("violation");
     exit(3);
   }
@@ -507,8 +529,25 @@ namespace fuzz
 
   std::string rectText(const Rect &r) { return str("{%d, %d, %d, %d}", r.x, r.y, r.w, r.h); }
 
+  Snapshot readback(void)
+  {
+    Snapshot saved = {current.fresh};
+    loadProgress(saved.happiness, saved.progress, saved.session);
+    return saved;
+  }
+
+  int savedCharacter(void)
+  {
+    Preferences prefs;
+    prefs.begin("climb-buddy", true);
+    int saved = prefs.getInt("character", sim::kFirstBoot);
+    prefs.end();
+    return saved >= 0 && saved < kCharacterCount ? saved : sim::kFirstBoot;
+  }
+
   void checkNvs(void)
   {
+    if (sim::nvsCut) { return; }
     Preferences prefs;
     prefs.begin("climb-buddy", true);
     if (prefs.isKey("character"))
@@ -518,35 +557,40 @@ namespace fuzz
     }
     prefs.end();
     Snapshot memory = {happiness, progress, session};
-    Snapshot saved = memory;
-    loadProgress(saved.happiness, saved.progress, saved.session);
+    Snapshot saved = readback();
     check("nvs-matches-memory", same(saved, memory),
           [&] { return str("the next boot loads %s, memory holds %s", describe(saved).c_str(), describe(memory).c_str()); });
   }
 
-  void checkState(const Snapshot &now)
+  void checkSaved(const Snapshot &now, const char *whose)
   {
-    check("happiness-range", now.happiness >= 0 && now.happiness <= 100, [&] { return str("happiness %d, want 0..100", now.happiness); });
+    check("happiness-range", now.happiness >= 0 && now.happiness <= 100, [&] { return str("%s happiness %d, want 0..100", whose, now.happiness); });
     check("gained-range", now.progress.gained >= 0 && now.progress.gained <= kDailyCap,
-          [&] { return str("gained %d, want 0..%d", now.progress.gained, kDailyCap); });
+          [&] { return str("%s gained %d, want 0..%d", whose, now.progress.gained, kDailyCap); });
     int points = 0;
     bool any = false;
     for (const Count &c : kCounts)
     {
       int day = now.progress.*c.day;
       int run = now.session.*c.run;
-      check("count-range", day >= 0 && run >= 0, [&] { return str("%s day %d session %d, want >= 0", c.name, day, run); });
+      check("count-range", day >= 0 && run >= 0, [&] { return str("%s %s day %d session %d, want >= 0", whose, c.name, day, run); });
       points += c.gain * day;
       any = any || day > 0;
     }
     int capped = std::min(kDailyCap, points);
     check("gained-matches-counts", now.progress.gained == capped || (now.happiness == 100 && now.progress.gained < capped), [&] {
-      return str("gained %d, want the %d the day's counts earn, or less only at happiness 100 (%s)", now.progress.gained, capped, describe(now).c_str());
+      return str("%s gained %d, want the %d the day's counts earn, or less only at happiness 100 (%s)", whose, now.progress.gained, capped,
+                 describe(now).c_str());
     });
     check("happiness-covers-gained", now.happiness >= now.progress.gained,
-          [&] { return str("happiness %d below the %d gained today", now.happiness, now.progress.gained); });
+          [&] { return str("%s happiness %d below the %d gained today", whose, now.happiness, now.progress.gained); });
     check("protected-matches-counts", now.progress.protectedDay == any,
-          [&] { return str("protected %d, want %d from the day's counts (%s)", now.progress.protectedDay, any, describe(now).c_str()); });
+          [&] { return str("%s protected %d, want %d from the day's counts (%s)", whose, now.progress.protectedDay, any, describe(now).c_str()); });
+  }
+
+  void checkState(const Snapshot &now)
+  {
+    checkSaved(now, "memory");
     checkNvs();
 
     check("held-exists", heldExists(held), [&] {
@@ -642,6 +686,70 @@ namespace fuzz
     return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayClock ? overlays[overlay] : screens[(int)screen];
   }
 
+  void arm(int writes, int bootWrites)
+  {
+    sim::nvsWritesBeforeCut = writes;
+    current.armedAt = current.step;
+    current.bootWrites = bootWrites;
+    current.writesAtArm = sim::nvsWrites;
+    current.whole = readback();
+    current.tally["cuts-armed"] += 1;
+  }
+
+  void wrote(void)
+  {
+    if (sim::nvsWritesBeforeCut < 0) { return; }
+    Snapshot memory = {happiness, progress, session};
+    if (same(readback(), memory)) { current.whole = memory; }
+  }
+
+  [[noreturn]] void reboot(int bootWrites)
+  {
+    sim::Recorder &rec = *current.rec;
+    std::string at = rec.dir + "/" + rec.scenario;
+    std::string state = at + ".state";
+    sim::saveState(state);
+    current.tally["reboots"] += 1;
+    FILE *f = fopen((at + ".resume").c_str(), "w");
+    if (!f) { perror("resume"); exit(1); }
+    fprintf(f, "%u %d\n", rec.earlierBootsMs + sim::clockMs + 1, bootWrites);
+    for (const auto &kv : current.tally) { fprintf(f, "%s %d\n", kv.first.c_str(), kv.second); }
+    fclose(f);
+    rec.setLabel("power-cut");
+    fclose(rec.frames);
+    fclose(rec.taps);
+    fclose(rec.segments);
+    fclose(current.trace);
+    fflush(stdout);
+    std::string secs = std::to_string(seconds);
+    std::string next = std::to_string(current.next);
+    std::vector<const char *> args = {"sim", "--out", rec.dir.c_str(), "--fuzz-seconds", secs.c_str(), "--resume", state.c_str(), next.c_str()};
+    if (!replayPath.empty()) { args.insert(args.end(), {"--fuzz-replay", replayPath.c_str()}); }
+    if (rec.fixedStep) { args.push_back("--fixed-step"); }
+    if (sim::tickPerRead) { args.push_back("--tick-per-read"); }
+    args.push_back(rec.scenario.c_str());
+    args.push_back(nullptr);
+    execv("/proc/self/exe", (char *const *)args.data());
+    perror("reboot");
+    exit(1);
+  }
+
+  [[noreturn]] void powerCut(bool booting)
+  {
+    int landed = (int)(sim::nvsWrites - current.writesAtArm);
+    Snapshot left = readback();
+    current.tally["cuts"] += 1;
+    current.tally[str("cuts-after-%d-writes", landed)] += 1;
+    if (sim::nvsWrites > current.writesAtLoop) { current.tally[booting ? "cuts-mid-boot" : "cuts-mid-loop"] += 1; }
+    else if (booting) { current.tally["cuts-in-boot"] += 1; }
+    check("cut-keeps-a-whole-save", same(left, current.whole), [&] {
+      return str("power failed after %d writes since %s, and the next boot loads %s, but the last save NVS held whole was %s", landed,
+                 current.armedAt.c_str(), describe(left).c_str(), describe(current.whole).c_str());
+    });
+    checkSaved(left, "after the power cut, NVS holds");
+    reboot(booting ? -1 : current.bootWrites);
+  }
+
   void afterLoop(uint32_t startMs)
   {
     Snapshot now = {happiness, progress, session};
@@ -656,6 +764,8 @@ namespace fuzz
     current.undoSinceBefore = undoSince;
     current.rtcBase = M5.Rtc.base;
     current.rtcBaseMs = M5.Rtc.baseMs;
+    if (sim::nvsCut) { powerCut(false); }
+    current.writesAtLoop = sim::nvsWrites;
   }
 
   void perform(sim::Recorder &rec, const Step &s)
@@ -670,6 +780,7 @@ namespace fuzz
       current.rtcBase = M5.Rtc.base;
       current.tally[s.seconds < 0 ? "rtc-jumps-back" : "rtc-jumps"] += 1;
       break;
+    case Kind::Cut: arm(s.writes, s.bootWrites); break;
     }
   }
 
@@ -739,55 +850,88 @@ namespace fuzz
     return {s.saved.happiness, s.saved.progress};
   }
 
-  void checkBoot(const Start &s, int fresh)
+  struct Boot
   {
-    bool clockOk = s.rtcSet && !s.voltLow;
-    Snapshot loaded = loads(s, fresh);
-    Snapshot want = clockOk ? rolledTo(loaded, rtcDay(millis())) : loaded;
-    if (!same(want, loaded)) { current.tally[relabels(loaded, want.progress.ymd) ? "boots-that-relabel" : "boots-that-roll"] += 1; }
-    Snapshot now = {happiness, progress, session};
-    bool climber = s.character == sim::kFirstBoot ? screen == Screen::CaveGrid : characterIndex == s.character;
-    check("boot-restores-save", same(now, want) && climber, [&] {
-      return str("booting from %s%s%s left %s with climber %d on screen %d, want %s with climber %d", kSaveNames[(int)s.save],
-                 s.rtcSet ? "" : ", RTC never set", s.voltLow ? ", RTC voltage low" : "", describe(now).c_str(), characterIndex,
-                 (int)screen, describe(want).c_str(), s.character);
-    });
-    check("need-clock-at-boot", needClock == !clockOk,
-          [&] { return str("needClock %d with the RTC %s", needClock, clockOk ? "set" : s.rtcSet ? "flagged voltage-low" : "never set"); });
+    std::string from;
+    Snapshot loaded;
+    int character;
+    bool clockOk;
+  };
+
+  Boot seededBoot(const Start &s)
+  {
     current.tally[std::string("starts-") + kSaveNames[(int)s.save]] += 1;
-    if (!clockOk) { current.tally["starts-needing-the-clock"] += 1; }
+    std::string from = str("%s%s%s", kSaveNames[(int)s.save], s.rtcSet ? "" : ", RTC never set", s.voltLow ? ", RTC voltage low" : "");
+    return {from, loads(s, current.fresh), s.character, s.rtcSet && !s.voltLow};
   }
 
-  int run(sim::Recorder &rec, uint32_t seed)
+  Boot resumedBoot(const std::string &resume)
+  {
+    sim::loadState(resume);
+    std::string carried = current.rec->dir + "/" + current.rec->scenario + ".resume";
+    FILE *f = fopen(carried.c_str(), "r");
+    int bootWrites = -1;
+    if (!f || fscanf(f, "%u %d", &current.rec->earlierBootsMs, &bootWrites) != 2) { fprintf(stderr, "cannot read %s\n", carried.c_str()); exit(2); }
+    char name[96];
+    for (int n; fscanf(f, "%95s %d", name, &n) == 2;) { current.tally[name] = n; }
+    fclose(f);
+    current.step = "the boot after a power cut";
+    if (bootWrites >= 0) { arm(bootWrites, -1); }
+    return {"what NVS kept at the power cut", readback(), savedCharacter(), rtcDay(millis()) != 0 && !M5.Rtc.voltLow};
+  }
+
+  void checkBoot(const Boot &b)
+  {
+    Snapshot want = b.clockOk ? rolledTo(b.loaded, rtcDay(millis())) : b.loaded;
+    if (!same(want, b.loaded)) { current.tally[relabels(b.loaded, want.progress.ymd) ? "boots-that-relabel" : "boots-that-roll"] += 1; }
+    Snapshot now = {happiness, progress, session};
+    bool climber = b.character == sim::kFirstBoot ? screen == Screen::CaveGrid : characterIndex == b.character;
+    check("boot-restores-save", same(now, want) && climber, [&] {
+      return str("booting from %s left %s with climber %d on screen %d, want %s with climber %d", b.from.c_str(), describe(now).c_str(),
+                 characterIndex, (int)screen, describe(want).c_str(), b.character);
+    });
+    check("need-clock-at-boot", needClock == !b.clockOk,
+          [&] { return str("needClock %d booting from %s with the RTC %s", needClock, b.from.c_str(), b.clockOk ? "set" : "unset or voltage-low"); });
+    if (!b.clockOk) { current.tally["boots-needing-the-clock"] += 1; }
+  }
+
+  int run(sim::Recorder &rec, uint32_t seed, const std::string &resume, size_t from)
   {
     Plan p = replayPath.empty() ? plan(seed) : load(replayPath);
     current.seed = seed;
     current.rec = &rec;
-    current.trace = fopen((rec.dir + "/" + rec.scenario + ".steps").c_str(), "w");
+    current.fresh = happiness;
+    current.next = from;
+    current.trace = fopen((rec.dir + "/" + rec.scenario + ".steps").c_str(), resume.empty() ? "w" : "a");
     if (!current.trace) { perror("steps"); return 1; }
-    fprintf(current.trace, "%s\n", text(p.start).c_str());
+    if (resume.empty()) { fprintf(current.trace, "%s\n", text(p.start).c_str()); }
     if (const char *skip = getenv("SIM_FUZZ_IGNORE"))
     {
       std::stringstream names(skip);
       std::string name;
       while (std::getline(names, name, ',')) { current.ignored.push_back(name); }
     }
-    seedStart(p.start);
-    int fresh = happiness;
+    if (resume.empty()) { seedStart(p.start); }
+    Boot b = resume.empty() ? seededBoot(p.start) : resumedBoot(resume);
+    sim::nvsWrote = wrote;
+    current.writesAtLoop = sim::nvsWrites;
     M5.begin();
     rec.boot();
     current.before = {happiness, progress, session};
     current.view = view();
-    checkBoot(p.start, fresh);
+    checkBoot(b);
     checkState(current.before);
+    if (sim::nvsCut) { powerCut(true); }
+    current.writesAtLoop = sim::nvsWrites;
     current.undoBefore = undoTo;
     current.rtcBase = M5.Rtc.base;
     current.rtcBaseMs = M5.Rtc.baseMs;
     rec.afterLoop = afterLoop;
     int lastX = 0, lastY = 0;
-    for (size_t i = 0; i < p.steps.size(); ++i)
+    for (size_t i = from; i < p.steps.size(); ++i)
     {
       Step s = resolve(p.steps[i], lastX, lastY);
+      current.next = i + 1;
       current.step = str("step %zu (%s)", i, text(s).c_str());
       fprintf(current.trace, "%s\n", text(s).c_str());
       fflush(current.trace);
@@ -802,7 +946,7 @@ namespace fuzz
     fclose(current.trace);
     FILE *f = fopen((rec.dir + "/fuzz.txt").c_str(), "a");
     if (!f) { perror("fuzz.txt"); return 1; }
-    fprintf(f, "%s device_ms=%u steps=%zu", rec.scenario.c_str(), sim::clockMs, p.steps.size());
+    fprintf(f, "%s device_ms=%u steps=%zu", rec.scenario.c_str(), rec.earlierBootsMs + sim::clockMs, p.steps.size());
     for (const auto &kv : current.tally) { fprintf(f, " %s=%d", kv.first.c_str(), kv.second); }
     fprintf(f, "\n");
     fclose(f);
