@@ -266,11 +266,21 @@ std::vector<Scenario> qaCases(void)
       tap("clock.cancel"), wait(1500), expectText("MONTH HOUR"), expectText("4 01"), expectText("DEC 1"), expectNoText("CANCEL"),
       reboot(), wait(500), expectText("SAVE"), expectNoText("CANCEL"), expectText("4 00"), expectText("DEC 12"),
     }})},
-    {"a-drained-clock-battery-asks-for-the-clock-again", kip, {
-      wait(500), drainClockBattery(), reboot(), wait(500),
-      expectText("MONTH HOUR"), expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
-      tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 3:05 PM Kip"),
-      reboot(), wait(500), expectText("HAPPY 50 DEC 4 3:05 PM Kip"), expectNoText("SAVE"),
+    {"a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day", kip, {
+      wait(500), setRtc(2085, 7, 19, 14, 22), drainClockBattery(), reboot(), wait(500),
+      expectText("MONTH HOUR"), expectText("DEC 12"), expectText("4 00"), expectText("2026 PM"),
+      expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
+      tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 12:00 PM Kip"),
+      reboot(), wait(500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"), expectNoText("SAVE"),
+    }},
+    {"a-clock-flagged-while-running-changes-nothing", kip, {
+      wait(500), setRtc(2026, 12, 10, 9, 0), drainClockBattery(), wait(1500),
+      expectText("HAPPY 50 DEC 4 3:05 PM Kip"), expectNvs("ymd", 20261204), expectNvs("happy", 50),
+    }},
+    {"undo-ends-at-midnight", kip, {
+      wait(500), setRtc(2026, 12, 4, 23, 59), wait(57000), tap("send"), wait(4000),
+      expectText("HAPPY 60 DEC 5 12:00 AM Kip"), expectNoText("UNDO"), tap("undo"), wait(300),
+      expectNoText("UNDONE"), expectText("HAPPY 60"), expectNvs("ymd", 20261205), expectNvs("happy", 60),
     }},
     {"clock-save-stores-the-time", kip, join({{wait(500)}, openClock, {
       tap("clock.hour+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
@@ -290,6 +300,9 @@ std::vector<Scenario> qaCases(void)
       tap("bezel.right"), wait(300), expectText("+10"), expectText("HAPPY 62"), wait(1000),
       tap("bezel.middle"), wait(300), expectText("CLOSE"), expectText("TODAY +12/40"),
       tap("bezel.left"), wait(300), expectText("HAPPY 62"), tap("bezel.middle"), wait(300), expectText("ATTEMPT LOG SEND"),
+    }},
+    {"a-boot-near-the-millis-wrap-paints-and-reads-the-clock", kipBeforeWrap, {
+      wait(1000), expectText("HAPPY 50 DEC 4 3:05 PM Kip"),
     }},
     {"logs-keep-working-across-the-millis-wrap", kipBeforeWrap, {
       wait(9000), tap("send"), wait(300), expectText("HAPPY 60"), wait(1500),
