@@ -352,6 +352,11 @@ std::vector<Scenario> qaCases(void)
       wait(500), rest("scene-left"), wait(100), rest("send"), wait(100), lift("scene-left"), wait(100), lift("send"), wait(300),
       expectText("+10"), expectText("HAPPY 60"), expectNvs("happy", 60), expectNvs("dS", 1),
     }},
+    {"a-thumb-resting-on-the-bezel-presses-nothing", kip, {
+      wait(500), rest("bezel.left"), wait(2000), expectNoText("CHOOSE CLIMBER"), expectText("HAPPY 50"),
+      tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"),
+      wait(500), lift("bezel.left"), wait(300), expectText("HAPPY 60"), expectNvs("dS", 1), expectNvs("dA", 0),
+    }},
     {"a-hold-opens-the-cave-only-for-the-second-finger", kip, {
       wait(500), rest("bezel.left"), wait(300), rest("scene-right"), wait(300), expectNoText("CHOOSE CLIMBER"),
       wait(300), expectText("CHOOSE CLIMBER"), lift("scene-right"), lift("bezel.left"), wait(300),

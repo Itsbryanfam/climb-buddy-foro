@@ -1,0 +1,17 @@
+FAIL a-thumb-resting-on-the-bezel-presses-nothing
+  a-thumb-resting-on-the-bezel-presses-nothing step 4: expectNoText("CHOOSE CLIMBER")
+    on screen at 2515 ms:
+      BACK CHOOSE CLIMBER
+      DUSTY KIP CRAGGY MOMO
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=50 ymd=20261204 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/a-thumb-resting-on-the-bezel-presses-nothing/shots/a-thumb-resting-on-the-bezel-presses-nothing-fail.ppm
+FAIL a-thumb-resting-on-the-bezel-presses-nothing-newer-finger-first
+  a-thumb-resting-on-the-bezel-presses-nothing-newer-finger-first step 4: expectNoText("CHOOSE CLIMBER")
+    on screen at 2515 ms:
+      BACK CHOOSE CLIMBER
+      DUSTY KIP CRAGGY MOMO
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=50 ymd=20261204 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/a-thumb-resting-on-the-bezel-presses-nothing-newer-finger-first/shots/a-thumb-resting-on-the-bezel-presses-nothing-newer-finger-first-fail.ppm
+2 cases: 0 passed, 2 failed
