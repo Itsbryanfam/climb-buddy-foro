@@ -237,7 +237,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored };
 
   struct Action
   {
@@ -276,6 +276,8 @@ namespace sim
   Action slide(const char *from, const char *to) { return {Op::Slide, 300, from, to}; }
   Action rest(const char *what) { return {Op::Rest, 0, what}; }
   Action lift(const char *what) { return {Op::Lift, 0, what}; }
+  // Moves the finger resting on a target to dx, dy from where it landed.
+  Action nudge(const char *what, int dx, int dy) { return {Op::Nudge, 0, what, nullptr, {dx, dy}}; }
   Action label(const char *what) { return {Op::Label, 0, what}; }
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
   Action expectText(const char *text) { return {Op::ExpectText, 0, text}; }
@@ -614,7 +616,7 @@ namespace sim
       resting[t.name] = land(t);
     }
 
-    void lift(const Target &t)
+    uint16_t restingOn(const Target &t)
     {
       auto finger = resting.find(t.name);
       if (finger == resting.end())
@@ -622,9 +624,16 @@ namespace sim
         fprintf(stderr, "%s: no finger rests on %s\n", scenario.c_str(), t.name);
         exit(2);
       }
-      M5.Display.touch.lift(finger->second);
-      resting.erase(finger);
+      return finger->second;
     }
+
+    void lift(const Target &t)
+    {
+      M5.Display.touch.lift(restingOn(t));
+      resting.erase(t.name);
+    }
+
+    void nudge(const Target &t, int dx, int dy) { M5.Display.touch.move(restingOn(t), t.x + dx, t.y + dy); }
   };
 
   void seed(const Seed &s)
@@ -1303,6 +1312,7 @@ int main(int argc, char **argv)
     case Op::Slide: rec.slide(sim::target(s.arg), sim::target(s.to), s.ms); break;
     case Op::Rest: rec.rest(sim::target(s.arg)); break;
     case Op::Lift: rec.lift(sim::target(s.arg)); break;
+    case Op::Nudge: rec.nudge(sim::target(s.arg), s.n[0], s.n[1]); break;
     case Op::Label: rec.setLabel(s.arg); break;
     case Op::Shot: rec.shot(s.arg); break;
 #ifdef SIM_QA
