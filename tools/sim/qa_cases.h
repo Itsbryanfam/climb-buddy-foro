@@ -327,6 +327,14 @@ std::vector<Scenario> qaCases(void)
       setRtc(2026, 12, 3, 9, 0), wait(1000), expectText("HAPPY 52 DEC 3 9:00 AM Kip"),
       expectNvs("ymd", 20261203), expectNvs("gained", 0), expectNvs("dA", 0),
     }},
+    {"a-power-cut-while-saving-a-later-clock-costs-nothing", kip, join({{wait(500)}, openClock, {
+      tap("clock.day+"), wait(300), cutPowerBeforeNextWrite(), tap("clock.save"), wait(300), reboot(), wait(500),
+      expectText("HAPPY 50"), expectNvs("happy", 50),
+    }})},
+    {"a-power-cut-while-saving-an-earlier-clock-costs-nothing", kip, join({{wait(500)}, openClock, {
+      tap("clock.day-"), wait(300), cutPowerBeforeNextWrite(), tap("clock.save"), wait(300), reboot(), wait(500),
+      expectText("HAPPY 50 DEC 3"), expectNvs("happy", 50), expectNvs("ymd", 20261203),
+    }})},
     {"clock-save-stores-the-time", kip, join({{wait(500)}, openClock, {
       tap("clock.hour+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
       reboot(), wait(500), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
