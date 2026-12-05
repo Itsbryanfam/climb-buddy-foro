@@ -612,6 +612,16 @@ Presence presence = Presence::Awake;
 uint32_t touchedAt = 0;
 // The backlight level last set.
 uint8_t light = kLightDay;
+// When the call started, the next note of its tune, the motor's level, and
+// the speaker volume to put back after the tune.
+uint32_t callAt = 0;
+int callNote = kCallNotes;
+uint8_t buzz = 0;
+uint8_t volumeBefore = 0;
+// Reading the RTC is an I2C transfer, so an awake board looks for a due call
+// twice a second.
+uint32_t callCheckedAt = 0;
+const uint32_t kCallCheckMs = 500;
 
 bool fingerLanded() {
   for (int i = 0; i < M5.Touch.getCount(); ++i) {
@@ -651,8 +661,29 @@ void sleepAtHome(PlayScene &scene, uint32_t now) {
   scene.zzz = {true, scene.actor.x + frame.headX + 6, scene.actor.y + frame.headY - 2, (int)((now / 120) % 6)};
 }
 
-// Night and the headlamp change the climber stageClimber placed, so this runs
-// right after it wherever the climber is staged.
+// The climber stands at home and waves in bursts under a bubble with a mark.
+// The bubble keeps to the resting pose's head, so it bobs with the hop
+// instead of jumping between the poses' heads.
+void callAtHome(PlayScene &scene, uint32_t now) {
+  const Character &who = kCharacters[scene.who];
+  uint32_t into = now - callAt;
+  bool waving = into % kWaveEveryMs < kWaveMs;
+  bool up = waving && (into / kWaveStepMs) % 2 == 1;
+  const ArtFrame &frame = clipFrame(!waving ? who.happy : up ? who.sendCheer : who.happyHop, now);
+  int lift = up ? kWaveHop : 0;
+  scene.actor = placeActor(frame, who.homeX, who.homeFeet - lift, false, false);
+  scene.shadow = shadowAt(who.homeX, kSceneTop + who.homeFeet - kSpriteH + frame.opaqueBottom, lift, 0);
+  scene.heart = {};
+  scene.rain = {};
+  scene.zzz = {};
+  const ArtFrame &rest = clipFrame(who.happy, 0);
+  int headX = who.homeX - kSpriteW / 2 + rest.headX;
+  int headY = kSceneTop + who.homeFeet - kSpriteH + rest.headY;
+  scene.call = {true, headX + 10 - kBubbleTipX, headY - 6 - kBubbleTipY - (up ? kBubbleBob : 0)};
+}
+
+// Night, the headlamp and the call change the climber stageClimber placed,
+// so this runs right after it wherever the climber is staged.
 void stagePresence(PlayScene &scene, uint32_t now) {
   if (nightScene()) {
     scene.backdrop = kNightPlaces[scene.who];
@@ -664,6 +695,120 @@ void stagePresence(PlayScene &scene, uint32_t now) {
   if (kHeadlamp && nightHour(sceneHour()) && (gAct == kActTry || gAct == kActClimb)) {
     scene.lamp = {true};
   }
+  if (presence == Presence::Calling) {
+    callAtHome(scene, now);
+  }
+}
+
+// Today and the second of the day by the RTC, or false when it cannot be
+// trusted. The clock fields can hold the clock sheet's edits, so this reads
+// the RTC itself.
+bool rtcClock(int &today, long &second) {
+  m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
+  if (!rtcTrusted(dt)) {
+    return false;
+  }
+  today = packYmd(dt.date.year, dt.date.month, dt.date.date);
+  second = dt.time.hours * 3600L + dt.time.minutes * 60L + dt.time.seconds;
+  return true;
+}
+
+// Rest counts as a log, and the pet's day can be older than today.
+bool callOwed(int today) {
+  bool logged = pet().progress.ymd == today && pet().progress.protectedDay;
+  return !logged && world.lastCallYmd != today;
+}
+
+// A sheet in use holds the call until it closes or the screen dims.
+bool callDue() {
+  if (!kCalls || screen != Screen::Play || presence == Presence::Calling) {
+    return false;
+  }
+  if (overlay != kOverlayNone && presence == Presence::Awake) {
+    return false;
+  }
+  int today;
+  long second;
+  return rtcClock(today, second) && callHour((int)(second / 3600)) && callOwed(today);
+}
+
+// The ESP32's sleep timer runs on an RC clock that can drift a few percent,
+// so a long wait wakes early, at most an hour on, and reads the RTC again.
+const long kTimerCapS = 3600;
+
+// Until the next 19:00 that could bring a call: today's if the call is still
+// owed, else tomorrow's.
+uint64_t callTimerUs() {
+  int today;
+  long second;
+  if (!kCalls || screen != Screen::Play || !rtcClock(today, second)) {
+    return M5.Power.sleep_no_timer;
+  }
+  long left = kCallFrom * 3600L - second;
+  if (left <= 0 || !callOwed(today)) {
+    left += 86400L;
+  }
+  long wait = left <= 10 ? left : left - left / 32 - 1;
+  return (uint64_t)(wait < kTimerCapS ? wait : kTimerCapS) * 1000000ULL;
+}
+
+void setBuzz(uint8_t level) {
+  if (level != buzz) {
+    buzz = level;
+    M5.Power.setVibration(level);
+  }
+}
+
+void endTune() {
+  callNote = kCallNotes;
+  M5.Speaker.end();
+  M5.Speaker.setVolume(volumeBefore);
+}
+
+void stepCall(uint32_t now) {
+  uint32_t into = now - callAt;
+  while (callNote < kCallNotes && into >= kCallTune[callNote].at) {
+    M5.Speaker.tone(kCallTune[callNote].hz, kCallTune[callNote].ms, 0, true);
+    callNote++;
+  }
+  if (callNote == kCallNotes && into >= kTuneMs && M5.Speaker.isRunning()) {
+    endTune();
+  }
+  setBuzz(buzzAt(into));
+}
+
+// A call closes whatever sheet was left open and lights the screen.
+void startCall(uint32_t now) {
+  if (overlay == kOverlayClock) {
+    cancelClock();
+  } else {
+    overlay = kOverlayNone;
+  }
+  cancelAction();
+  world.lastCallYmd = readRtc();
+  remember();
+  bool asleep = presence == Presence::Asleep;
+  presence = Presence::Calling;
+  callAt = now;
+  touchedAt = now;
+  callNote = 0;
+  volumeBefore = M5.Speaker.getVolume();
+  M5.Speaker.setVolume(kCallVolume);
+  stepCall(now);
+  if (asleep) {
+    wakeScreen(now);
+  } else {
+    setLight(lightFor(presence, nightScene()));
+  }
+  traceLine("call");
+}
+
+void endCall() {
+  if (callNote < kCallNotes || M5.Speaker.isRunning()) {
+    endTune();
+  }
+  setBuzz(0);
+  presence = Presence::Awake;
 }
 
 void setLight(uint8_t level) {
@@ -688,11 +833,12 @@ void wakeScreen(uint32_t now) {
 void sleepNow() {
   M5.Display.sleep();
   light = 0;
-  M5.Power.lightSleep(M5.Power.sleep_no_timer, true);
+  M5.Power.lightSleep(callTimerUs(), true);
 }
 
 // Every change of presence happens here. Returns false when the touch woke
-// the board, since that touch presses nothing, not even when held.
+// the board, since that touch presses nothing, not even when held. The touch
+// that ends a call presses as usual, since the call lit the screen.
 bool stepPresence(uint32_t now) {
   bool landed = fingerLanded();
   if (landed || fingerDown()) {
@@ -703,20 +849,39 @@ bool stepPresence(uint32_t now) {
     if (screen == Screen::Play && overlay != kOverlayClock) {
       readRtc();
     }
-    if (!landed) {
+    if (landed) {
+      presence = Presence::Awake;
+      ownerId = kNoOwner;
+      held = {};
+      wakeScreen(now);
+      return false;
+    }
+    if (callDue()) {
+      startCall(now);
+      return false;
+    }
+    return true;
+  }
+  if (presence == Presence::Calling) {
+    if (!landed && now - callAt < kCallMs) {
+      stepCall(now);
       return true;
     }
-    presence = Presence::Awake;
-    ownerId = kNoOwner;
-    held = {};
-    wakeScreen(now);
-    return false;
+    endCall();
   }
   uint32_t idle = now - touchedAt;
   presence = kSleep && idle >= kSleepAfterMs ? Presence::Asleep : kSleep && idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
-  if (presence != Presence::Asleep) {
-    setLight(lightFor(presence, nightScene()));
+  if (presence == Presence::Asleep) {
+    return true;
   }
+  if (now - callCheckedAt >= kCallCheckMs) {
+    callCheckedAt = now;
+    if (callDue()) {
+      startCall(now);
+      return true;
+    }
+  }
+  setLight(lightFor(presence, nightScene()));
   return true;
 }
 

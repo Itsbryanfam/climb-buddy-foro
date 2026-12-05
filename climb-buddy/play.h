@@ -1464,6 +1464,7 @@ struct PlayScene {
   Confetti confetti;
   Zzz zzz;
   Lamp lamp;
+  CallBubble call;
   Shadow shadow;
   Dust dust;
   StatusBar status;
@@ -1753,6 +1754,7 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.zzz.on) {
     drawZzz(canvas, scene.zzz.x, scene.zzz.y, scene.zzz.bob);
   }
+  drawCall(canvas, scene.call);
   if (scene.pop.kind != kPopNone) {
     drawPop(canvas, scene.pop);
   }
@@ -1798,13 +1800,14 @@ const int kHeartDamage = kMovedDamage;
 const int kConfettiDamage = kConfettiDots;
 const int kZzzDamage = kMovedDamage;
 const int kLampDamage = 2 * kMovedDamage;
+const int kCallDamage = kMovedDamage;
 const int kPopDamage = kMovedDamage;
 const int kChipDamage = 1;
 const int kStatusDamage = 1;
 const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
 const int kButtonDamage = kMovedDamage;
 const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
-    + kHeartDamage + kConfettiDamage + kZzzDamage + kLampDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage;
+    + kHeartDamage + kConfettiDamage + kZzzDamage + kLampDamage + kCallDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -2016,6 +2019,9 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     if (was.lamp.on != now.lamp.on || (now.lamp.on && !sameActor(was.actor, now.actor))) {
       addMoved(damage, now, lampRect(was.lamp, was.actor), lampRect(now.lamp, now.actor));
       addMoved(damage, now, beamRect(was.lamp, was.actor), beamRect(now.lamp, now.actor));
+    }
+    if (!sameCall(was.call, now.call)) {
+      addMoved(damage, now, callRect(was.call), callRect(now.call));
     }
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));

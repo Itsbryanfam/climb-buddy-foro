@@ -2,16 +2,18 @@
 
 // Presence: how the board keeps a climber company through the day. Left
 // alone, the screen dims and then sleeps. At night the climber's place goes
-// dark and the climber sleeps, and a climb after dark wears a headlamp.
+// dark and the climber sleeps, and a climb after dark wears a headlamp. In
+// the evening a climber with nothing logged that day calls once.
 // play.h includes this just before the play scene, so the marks here can use
 // the scene's geometry and drawing.
 
 #include <M5Unified.h>
 #include "switches.h"
 
-// Awake and Dim show the scene. Asleep turns the display off and light-sleeps
-// the board until a touch.
-enum class Presence : uint8_t { Awake, Dim, Asleep };
+// Awake and Dim show the scene, and Calling lights it while the climber
+// calls. Asleep turns the display off and light-sleeps the board until a
+// touch or the timer for the evening call.
+enum class Presence : uint8_t { Awake, Dim, Calling, Asleep };
 
 // From the last touch.
 const uint32_t kDimAfterMs = 60000;
@@ -220,4 +222,116 @@ void drawLamp(M5Canvas &canvas, const Lamp &lamp, const Actor &actor) {
   }
   const LampPicture &picture = wornLamp(actor);
   drawAccessory(canvas, picture.art, actor, picture.pin);
+}
+
+// The evening call. From 19:00 a board whose climber has nothing logged that
+// day calls once, and it never calls from 21:00 to 08:00.
+const int kCallFrom = 19;
+const int kQuietFrom = 21;
+const int kQuietUntil = 8;
+
+bool callHour(int hour) {
+  return hour >= kCallFrom && !(hour >= kQuietFrom || hour < kQuietUntil);
+}
+
+// Unanswered, the call ends this long after it starts.
+const uint32_t kCallMs = 30000;
+
+struct Note {
+  uint16_t hz;
+  uint16_t at;
+  uint16_t ms;
+};
+
+const Note kCallTune[] = {
+  {784, 0, 110}, {1047, 130, 110}, {1319, 260, 110}, {1568, 390, 110}, {1319, 560, 90}, {1568, 670, 260},
+};
+const int kCallNotes = sizeof(kCallTune) / sizeof(kCallTune[0]);
+// The speaker's amplifier stays on until Speaker.end(), so the tune ends it
+// once its last note has sounded.
+const uint32_t kTuneMs = 980;
+const uint8_t kCallVolume = 144;
+
+// Two short pulses of the vibration motor.
+const uint8_t kBuzzLevel = 180;
+
+uint8_t buzzAt(uint32_t intoCall) {
+  return intoCall < 220 || (intoCall >= 380 && intoCall < 600) ? kBuzzLevel : 0;
+}
+
+// The climber waves in bursts while the call lasts.
+const uint32_t kWaveEveryMs = 6000;
+const uint32_t kWaveMs = 2400;
+const uint32_t kWaveStepMs = 300;
+const int kWaveHop = 3;
+
+// k outline, w paper, s its shade, r the mark, d the mark's dark edge.
+const int kBubbleW = 19;
+const int kBubbleH = 17;
+const char *const kBubbleRows[kBubbleH] = {
+  "....kkkkkkkkkkk....",
+  "..kkwwwwwwwwwwwkk..",
+  ".kwwwwwwwwwwwwwwwk.",
+  ".kwwwwwwrrrwwwwwsk.",
+  "kwwwwwwwrrrwwwwwwsk",
+  "kwwwwwwwrrrwwwwwwsk",
+  "kwwwwwwwrrrwwwwwwsk",
+  "kwwwwwwwdrdwwwwwwsk",
+  "kwwwwwwwwdwwwwwwwsk",
+  "kwwwwwwwwwwwwwwwwsk",
+  ".kwwwwwwrrrwwwwwsk.",
+  ".kwwwwwwdddwwwwssk.",
+  "..kkwwwwwwwwwsskk..",
+  "....kkwwwkkkkkk....",
+  "....kwwwk..........",
+  "...kwwk............",
+  "...kk..............",
+};
+// The bubble's own pixel at the tip of its tail.
+const int kBubbleTipX = 3;
+const int kBubbleTipY = 16;
+const int kBubbleBob = 2;
+
+uint16_t bubbleInk(char c) {
+  switch (c) {
+    case 'k': return rgb565(40, 36, 52);
+    case 'w': return rgb565(255, 252, 240);
+    case 's': return rgb565(206, 212, 228);
+    case 'r': return rgb565(232, 56, 64);
+    default: return rgb565(168, 30, 46);
+  }
+}
+
+struct CallBubble {
+  bool on;
+  int x;
+  int y;
+};
+
+bool sameCall(const CallBubble &a, const CallBubble &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.y == b.y;
+}
+
+Rect callRect(const CallBubble &call) {
+  if (!call.on) {
+    return kNoRect;
+  }
+  return {call.x, call.y, kBubbleW, kBubbleH};
+}
+
+void drawCall(M5Canvas &canvas, const CallBubble &call) {
+  if (!meetsClip(canvas, callRect(call))) {
+    return;
+  }
+  for (int row = 0; row < kBubbleH; row++) {
+    for (int col = 0; col < kBubbleW; col++) {
+      char c = kBubbleRows[row][col];
+      if (c != '.') {
+        canvas.drawPixel(call.x + col, call.y + row, bubbleInk(c));
+      }
+    }
+  }
 }
