@@ -11,10 +11,14 @@
   Point values live in rewards.h. Where they stand is in layout.h.
 */
 
+// Uncomment for a serial trace at 115200 baud. The README says how to read it.
+// #define CLIMB_BUDDY_TRACE 1
+
 #include <M5Unified.h>
 #include <Preferences.h>
 #include "play.h"
 #include "day.h"
+#include "trace.h"
 
 int happiness = 50;
 int characterIndex = 0;
@@ -456,6 +460,7 @@ Scene buildScene(uint32_t now) {
 }
 
 void paint(uint32_t now) {
+  tracePaintStart();
   if (screen == Screen::Play && overlay != kOverlayClock) {
     pullRtc(now);
   }
@@ -468,6 +473,7 @@ void paint(uint32_t now) {
   sceneDamage(shown, next, damage);
   showScene(canvas, next, damage);
   shown = next;
+  tracePaintEnd();
 }
 
 // setup() runs once, when the Core2 powers on or resets.
@@ -483,6 +489,7 @@ void setup() {
     canvas.createSprite(kScreenW, kScreenH);
   }
   canvas.setTextWrap(false);
+  traceBoot(canvas.getBuffer());
 
   int saved = loadCharacter();
   if (saved >= 0 && saved < kCharacterCount) {
@@ -548,6 +555,7 @@ bool handleTouch(uint32_t now) {
 }
 
 void loop() {
+  traceLoop();
   M5.update();
   bool changed = handleTouch(millis());
   uint32_t now = millis();

@@ -5,6 +5,7 @@
 #include "characters.h"
 #include "day.h"
 #include "motion.h"
+#include "trace.h"
 #include "generated/ui_art.h"
 #include "generated/select_art.h"
 #include "generated/press_start_2p.h"
@@ -1880,6 +1881,7 @@ void showScene(M5Canvas &canvas, const Scene &scene, const Damage &damage) {
     const Rect &r = damage.rects[i];
     M5.Display.setClipRect(r.x, r.y, r.w, r.h);
     canvas.pushSprite(0, 0);
+    tracePushed(r.w * r.h);
   }
   M5.Display.clearClipRect();
   M5.Display.endWrite();
