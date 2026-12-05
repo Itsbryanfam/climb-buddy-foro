@@ -171,5 +171,56 @@ std::vector<Scenario> qaCases(void)
     {"happiness-stops-at-0", {1, 15, true}, {
       wait(500), setRtc(2026, 12, 6, 9, 0), reboot(), wait(500), expectText("HAPPY 0"), expectNvs("happy", 0),
     }},
+    {"undo-takes-back-the-last-log", kip, join({{
+      wait(500), tap("send"), wait(300), expectText("UNDO"), expectText("HAPPY 60"), wait(1000),
+      tap("undo"), wait(300), expectText("UNDONE"), expectText("HAPPY 50"), expectNoText("UNDO"),
+      expectNvs("happy", 50), expectNvs("dS", 0), expectNvs("gained", 0), wait(1000),
+    }, openLog, {
+      expectText("TODAY +0/40"), tap("log.end"), wait(300), expectText("Sends 0"),
+    }})},
+    {"undo-is-gone-after-5-seconds", kip, join({{
+      wait(500), tap("send"), wait(4700), expectText("UNDO"), wait(500),
+    }, undoDoesNothing})},
+    {"only-the-last-log-can-be-undone", kip, {
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300), tap("undo"), wait(300), expectText("HAPPY 52"), expectNoText("UNDO"),
+      tap("undo"), wait(300), expectText("HAPPY 52"), expectNvs("happy", 52), expectNvs("dA", 1),
+    }},
+    {"opening-the-log-sheet-ends-undo", kip, join({{wait(500), tap("send"), wait(300)}, openLog, {
+      tap("log.done"), wait(300),
+    }, undoDoesNothing})},
+    {"opening-the-summary-ends-undo", kip, join({{wait(500), tap("send"), wait(300)}, openSummary, {
+      tap("summary.close"), wait(300),
+    }, undoDoesNothing})},
+    {"opening-the-clock-ends-undo", kip, join({{wait(500), tap("send"), wait(300)}, openClock, {
+      tap("clock.cancel"), wait(300),
+    }, undoDoesNothing})},
+    {"opening-the-cave-ends-undo", kip, join({{wait(500), tap("send"), wait(300)}, openCave, {
+      tap("select.back"), wait(300),
+    }, undoDoesNothing})},
+    {"petting-floats-two-hearts-and-changes-no-number", dusty, {
+      wait(1000), tap("pet.dusty"), wait(100), expectPixel(125, 105, 240, 80, 110), expectPixel(114, 107, 240, 80, 110),
+      expectText("HAPPY 50"), expectNoText("UNDO"), expectNvs("happy", 50), wait(1500), expectText("HAPPY 50"),
+    }},
+    {"taps-elsewhere-in-the-scene-do-nothing", dusty, {
+      wait(1000), tap("scene-left"), wait(300), expectText("HAPPY 50"), expectNoText("UNDO"), expectNvs("happy", 50),
+    }},
+    {"holding-opens-the-cave", kip, join({{wait(500)}, openCave, {
+      expectText("CHOOSE CLIMBER"), expectText("BACK"),
+    }})},
+    {"a-hold-does-not-press-the-button-under-it", kip, {
+      wait(500), hold("attempt", 700), wait(300), expectText("CHOOSE CLIMBER"),
+      tap("select.back"), wait(300), expectText("HAPPY 50"), expectNvs("happy", 50),
+    }},
+    {"cave-back-keeps-the-climber", kip, join({{wait(500)}, openCave, {
+      tap("select.craggy"), wait(500), expectText("CRAGGY"), tap("info.back"), wait(500), tap("select.back"), wait(500),
+      expectText("HAPPY 50 DEC 4 3:05 PM Kip"), expectNvs("character", 1),
+    }})},
+    {"confirming-another-climber-keeps-happiness-and-day-counts", kip, join({{wait(500), tap("attempt"), wait(300)}, openCave, {
+      tap("select.craggy"), wait(500), tap("info.confirm"), wait(500),
+      expectText("HAPPY 52 DEC 4 3:05 PM Craggy"), expectNoText("SAVE"),
+      expectNvs("character", 2), expectNvs("happy", 52), expectNvs("dA", 1),
+    }, openLog, {
+      expectText("TODAY +2/40"),
+    }})},
   };
 }
