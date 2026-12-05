@@ -596,5 +596,74 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+
+  // Kip's pet saved today at the given energy, everything else new.
+  auto kipWithEnergy = [](int level) {
+    Pet all[kCharacterCount] = {kNewPet, kNewPet, kNewPet, kNewPet};
+    all[petSlot(1)].progress.ymd = 20261204;
+    all[petSlot(1)].energy.level = level;
+    return Seed{1, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(all, {})};
+  };
+  std::vector<Scenario> energy = requiring(kEnergy, {
+    {"an-attempt-spends-10-energy-and-still-earns-2", kip, {
+      wait(500), expectNvs("energy", 100), tap("attempt"), wait(300), expectNvs("energy", 90), expectText("HAPPY 52"), expectNvs("happy", 52),
+    }},
+    {"a-send-spends-20-energy-and-still-earns-10", kip, {
+      wait(500), tap("send"), wait(300), expectNvs("energy", 80), expectText("HAPPY 60"), expectNvs("happy", 60),
+    }},
+    {"a-warm-up-spends-5-training-25-and-endurance-30", kip, join({{wait(500)}, openLog, {
+      tap("log.warmup"), wait(1000), expectNvs("energy", 95),
+    }, openLog, {
+      tap("log.training"), wait(1000), expectNvs("energy", 70),
+    }, openLog, {
+      tap("log.endurance"), wait(1000), expectNvs("energy", 40), expectText("HAPPY 63"),
+    }})},
+    {"a-logged-rest-brings-back-60-energy-up-to-100", kipWithEnergy(20), join({{wait(500)}, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("energy", 80),
+    }, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("energy", 100), expectText("HAPPY 58"),
+    }})},
+    {"energy-stops-at-0-and-logging-still-pays", kipWithEnergy(10), {
+      wait(500), tap("send"), wait(300), expectNvs("energy", 0), expectText("HAPPY 60"),
+      wait(1500), tap("attempt"), wait(300), expectNvs("energy", 0), expectText("HAPPY 62"), expectNvs("gained", 12),
+    }},
+    {"each-new-day-brings-back-10-energy", kipWithEnergy(40), join({{wait(500)}, nextDay, {
+      expectNvs("energy", 50), setRtc(2026, 12, 8, 9, 0), wait(1000), expectNvs("energy", 80), expectText("DEC 8"),
+    }})},
+    {"a-new-day-brings-energy-back-to-100-at-most", kipWithEnergy(95), join({{wait(500)}, nextDay, {
+      expectNvs("energy", 100),
+    }})},
+    {"setting-the-clock-to-a-later-day-brings-back-no-energy", kipWithEnergy(40), join({{wait(500)}, openClock, {
+      tap("clock.day+"), wait(300), tap("clock.save"), wait(700), expectText("DEC 5"), expectNvs("energy", 40),
+    }})},
+    {"undo-gives-back-the-energy", kip, {
+      wait(500), tap("send"), wait(300), expectNvs("energy", 80), tap("undo"), wait(300), expectText("UNDONE"), expectNvs("energy", 100),
+    }},
+    {"energy-survives-a-reboot", kip, {
+      wait(500), tap("send"), wait(300), reboot(), wait(500), expectNvs("energy", 80),
+    }},
+  });
+  std::vector<Scenario> energyPaused = requiring(kEnergy && kPetPerClimber, {
+    {"a-paused-climber-keeps-its-energy-until-it-is-shown-again", kip, join({{
+      wait(500), tap("send"), wait(300), expectNvs("kip.energy", 80),
+    }, toDusty, {
+      tap("attempt"), wait(300), expectNvs("dusty.energy", 90), setRtc(2026, 12, 7, 9, 0), wait(1000),
+      expectNvs("dusty.energy", 100), expectNvs("kip.energy", 80),
+    }, toKip, {
+      expectText("DEC 7"), expectNvs("kip.energy", 80), expectNvs("dusty.energy", 100), setRtc(2026, 12, 8, 9, 0), wait(1000),
+      expectNvs("kip.energy", 90),
+    }})},
+  });
+  std::vector<Scenario> noEnergy = requiring(!kEnergy, {
+    {"without-energy-logs-and-days-leave-it-alone", kipWithEnergy(20), join({{
+      wait(500), tap("send"), wait(300), expectNvs("energy", 20), expectText("HAPPY 60"),
+    }, nextDay, {
+      expectNvs("energy", 20),
+    }})},
+  });
+  for (const std::vector<Scenario> *more : {&energy, &energyPaused, &noEnergy})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }
