@@ -164,6 +164,20 @@ Rect actorRect(const Actor &actor) {
   return {actor.x + left, actor.y + f.top, f.right - f.left + 1, f.bottom - f.top + 1};
 }
 
+// Where a tap pets the climber: its drawn pixels, grown around their center
+// to at least a fingertip, since Kip's goat is only 25x28.
+const int kPetMinPx = 48;
+
+Rect petRect(const Actor &actor) {
+  Rect r = actorRect(actor);
+  if (rectEmpty(r)) {
+    return r;
+  }
+  int w = r.w < kPetMinPx ? kPetMinPx : r.w;
+  int h = r.h < kPetMinPx ? kPetMinPx : r.h;
+  return {r.x + r.w / 2 - w / 2, r.y + r.h / 2 - h / 2, w, h};
+}
+
 // A heart, confetti, rain, a zzz, the shadow, or landing dust, in screen
 // coordinates. t is the ms since the cheer began for confetti, the ms into
 // the rain loop, the zzz bob, how high the shadow's feet are, or the ms
@@ -1077,7 +1091,8 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   }
   int part = (int)(elapsed % kTickMs);
 
-  bool sending = gAct != kActIdle;
+  bool petting = gAct == kActPet;
+  bool sending = gAct != kActIdle && !petting;
   scene.backdrop = who.backgrounds[sending ? kMoodHappy : mood];
 
   int x = who.homeX;
@@ -1087,7 +1102,7 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
 
   if (gAct == kActRest) {
     clip = &who.okay;
-  } else if (gAct == kActBoost) {
+  } else if (gAct == kActBoost || petting) {
     anchor -= (int)(sinf(3.1415926f * (elapsed % 240) / 240.0f) * 6.0f);
     clip = &who.happyHop;
   } else if (!acting) {
@@ -1112,7 +1127,7 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
     scene.actor = placeActor(frame, x, anchor, flip, false);
     scene.shadow = shadowAt(x, kSceneTop + who.homeFeet - kSpriteH + frame.bottom, who.homeFeet - anchor, kTickMs);
   }
-  if (gAct == kActIdle && mood == kMoodSad) {
+  if ((gAct == kActIdle || petting) && mood == kMoodSad) {
     scene.rain = {true, 0, 0, (int)(now % kRainLoopMs)};
   }
   if (acting && step.cheer >= 0) {

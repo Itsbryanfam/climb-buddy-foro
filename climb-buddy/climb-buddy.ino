@@ -150,11 +150,11 @@ void undo() {
   startPop(kPopUndone, 0, 1);
 }
 
-// A pat: the climber hops, unless it is busy, and two hearts float up.
-// No numbers change.
+// A pat: the climber hops in place, unless it is busy, and two hearts float
+// up. No numbers change, and the scene keeps its mood.
 void pet() {
   if (gAct == kActIdle) {
-    beginBoost();
+    beginPet();
   }
   startPop(kPopHearts, 0, 1);
 }
@@ -377,7 +377,7 @@ Held heldAt(int x, int y) {
   if (canUndo && inRect(kUndoRect, x, y)) {
     return {kHeldUndo, 1};
   }
-  if (inRect(actorRect(shown.actor), x, y)) {
+  if (inRect(petRect(shown.actor), x, y)) {
     return {kHeldPet, 1};
   }
   return {};
