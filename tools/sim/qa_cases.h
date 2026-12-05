@@ -7,6 +7,20 @@ std::vector<Action> join(std::initializer_list<std::vector<Action>> parts)
   return all;
 }
 
+// Which slot the FT6336U gives a second finger is not documented.
+std::vector<Scenario> inEitherSlotOrder(std::initializer_list<Scenario> cases)
+{
+  std::vector<Scenario> all;
+  for (Scenario c : cases)
+  {
+    all.push_back(c);
+    c.name += "-newer-finger-first";
+    c.newerFingerFirst = true;
+    all.push_back(c);
+  }
+  return all;
+}
+
 std::vector<Scenario> qaCases(void)
 {
   const Seed newBoard = {kFirstBoot, 50, false};
@@ -39,7 +53,7 @@ std::vector<Scenario> qaCases(void)
     expectNoText("UNDO"), tap("undo"), wait(300), expectText("HAPPY 60"), expectNvs("happy", 60),
   };
 
-  return {
+  std::vector<Scenario> cases = {
     {"first-boot-opens-the-cave", newBoard, {
       wait(500), expectText("CHOOSE CLIMBER"), expectText("DUSTY KIP CRAGGY MOMO"), expectNoText("BACK"), expectNoText("HAPPY"),
     }},
@@ -318,4 +332,32 @@ std::vector<Scenario> qaCases(void)
       expectText("TODAY +0/40"),
     }})},
   };
+  // The Core2's panel tells two fingers apart only on different rows. Side by side they read as one touch.
+  std::vector<Scenario> twoFingers = inEitherSlotOrder({
+    {"a-thumb-resting-on-a-bezel-circle-does-not-block-send", kip, {
+      wait(500), rest("bezel.left"), wait(100), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"),
+      wait(500), expectNoText("CHOOSE CLIMBER"), lift("bezel.left"), wait(300),
+      expectText("HAPPY 60"), expectNvs("happy", 60), expectNvs("dS", 1), expectNvs("dA", 0),
+    }},
+    {"a-finger-resting-on-the-scene-does-not-block-attempt", kip, {
+      wait(500), rest("scene-right"), wait(100), tap("attempt"), wait(300), expectText("+2"), expectText("HAPPY 52"),
+      wait(500), expectNoText("CHOOSE CLIMBER"), lift("scene-right"), wait(300),
+      expectText("HAPPY 52"), expectNvs("happy", 52), expectNvs("dA", 1),
+    }},
+    {"a-second-finger-cancels-the-button-under-the-first", kip, {
+      wait(500), rest("send"), wait(50), tap("scene-left"), wait(200), lift("send"), wait(300),
+      expectText("HAPPY 50"), expectNoText("+10"), expectNvs("happy", 50), expectNvs("dS", 0),
+    }},
+    {"the-second-finger-keeps-the-touch-when-the-first-lifts", kip, {
+      wait(500), rest("scene-left"), wait(100), rest("send"), wait(100), lift("scene-left"), wait(100), lift("send"), wait(300),
+      expectText("+10"), expectText("HAPPY 60"), expectNvs("happy", 60), expectNvs("dS", 1),
+    }},
+    {"a-hold-opens-the-cave-only-for-the-second-finger", kip, {
+      wait(500), rest("bezel.left"), wait(300), rest("scene-right"), wait(300), expectNoText("CHOOSE CLIMBER"),
+      wait(300), expectText("CHOOSE CLIMBER"), lift("scene-right"), lift("bezel.left"), wait(300),
+      expectText("CHOOSE CLIMBER"), expectNvs("dA", 0),
+    }},
+  });
+  cases.insert(cases.end(), twoFingers.begin(), twoFingers.end());
+  return cases;
 }
