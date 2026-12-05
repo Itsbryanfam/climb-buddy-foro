@@ -212,10 +212,12 @@ void logAct(LogKind kind, int act, int scale) {
   undoSince = millis();
   int got = applyLog(pet(), kind, today);
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
+  startLevelUp(undoTo.growth.stage, pet().growth.stage, millis());
 }
 
 void undo() {
   pet() = undoTo;
+  undoLevelUp(pet().growth.stage);
   undoSaved = false;
   cancelAction();
   traceLine("undo happy=%d", pet().happiness);
@@ -517,6 +519,7 @@ void openCave() {
   screen = Screen::CaveGrid;
   overlay = kOverlayNone;
   cancelAction();
+  endLevelUp();
 }
 
 void confirmSelect() {
@@ -567,6 +570,8 @@ Scene buildScene(uint32_t now) {
     uint32_t left = kUndoMs - (now - undoSince);
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
+  play.gear = gearFor(characterIndex, shownStage(pet().growth.stage, now));
+  play.levelUp = levelUpAt(now);
   play.status = {pet().happiness, clockMonth, clockDay, clockHour, clockMinute};
   play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
@@ -596,6 +601,7 @@ void paint(uint32_t now) {
   if (now - popAt >= kPopMs) {
     popStart = {};
   }
+  expireLevelUp(now);
   // Static: a Damage is 2 KB, and the ESP32 Arduino loop task has an 8 KB stack.
   static Damage damage;
   Scene next = buildScene(now);

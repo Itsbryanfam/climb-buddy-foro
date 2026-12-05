@@ -598,13 +598,17 @@ std::vector<Scenario> qaCases(void)
   }
 
   // Life stages and stats. The README gives the stages' logged days and the week.
-  auto kipAfter = [](int loggedDays, int stage) {
+  // A climber born on Nov 1, saved on Dec 4 at 3:05 PM.
+  auto grown = [](int who, int loggedDays, int stage, const Stats &stats) {
     Pet board[kCharacterCount];
     for (Pet &p : board) { p = kNewPet; }
-    board[1].progress.ymd = 20261204;
-    board[1].growth = {20261101, loggedDays, stage};
-    return Seed{1, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
+    Pet &p = board[petSlot(who)];
+    p.progress.ymd = 20261204;
+    p.growth = {20261101, loggedDays, stage};
+    p.stats = stats;
+    return Seed{who, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
   };
+  auto kipAfter = [&](int loggedDays, int stage) { return grown(1, loggedDays, stage, {}); };
   std::vector<Scenario> growth = requiring(kGrowth, {
     {"a-logged-day-counts-once-however-many-logs-it-gets", kip, join({{
       wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
@@ -706,6 +710,63 @@ std::vector<Scenario> qaCases(void)
     }},
   });
   for (const std::vector<Scenario> *more : {&growth, &growthPerClimber, &noGrowth, &statRules, &statRulesPerClimber, &noStatRules})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
+
+  // What growth and stats show. The banner waits for the points pop to finish.
+  // Each stage's gear has a color that its earlier stages' gear and the climber's scene lack.
+  auto wears = [&](const char *name, int who, int stage, int r, int g, int b) {
+    return Scenario{name, grown(who, kStages[stage].days, stage, {}), {wait(500), expectColorIn(0, 20, 320, 180, r, g, b)}};
+  };
+  std::vector<Scenario> levelUps = requiring(kGrowth, {
+    {"reaching-a-stage-pops-a-level-up-banner-with-its-name", kipAfter(2, 0), {
+      wait(500), tap("attempt"), wait(300), expectText("+2"), expectNoText("LEVEL UP!"),
+      wait(900), expectText("LEVEL UP!"), expectText("SCRAMBLER"),
+      wait(2500), expectNoText("LEVEL UP!"), expectNoText("SCRAMBLER"),
+    }},
+    {"a-log-that-reaches-no-new-stage-pops-no-banner", kipAfter(3, 1), {
+      wait(500), tap("attempt"), wait(1200), expectNoText("LEVEL UP!"),
+    }},
+    {"undo-before-the-banner-takes-the-level-up-back", kipAfter(2, 0), {
+      wait(500), tap("attempt"), wait(300), tap("undo"), wait(1200), expectNoText("LEVEL UP!"), expectNvs("stage", 0),
+    }},
+    {"undo-takes-the-banner-down", kipAfter(2, 0), {
+      wait(500), tap("attempt"), wait(1200), expectText("LEVEL UP!"), tap("undo"), wait(300), expectNoText("LEVEL UP!"),
+    }},
+    {"each-stage-names-itself-on-its-banner", kipAfter(29, 2), {
+      wait(500), tap("attempt"), wait(1200), expectText("LEVEL UP!"), expectText("CRUSHER"),
+    }},
+    {"leaving-the-climber-ends-the-level-up", kipAfter(2, 0), join({{
+      wait(500), tap("attempt"), wait(1000), expectText("LEVEL UP!"),
+    }, openCave, {
+      tap("select.back"), wait(300), expectText("HAPPY 52"), expectNoText("LEVEL UP!"),
+    }})},
+    {"the-new-gear-goes-on-with-the-banner", kipAfter(6, 1), {
+      wait(500), tap("attempt"), wait(1200), expectText("SENDER"), expectColorIn(0, 20, 320, 180, 56, 128, 222),
+    }},
+    wears("dusty-wears-red-shades-as-a-scrambler", 0, 1, 226, 56, 42),
+    wears("dusty-wears-a-bucket-hat-as-a-sender", 0, 2, 220, 184, 124),
+    wears("dusty-wears-a-cowboy-hat-as-a-crusher", 0, 3, 150, 90, 44),
+    wears("dusty-wears-a-gold-hat-as-a-legend", 0, 4, 255, 210, 64),
+    wears("kip-flies-a-gold-pennant-as-a-scrambler", 1, 1, 255, 210, 64),
+    wears("kip-flies-a-star-flag-as-a-sender", 1, 2, 56, 128, 222),
+    wears("kip-adds-a-red-pennant-as-a-crusher", 1, 3, 226, 56, 42),
+    wears("craggy-wears-a-beanie-as-a-scrambler", 2, 1, 56, 128, 222),
+    wears("craggy-adds-a-pompom-as-a-sender", 2, 2, 190, 194, 204),
+    wears("craggy-adds-a-brush-as-a-crusher", 2, 3, 150, 90, 44),
+    wears("craggy-wears-a-crown-as-a-legend", 2, 4, 255, 210, 64),
+    wears("momo-wears-a-flower-as-a-scrambler", 3, 1, 248, 112, 152),
+    wears("momo-adds-a-teal-feather-as-a-sender", 3, 2, 36, 178, 168),
+    wears("momo-adds-a-red-feather-as-a-crusher", 3, 3, 226, 56, 42),
+    wears("momo-wears-a-crown-as-a-legend", 3, 4, 206, 140, 28),
+  });
+  std::vector<Scenario> noLevelUps = requiring(!kGrowth, {
+    {"without-growth-a-third-logged-day-pops-no-level-up", kipAfter(2, 0), {
+      wait(500), tap("attempt"), wait(1200), expectNoText("LEVEL UP!"), expectNoText("SCRAMBLER"),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
