@@ -764,14 +764,16 @@ Rect buttonRect(BarButton button) {
   return {x, kButtonY + 4, w, 32};
 }
 
-void drawButtons(M5Canvas &canvas, int theme, bool sheetOpen, BarButton pressed) {
+// Under the log sheet only LOG (as CLOSE) works. Under the summary and the clock none do.
+void drawButtons(M5Canvas &canvas, int theme, int overlay, BarButton pressed) {
   const BarButton buttons[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
-  const char *labels[] = {"ATTEMPT", sheetOpen ? "CLOSE" : "LOG", "SEND"};
+  const char *labels[] = {"ATTEMPT", overlay == kOverlayLog ? "CLOSE" : "LOG", "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
   for (int i = 0; i < 3; i++) {
     Rect r = buttonRect(buttons[i]);
     drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[i], pressed == buttons[i]);
-    if (sheetOpen && buttons[i] != BarButton::Log) {
+    bool works = overlay == kOverlayNone || (overlay == kOverlayLog && buttons[i] == BarButton::Log);
+    if (!works) {
       canvas.fillRectAlpha(r.x, r.y, r.w, r.h, 150, kInk);
     }
   }
@@ -1114,7 +1116,7 @@ struct StatusBar {
 };
 
 struct ButtonBar {
-  bool sheetOpen;
+  int overlay;
   BarButton pressed;
 };
 
@@ -1614,7 +1616,7 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   } else if (panel.kind == kOverlayClock) {
     drawClock(canvas, scene.who, panel.clock);
   }
-  drawButtons(canvas, scene.who, scene.buttons.sheetOpen, scene.buttons.pressed);
+  drawButtons(canvas, scene.who, scene.buttons.overlay, scene.buttons.pressed);
 }
 
 void drawScene(M5Canvas &canvas, const Scene &scene) {
@@ -1847,7 +1849,7 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
       addDamage(damage, statusWhenRect(kCharacters[now.who]));
     }
     addPanelDamage(damage, was.overlay, now.overlay);
-    if (was.buttons.sheetOpen != now.buttons.sheetOpen) {
+    if (was.buttons.overlay != now.buttons.overlay) {
       addDamage(damage, kButtonRect);
     } else if (was.buttons.pressed != now.buttons.pressed) {
       addDamage(damage, buttonRect(was.buttons.pressed));
