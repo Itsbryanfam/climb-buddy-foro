@@ -497,8 +497,11 @@ void paint(uint32_t now) {
   if (overlay != kOverlayNone || selectMode != kSelectOff || now - undoSince >= kUndoMs) {
     undoSaved = false;
   }
+  // Static: a Damage is 2 KB, and the ESP32 Arduino loop task has an 8 KB stack.
+  static Damage damage;
   Scene next = buildScene(now);
-  showScene(canvas, next, sceneDamage(shown, next));
+  sceneDamage(shown, next, damage);
+  showScene(canvas, next, damage);
   shown = next;
 }
 
