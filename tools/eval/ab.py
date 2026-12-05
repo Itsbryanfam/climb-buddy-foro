@@ -15,6 +15,7 @@ build lists. The packet holds:
   version-1/<scenario>.mp4  and  version-1/<scenario>.log.txt
   version-2/<scenario>.mp4  and  version-2/<scenario>.log.txt
   facts.md          how the videos were made, and each version's estimated battery life
+  judge_prompt.md   the question for the judge, from tools/eval/judge_prompt.md
 
 KEY, which must lie outside the packet, says which build became which
 version. Nothing in the packet names a flag, a feature, or which build is
@@ -208,6 +209,7 @@ def main():
             results[version][name] = done
 
     (staged / "facts.md").write_text(facts(scenarios, results))
+    shutil.copy(HERE / "judge_prompt.md", staged / "judge_prompt.md")
     for folder, dirs, files in os.walk(staged, topdown=False):
         for entry in files + dirs + ["."]:
             os.utime(os.path.join(folder, entry), (STAMP, STAMP))
