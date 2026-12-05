@@ -362,7 +362,7 @@ void saveClock() {
   int day = packYmd(clockYear, clockMonth, clockDay);
   bool forward = day >= todayYmd();
   if (forward) {
-    pet().progress.ymd = day;
+    relabel(pet(), day);
     remember();
   }
   m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
@@ -370,7 +370,7 @@ void saveClock() {
   M5.Rtc.setDateTime(&date, &time);
   traceLine("clock set=%04d-%02d-%02dT%02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute);
   if (!forward) {
-    pet().progress.ymd = day;
+    relabel(pet(), day);
     remember();
   }
   needClock = false;
@@ -514,12 +514,21 @@ void openCave() {
 }
 
 void confirmSelect() {
+  if (selectCanReturn) {
+    // The shown pet lives to today, and the chosen one resumes today with its
+    // days away paused. Both are saved before the climber, so a power cut
+    // between the writes boots the old climber, not the new one with a pet
+    // whose days away the boot would decay.
+    int today = readRtc();
+    rollToToday(pets[petSlot(pickIndex)], today, Gap::Paused);
+    remember();
+  }
   characterIndex = pickIndex;
   saveCharacter(characterIndex);
   screen = Screen::Play;
   cancelAction();
-  // First boot still asks for the time. Changing climber keeps happiness
-  // and goes straight back to play.
+  // First boot still asks for the time. Changing climber goes straight back
+  // to play.
   if (!selectCanReturn && needClock) {
     openClock();
   } else {
@@ -609,7 +618,8 @@ void setup() {
   traceBoot(canvas.getBuffer());
 
   int saved = loadCharacter();
-  if (saved >= 0 && saved < kCharacterCount) {
+  bool chosen = saved >= 0 && saved < kCharacterCount;
+  if (chosen) {
     characterIndex = saved;
     pickIndex = saved;
   } else {
@@ -617,9 +627,10 @@ void setup() {
     pickIndex = 0;
   }
   loadPets(pets, world, petSlot(characterIndex));
+  // Only the shown climber's pet lives, and the first boot shows none yet.
   if (!clockOk()) {
     needClock = true;
-  } else {
+  } else if (chosen) {
     rollToToday(pet(), todayYmd());
     remember();
   }
