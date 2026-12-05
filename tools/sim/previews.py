@@ -81,7 +81,7 @@ def main():
         sys.exit("previews.py needs gifsicle to shrink the GIFs without changing a frame: apt install gifsicle")
     with tempfile.TemporaryDirectory() as work:
         sketch = ROOT / "climb-buddy"
-        sim = bench.build(sketch, "previews", bench.ui_version(sketch))
+        sim = bench.build(sketch, "previews", bench.touch_layout(sketch))
         screens = {}
         for name in NAMES:
             out, segments = run(sim, "preview-" + name, work)

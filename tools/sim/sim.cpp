@@ -55,8 +55,10 @@ SimM5 M5;
 
 #include "sketch.cpp"
 
+#define CLIMB_BUDDY_UI_LOG_LIST 1
+#define CLIMB_BUDDY_UI_LOG_TILES 2
 #ifndef CLIMB_BUDDY_UI
-#define CLIMB_BUDDY_UI 1
+#define CLIMB_BUDDY_UI CLIMB_BUDDY_UI_LOG_LIST
 #endif
 
 namespace sim
@@ -79,7 +81,7 @@ namespace sim
 
   const Rect kUntimed = {0, 0, 0, 0};
 
-#if CLIMB_BUDDY_UI == 1
+#if CLIMB_BUDDY_UI == CLIMB_BUDDY_UI_LOG_LIST
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
@@ -108,7 +110,7 @@ namespace sim
     {"clock.save", 229, 170, {164, 150, 130, 40}},
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
   };
-#elif CLIMB_BUDDY_UI == 2
+#elif CLIMB_BUDDY_UI == CLIMB_BUDDY_UI_LOG_TILES
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
@@ -175,8 +177,8 @@ namespace sim
     std::string name;
     Seed seed;
     std::vector<Action> steps;
-    bool tour = true;
-    int ui = 1;
+    bool measuredByBench = true;
+    int firstLayoutWithEveryTarget = CLIMB_BUDDY_UI_LOG_LIST;
   };
 
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
@@ -253,13 +255,13 @@ namespace sim
       tap("log"), label("log"), wait(600),
       hold("log.training", 400), shot("log-held"),
       label("boost"), wait(1500), shot("boost"),
-    }, false, 2});
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
     all.push_back({"cap-kip", {1, 70, true, kDailyCap - 2}, {
       label("idle"), wait(1500),
       tap("send"), label("send"), wait(400), shot("last-points"), wait(2600),
       tap("attempt"), label("attempt"), wait(400), shot("max"), wait(2600),
       tap("log"), label("log"), wait(600), shot("log-at-cap"),
-    }, false, 2});
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
     return all;
   }
 
@@ -461,7 +463,7 @@ int main(int argc, char **argv)
     else if (a == "--tick-per-read") { sim::tickPerRead = true; }
     else if (a == "--list")
     {
-      for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.tour ? "" : " (preview)"); }
+      for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.measuredByBench ? "" : " (preview)"); }
       return 0;
     }
     else { only.push_back(a); }
@@ -491,7 +493,7 @@ int main(int argc, char **argv)
     fclose(f);
     for (auto &s : list)
     {
-      if ((!s.tour && !everything) || s.ui > CLIMB_BUDDY_UI) { continue; }
+      if ((!s.measuredByBench && !everything) || s.firstLayoutWithEveryTarget > CLIMB_BUDDY_UI) { continue; }
       std::string cmd = std::string(argv[0]) + " --out " + out + (videoFps ? " --video " + std::to_string(videoFps) : "") + (fixedStep ? " --fixed-step" : "") + (sim::tickPerRead ? " --tick-per-read" : "") + " " + s.name;
       if (system(cmd.c_str()) != 0) { return 1; }
     }
