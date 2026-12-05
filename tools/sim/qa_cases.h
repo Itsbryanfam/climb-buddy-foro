@@ -50,7 +50,7 @@ std::vector<Scenario> qaCases(void)
       tap("info.back"), wait(500), expectText("CHOOSE CLIMBER"), expectText("DUSTY KIP CRAGGY MOMO"), expectNoText("CONFIRM"),
     }})},
     {"confirm-asks-for-the-clock-when-it-was-never-set", newBoard, join({toClock, {
-      expectText("MONTH HOUR"), expectText("CANCEL SAVE"), expectNoText("CHOOSE CLIMBER"), expectNvs("character", 1),
+      expectText("MONTH HOUR"), expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"), expectNvs("character", 1),
     }})},
     {"saving-the-first-clock-starts-play", newBoard, join({toClock, {
       tap("clock.hour+"), wait(300), expectText("DEC 1"),
@@ -60,7 +60,7 @@ std::vector<Scenario> qaCases(void)
       reboot(), wait(500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"), expectNoText("CHOOSE CLIMBER"), expectNoText("SAVE"),
     }})},
     {"a-later-boot-asks-only-for-the-clock", newBoard, join({toClock, {
-      reboot(), wait(500), expectText("CANCEL SAVE"), expectNoText("CHOOSE CLIMBER"),
+      reboot(), wait(500), expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
       tap("clock.save"), wait(500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"),
     }})},
     {"a-later-boot-asks-only-for-the-climber", clockOnly, {
@@ -111,7 +111,7 @@ std::vector<Scenario> qaCases(void)
     {"closing-the-summary-resets-the-session-and-keeps-the-day", kip, join({sessionLogs, openSummary, {
       tap("summary.close"), wait(300), expectNoText("Session"),
     }, openSummary, {
-      expectText("Attempts 0"), expectText("Sends 0"), expectText("Warm-ups 0"), expectText("Rest 0"), expectText("Today +21"),
+      expectText("Attempts 0"), expectText("Sends 0"), expectText("Warm-ups 0"), expectText("Rest 0"), expectText("Today +21"), expectNoText("ATTEMPT LOG SEND"),
       tap("summary.close"), wait(300),
     }, openLog, {
       expectText("TODAY +21/40"), expectNvs("dA", 2), expectNvs("dS", 1), expectNvs("dW", 1), expectNvs("dR", 1), expectNvs("gained", 21),
@@ -120,9 +120,9 @@ std::vector<Scenario> qaCases(void)
       tap("log.change"), wait(500), expectText("CHOOSE CLIMBER"), expectText("BACK"),
     }})},
     {"clock-tile-opens-with-the-current-time", kip, join({{
-      wait(500), setRtc(2027, 3, 9, 7, 42), wait(700), expectText("HAPPY 50 MAR 9 7:42 AM Kip"),
+      wait(500), setRtc(2025, 3, 9, 7, 42), wait(700), expectText("HAPPY 50 MAR 9 7:42 AM Kip"),
     }, openClock, {
-      expectText("MAR 7"), expectText("9 42"), expectText("2027 AM"),
+      expectText("MAR 7"), expectText("9 42"), expectText("2025 AM"), expectText("CANCEL SAVE"), expectNoText("ATTEMPT LOG SEND"),
     }})},
     {"logging-adds-at-most-40-a-day-then-shows-max", kipAt20, join({sendFourTimes, {
       expectText("HAPPY 60"), wait(1000),
@@ -140,8 +140,8 @@ std::vector<Scenario> qaCases(void)
       expectText("TODAY +40/40"), expectPixel(280, 36, 255, 214, 120),
     }})},
     {"the-meter-never-goes-past-100", {1, 95, true}, {
-      wait(500), tap("send"), wait(300), expectText("HAPPY 100"), expectNvs("happy", 100),
-      tap("attempt"), wait(300), expectText("HAPPY 100"), expectNvs("happy", 100),
+      wait(500), tap("send"), wait(300), expectText("+5"), expectNoText("+10"), expectText("HAPPY 100"), expectNvs("happy", 100), expectNvs("gained", 5),
+      wait(1000), tap("attempt"), wait(300), expectText("MAX"), expectText("HAPPY 100"), expectNvs("happy", 100), expectNvs("gained", 5),
     }},
     {"meter-is-blue-at-30", {1, 30, true}, {wait(500), expectText("HAPPY 30"), expectPixel(50, 10, 110, 140, 200)}},
     {"meter-is-amber-at-31", {1, 31, true}, {wait(500), expectText("HAPPY 31"), expectPixel(50, 10, 240, 180, 60)}},
@@ -198,7 +198,7 @@ std::vector<Scenario> qaCases(void)
       tap("select.back"), wait(300),
     }, undoDoesNothing})},
     {"petting-floats-two-hearts-and-changes-no-number", dusty, {
-      wait(1000), tap("pet.dusty"), wait(100), expectPixel(125, 105, 240, 80, 110), expectPixel(114, 107, 240, 80, 110),
+      wait(1000), tap("pet.dusty"), wait(100), expectColorIn(104, 96, 17, 22, 240, 80, 110), expectColorIn(121, 96, 17, 22, 240, 80, 110),
       expectText("HAPPY 50"), expectNoText("UNDO"), expectNvs("happy", 50), wait(1500), expectText("HAPPY 50"),
     }},
     {"taps-elsewhere-in-the-scene-do-nothing", dusty, {
@@ -247,23 +247,29 @@ std::vector<Scenario> qaCases(void)
     }, openClock, {
       expectText("4 05"), expectText("DEC 3"),
     }})},
-    {"clock-cancel-on-first-boot-leaves-the-clock-unset", newBoard, join({toClock, {
+    {"cancel-does-nothing-on-a-clock-never-set", newBoard, join({toClock, {
       tap("clock.min+"), wait(300), tap("clock.hour+"), wait(300), expectText("4 01"), expectText("DEC 1"),
-      tap("clock.cancel"), wait(1500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"),
-      reboot(), wait(500), expectText("CANCEL SAVE"), expectText("4 00"), expectText("DEC 12"),
+      tap("clock.cancel"), wait(1500), expectText("MONTH HOUR"), expectText("4 01"), expectText("DEC 1"), expectNoText("CANCEL"),
+      reboot(), wait(500), expectText("SAVE"), expectNoText("CANCEL"), expectText("4 00"), expectText("DEC 12"),
     }})},
+    {"a-drained-clock-battery-asks-for-the-clock-again", kip, {
+      wait(500), drainClockBattery(), reboot(), wait(500),
+      expectText("MONTH HOUR"), expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
+      tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 3:05 PM Kip"),
+      reboot(), wait(500), expectText("HAPPY 50 DEC 4 3:05 PM Kip"), expectNoText("SAVE"),
+    }},
     {"clock-save-stores-the-time", kip, join({{wait(500)}, openClock, {
       tap("clock.hour+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
       reboot(), wait(500), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
     }})},
-    {"turning-off-keeps-climber-happiness-and-day-counts", kip, join({{
+    {"turning-off-keeps-climber-happiness-day-and-session-counts", kip, join({{
       wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
     }, openLog, {
       tap("log.rest"), wait(1000), expectText("HAPPY 66"), reboot(), wait(500),
-      expectText("HAPPY 66 DEC 4 3:05 PM Kip"), expectNvs("dA", 1), expectNvs("dS", 1), expectNvs("dR", 1),
+      expectText("HAPPY 66 DEC 4 3:05 PM Kip"), expectNvs("dA", 1), expectNvs("dS", 1), expectNvs("dR", 1), expectNvs("sA", 1),
     }, openLog, {
       expectText("TODAY +16/40"), tap("log.end"), wait(300),
-      expectText("Attempts 0"), expectText("Sends 0"), expectText("Rest 0"), expectText("Today +16"),
+      expectText("Attempts 1"), expectText("Sends 1"), expectText("Rest 1"), expectText("Today +16"),
     }})},
     {"bezel-circles-act-as-attempt-log-and-send", kip, {
       wait(500), tap("bezel.left"), wait(300), expectText("+2"), expectText("HAPPY 52"),
