@@ -167,6 +167,7 @@ namespace sim
     int character;
     int happy;
     bool rtcSet;
+    int gained = 0;
   };
 
   struct Scenario
@@ -252,6 +253,12 @@ namespace sim
       tap("log"), label("log"), wait(600),
       hold("log.training", 400), shot("log-held"),
       label("boost"), wait(1500), shot("boost"),
+    }, false, 2});
+    all.push_back({"cap-kip", {1, 70, true, kDailyCap - 2}, {
+      label("idle"), wait(1500),
+      tap("send"), label("send"), wait(400), shot("last-points"), wait(2600),
+      tap("attempt"), label("attempt"), wait(400), shot("max"), wait(2600),
+      tap("log"), label("log"), wait(600), shot("log-at-cap"),
     }, false, 2});
     return all;
   }
@@ -422,6 +429,7 @@ namespace sim
       prefs.putInt("character", s.character);
       prefs.putInt("happy", s.happy);
       prefs.putInt("ymd", 20261204);
+      prefs.putInt("gained", s.gained);
       prefs.end();
     }
     if (s.rtcSet)
