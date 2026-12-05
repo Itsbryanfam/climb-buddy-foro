@@ -49,6 +49,9 @@ namespace sim
   uint32_t delayedMs = 0;
   bool tickPerRead = false;
   uint64_t nvsWrites = 0;
+  int nvsWritesBeforeCut = -1;
+  bool nvsCut = false;
+  void (*nvsWrote)(void) = nullptr;
   std::map<std::string, Namespace> &nvs(void)
   {
     static std::map<std::string, Namespace> store;
@@ -414,6 +417,8 @@ namespace sim
     uint32_t nextVideoMs = 0;
     int videoIndex = 0;
     void (*afterLoop)(uint32_t startMs) = nullptr;
+    // Device time before the last reboot, so frames and segments stay in order across it.
+    uint32_t earlierBootsMs = 0;
 
     struct PendingTap
     {
@@ -491,7 +496,7 @@ namespace sim
           t.open = false;
         }
       }
-      fprintf(frames, "%s,%s,%u,%llu,%llu,%llu,%.1f,%d,%016llx\n", scenario.c_str(), labelNow.c_str(), clockMs,
+      fprintf(frames, "%s,%s,%u,%llu,%llu,%llu,%.1f,%d,%016llx\n", scenario.c_str(), labelNow.c_str(), earlierBootsMs + clockMs,
               (unsigned long long)pixels, (unsigned long long)windows, (unsigned long long)bytes, spiUs, changed,
               (unsigned long long)hash);
       memcpy(previous, now, sizeof(previous));
@@ -553,7 +558,7 @@ namespace sim
     void setLabel(const char *next)
     {
       CALLGRIND_DUMP_STATS_AT(labelNow.c_str());
-      if (clockMs > labelSince) { fprintf(segments, "%s,%s,%u,%u\n", scenario.c_str(), labelNow.c_str(), labelSince, clockMs); }
+      if (clockMs > labelSince) { fprintf(segments, "%s,%s,%u,%u\n", scenario.c_str(), labelNow.c_str(), earlierBootsMs + labelSince, earlierBootsMs + clockMs); }
       labelNow = next;
       labelSince = clockMs;
     }
@@ -641,6 +646,48 @@ namespace sim
       m5::rtc_time_t time(15, 5, 0);
       M5.Rtc.setDateTime(&date, &time);
     }
+  }
+
+  // What survives a reboot: the RTC, still running, and NVS.
+  void saveState(const std::string &path)
+  {
+    FILE *f = fopen(path.c_str(), "w");
+    if (!f) { perror(path.c_str()); exit(1); }
+    fprintf(f, "rtc %lld %d\n", (long long)M5.Rtc.now(), M5.Rtc.voltLow ? 1 : 0);
+    for (const auto &ns : nvs())
+    {
+      for (const auto &entry : ns.second)
+      {
+        fprintf(f, "%s %s ", ns.first.c_str(), entry.first.c_str());
+        for (uint8_t b : entry.second) { fprintf(f, "%02x", b); }
+        fprintf(f, "\n");
+      }
+    }
+    fclose(f);
+  }
+
+  void loadState(const std::string &path)
+  {
+    FILE *f = fopen(path.c_str(), "r");
+    long long rtc = 0;
+    int voltLow = 0;
+    if (!f || fscanf(f, "rtc %lld %d", &rtc, &voltLow) != 2) { fprintf(stderr, "cannot read %s\n", path.c_str()); exit(2); }
+    M5.Rtc.base = (time_t)rtc;
+    M5.Rtc.baseMs = millis();
+    M5.Rtc.voltLow = voltLow != 0;
+    char ns[64], key[64], hex[512];
+    while (fscanf(f, "%63s %63s %511s", ns, key, hex) == 3)
+    {
+      std::vector<uint8_t> bytes;
+      for (size_t i = 0; hex[i] && hex[i + 1]; i += 2)
+      {
+        unsigned b = 0;
+        sscanf(hex + i, "%2x", &b);
+        bytes.push_back((uint8_t)b);
+      }
+      nvs()[ns][key] = bytes;
+    }
+    fclose(f);
   }
 }
 
@@ -1116,51 +1163,10 @@ namespace qa
     M5.Rtc.setDateTime(&date, &time);
   }
 
-  void saveState(const std::string &path)
-  {
-    FILE *f = fopen(path.c_str(), "w");
-    if (!f) { perror(path.c_str()); exit(1); }
-    fprintf(f, "rtc %lld %d\n", (long long)M5.Rtc.now(), M5.Rtc.voltLow ? 1 : 0);
-    for (const auto &ns : sim::nvs())
-    {
-      for (const auto &entry : ns.second)
-      {
-        fprintf(f, "%s %s ", ns.first.c_str(), entry.first.c_str());
-        for (uint8_t b : entry.second) { fprintf(f, "%02x", b); }
-        fprintf(f, "\n");
-      }
-    }
-    fclose(f);
-  }
-
-  void loadState(const std::string &path)
-  {
-    FILE *f = fopen(path.c_str(), "r");
-    long long rtc = 0;
-    int voltLow = 0;
-    if (!f || fscanf(f, "rtc %lld %d", &rtc, &voltLow) != 2) { fprintf(stderr, "cannot read %s\n", path.c_str()); exit(2); }
-    M5.Rtc.base = (time_t)rtc;
-    M5.Rtc.baseMs = millis();
-    M5.Rtc.voltLow = voltLow != 0;
-    char ns[64], key[64], hex[512];
-    while (fscanf(f, "%63s %63s %511s", ns, key, hex) == 3)
-    {
-      std::vector<uint8_t> bytes;
-      for (size_t i = 0; hex[i] && hex[i + 1]; i += 2)
-      {
-        unsigned b = 0;
-        sscanf(hex + i, "%2x", &b);
-        bytes.push_back((uint8_t)b);
-      }
-      sim::nvs()[ns][key] = bytes;
-    }
-    fclose(f);
-  }
-
   void reboot(sim::Recorder &rec, const std::string &out, size_t next, bool fixedStep)
   {
     std::string state = out + "/" + rec.scenario + ".state";
-    saveState(state);
+    sim::saveState(state);
     rec.setLabel("reboot");
     fclose(rec.frames);
     fclose(rec.taps);
@@ -1282,9 +1288,7 @@ int main(int argc, char **argv)
     sim::clockMs = pick->seed.bootMs;
     sim::seed(pick->seed);
   }
-#ifdef SIM_QA
-  else { qa::loadState(resume); }
-#endif
+  else { sim::loadState(resume); }
   M5.Display.touch.newerFirst = pick->newerFingerFirst;
   M5.begin();
   rec.boot();

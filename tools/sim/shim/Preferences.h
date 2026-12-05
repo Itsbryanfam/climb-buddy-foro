@@ -15,6 +15,12 @@ namespace sim
   extern uint32_t clockMs;
   // An ESP32 NVS set and commit that changes a value programs flash, a few ms.
   constexpr uint32_t kNvsWriteMs = 3;
+  // One NVS key write is atomic, so power can fail only between writes. This
+  // many more writes land, then the power is gone: later writes are dropped and
+  // nvsCut is set. -1 keeps the power on.
+  extern int nvsWritesBeforeCut;
+  extern bool nvsCut;
+  extern void (*nvsWrote)(void);
 }
 
 class Preferences
@@ -67,13 +73,18 @@ private:
     if (!_ns || _readOnly) { return 0; }
     auto bytes = static_cast<const uint8_t *>(value);
     std::vector<uint8_t> next(bytes, bytes + len);
-    auto &slot = (*_ns)[key];
-    if (slot != next)
+    auto slot = _ns->find(key);
+    if (slot != _ns->end() && slot->second == next) { return len; }
+    if (sim::nvsWritesBeforeCut == 0)
     {
-      slot = next;
-      sim::nvsWrites += 1;
-      sim::clockMs += sim::kNvsWriteMs;
+      sim::nvsCut = true;
+      return len;
     }
+    if (sim::nvsWritesBeforeCut > 0) { sim::nvsWritesBeforeCut -= 1; }
+    (*_ns)[key] = next;
+    sim::nvsWrites += 1;
+    sim::clockMs += sim::kNvsWriteMs;
+    if (sim::nvsWrote) { sim::nvsWrote(); }
     return len;
   }
 
