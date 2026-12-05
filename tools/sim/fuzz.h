@@ -35,9 +35,91 @@ namespace fuzz
     bool again = false;
   };
 
+  struct Count
+  {
+    const char *name;
+    const char *key;
+    int Progress::*day;
+    int Session::*run;
+    int gain;
+  };
+
+  const Count kCounts[] = {
+    {"attempts", "dA", &Progress::attempts, &Session::attempts, kGainAttempt},
+    {"sends", "dS", &Progress::sends, &Session::sends, kGainSend},
+    {"warm-ups", "dW", &Progress::warm, &Session::warm, kGainWarmup},
+    {"trainings", "dT", &Progress::train, &Session::train, kGainTraining},
+    {"endurances", "dE", &Progress::endure, &Session::endure, kGainEndurance},
+    {"rests", "dR", &Progress::rest, &Session::rest, kGainRest},
+  };
+
+  std::string str(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+  std::string str(const char *fmt, ...)
+  {
+    char buf[1024];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    return buf;
+  }
+
+  bool same(const Snapshot &a, const Snapshot &b)
+  {
+    if (a.happiness != b.happiness || a.progress.ymd != b.progress.ymd || a.progress.gained != b.progress.gained ||
+        a.progress.protectedDay != b.progress.protectedDay)
+    {
+      return false;
+    }
+    for (const Count &c : kCounts)
+    {
+      if (a.progress.*c.day != b.progress.*c.day || a.session.*c.run != b.session.*c.run) { return false; }
+    }
+    return true;
+  }
+
+  std::string describe(const Snapshot &m)
+  {
+    std::string s = str("happiness %d, day %d gained %d%s, day/session", m.happiness, m.progress.ymd, m.progress.gained,
+                        m.progress.protectedDay ? " protected" : "");
+    for (const Count &c : kCounts) { s += str(" %s %d/%d", c.name, m.progress.*c.day, m.session.*c.run); }
+    return s;
+  }
+
+  int dayNumber(int ymd)
+  {
+    struct tm v = {};
+    v.tm_year = ymd / 10000 - 1900;
+    v.tm_mon = (ymd / 100) % 100 - 1;
+    v.tm_mday = ymd % 100;
+    v.tm_hour = 12;
+    return (int)(timegm(&v) / 86400);
+  }
+
+  int addDays(int ymd, int days)
+  {
+    time_t t = (time_t)(dayNumber(ymd) + days) * 86400;
+    struct tm v;
+    gmtime_r(&t, &v);
+    return packYmd(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday);
+  }
+
+  enum class Save { None, OldKeys, Blob, BlobOverOldKeys, ForeignBlobOverOldKeys };
+  const char *kSaveNames[] = {"nothing", "old-keys", "blob", "blob-over-old-keys", "foreign-blob-over-old-keys"};
+  const int kRtcDay = 20261204;
+
+  struct Start
+  {
+    int character = sim::kFirstBoot;
+    bool rtcSet = false;
+    bool voltLow = false;
+    Save save = Save::None;
+    Snapshot saved = {};
+  };
+
   struct Plan
   {
-    sim::Seed start;
+    Start start;
     std::vector<Step> steps;
   };
 
@@ -54,12 +136,43 @@ namespace fuzz
     int in(int lo, int hi) { return lo + (int)(next() % (uint32_t)(hi - lo + 1)); }
   };
 
+  Snapshot savedState(Rng &rng)
+  {
+    Snapshot m = {};
+    int day = rng.in(-4, 4);
+    m.progress.ymd = day == -4 ? 0 : addDays(kRtcDay, day == 4 ? 0 : day);
+    int points = 0;
+    bool anyLogs = rng.in(0, 1) == 1;
+    for (const Count &c : kCounts)
+    {
+      m.progress.*c.day = anyLogs ? rng.in(0, 2) : 0;
+      m.session.*c.run = rng.in(0, 1) ? rng.in(0, 4) : 0;
+      points += c.gain * m.progress.*c.day;
+      m.progress.protectedDay = m.progress.protectedDay || m.progress.*c.day > 0;
+    }
+    m.progress.gained = std::min(kDailyCap, points);
+    if (rng.in(0, 3) == 0)
+    {
+      m.happiness = 100;
+      m.progress.gained = rng.in(0, m.progress.gained);
+    }
+    else { m.happiness = rng.in(m.progress.gained, 100); }
+    return m;
+  }
+
   Plan plan(uint32_t seed)
   {
     Rng rng{seed};
     Plan p;
     int who = rng.in(0, kCharacterCount);
-    p.start = {who == kCharacterCount ? sim::kFirstBoot : who, rng.in(0, 100), rng.in(0, 3) > 0};
+    p.start.rtcSet = rng.in(0, 3) > 0;
+    p.start.voltLow = rng.in(0, 7) == 0;
+    if (who < kCharacterCount)
+    {
+      p.start.character = who;
+      p.start.save = (Save)rng.in((int)Save::OldKeys, (int)Save::ForeignBlobOverOldKeys);
+      p.start.saved = savedState(rng);
+    }
     auto aim = [&] { return rng.next() | 1u; };
     auto anywhere = [&](int &x, int &y) {
       x = rng.in(0, kScreenW - 1);
@@ -210,18 +323,56 @@ namespace fuzz
     return buf;
   }
 
+  std::string text(const Start &s)
+  {
+    const Snapshot &m = s.saved;
+    std::string line = str("start %d %d %d %d %d %d %d %d", s.character, s.rtcSet, s.voltLow, (int)s.save, m.happiness, m.progress.ymd,
+                           m.progress.gained, m.progress.protectedDay);
+    for (const Count &c : kCounts) { line += str(" %d", m.progress.*c.day); }
+    for (const Count &c : kCounts) { line += str(" %d", m.session.*c.run); }
+    return line;
+  }
+
+  Start parseStart(const std::string &line)
+  {
+    std::istringstream words(line.substr(line.compare(0, 6, "start ") == 0 ? 6 : line.size()));
+    std::vector<int> n;
+    for (int v; words >> v;) { n.push_back(v); }
+    Start s;
+    if (n.size() == 3)
+    {
+      s.character = n[0];
+      s.rtcSet = n[2] != 0;
+      s.save = n[0] == sim::kFirstBoot ? Save::None : Save::OldKeys;
+      s.saved = {n[1], {kRtcDay}};
+      return s;
+    }
+    if (n.size() != 8 + 2 * std::size(kCounts) || n[3] < 0 || n[3] > (int)Save::ForeignBlobOverOldKeys)
+    {
+      fprintf(stderr, "the first line must be: start <climber or -1> <rtc set> <volt low> <save 0-4> <happiness> <day> <gained> "
+                      "<protected> <6 day counts> <6 session counts>, or the older start <climber or -1> <happiness> <rtc set>\n");
+      exit(2);
+    }
+    s = {n[0], n[1] != 0, n[2] != 0, (Save)n[3], {n[4], {n[5], n[6], n[7] != 0}}};
+    for (size_t i = 0; i < std::size(kCounts); ++i)
+    {
+      s.saved.progress.*kCounts[i].day = n[8 + i];
+      s.saved.session.*kCounts[i].run = n[8 + std::size(kCounts) + i];
+    }
+    return s;
+  }
+
   Plan load(const std::string &path)
   {
     std::ifstream in(path);
     std::string line;
     Plan p;
-    int rtc = 0;
-    if (!std::getline(in, line) || sscanf(line.c_str(), "start %d %d %d", &p.start.character, &p.start.happy, &rtc) != 3)
+    if (!std::getline(in, line))
     {
-      fprintf(stderr, "%s: the first line must be: start <climber or -1> <happiness> <rtc set 0/1>\n", path.c_str());
+      fprintf(stderr, "%s is empty\n", path.c_str());
       exit(2);
     }
-    p.start.rtcSet = rtc != 0;
+    p.start = parseStart(line);
     while (std::getline(in, line))
     {
       std::istringstream words(line);
@@ -240,67 +391,6 @@ namespace fuzz
       p.steps.push_back(s);
     }
     return p;
-  }
-
-  struct Count
-  {
-    const char *name;
-    const char *key;
-    int Progress::*day;
-    int Session::*run;
-    int gain;
-  };
-
-  const Count kCounts[] = {
-    {"attempts", "dA", &Progress::attempts, &Session::attempts, kGainAttempt},
-    {"sends", "dS", &Progress::sends, &Session::sends, kGainSend},
-    {"warm-ups", "dW", &Progress::warm, &Session::warm, kGainWarmup},
-    {"trainings", "dT", &Progress::train, &Session::train, kGainTraining},
-    {"endurances", "dE", &Progress::endure, &Session::endure, kGainEndurance},
-    {"rests", "dR", &Progress::rest, &Session::rest, kGainRest},
-  };
-
-  std::string str(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-  std::string str(const char *fmt, ...)
-  {
-    char buf[1024];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    return buf;
-  }
-
-  bool same(const Snapshot &a, const Snapshot &b)
-  {
-    if (a.happiness != b.happiness || a.progress.ymd != b.progress.ymd || a.progress.gained != b.progress.gained ||
-        a.progress.protectedDay != b.progress.protectedDay)
-    {
-      return false;
-    }
-    for (const Count &c : kCounts)
-    {
-      if (a.progress.*c.day != b.progress.*c.day || a.session.*c.run != b.session.*c.run) { return false; }
-    }
-    return true;
-  }
-
-  std::string describe(const Snapshot &m)
-  {
-    std::string s = str("happiness %d, day %d gained %d%s, day/session", m.happiness, m.progress.ymd, m.progress.gained,
-                        m.progress.protectedDay ? " protected" : "");
-    for (const Count &c : kCounts) { s += str(" %s %d/%d", c.name, m.progress.*c.day, m.session.*c.run); }
-    return s;
-  }
-
-  int dayNumber(int ymd)
-  {
-    struct tm v = {};
-    v.tm_year = ymd / 10000 - 1900;
-    v.tm_mon = (ymd / 100) % 100 - 1;
-    v.tm_mday = ymd % 100;
-    v.tm_hour = 12;
-    return (int)(timegm(&v) / 86400);
   }
 
   int rtcDay(uint32_t ms)
@@ -449,8 +539,9 @@ namespace fuzz
       any = any || day > 0;
     }
     int capped = std::min(kDailyCap, points);
-    check("gained-within-counts", now.progress.gained <= capped,
-          [&] { return str("gained %d, more than the %d the day's counts allow (%s)", now.progress.gained, capped, describe(now).c_str()); });
+    check("gained-matches-counts", now.progress.gained == capped || (now.happiness == 100 && now.progress.gained < capped), [&] {
+      return str("gained %d, want the %d the day's counts earn, or less only at happiness 100 (%s)", now.progress.gained, capped, describe(now).c_str());
+    });
     check("happiness-covers-gained", now.happiness >= now.progress.gained,
           [&] { return str("happiness %d below the %d gained today", now.happiness, now.progress.gained); });
     check("protected-matches-counts", now.progress.protectedDay == any,
@@ -600,6 +691,72 @@ namespace fuzz
     return true;
   }
 
+  Snapshot stale(const Snapshot &m)
+  {
+    Snapshot s = {(m.happiness + 50) % 101, {addDays(kRtcDay, -9)}};
+    for (const Count &c : kCounts) { s.progress.*c.day = 7; }
+    return s;
+  }
+
+  void putOldKeys(Preferences &prefs, const Snapshot &m)
+  {
+    prefs.putInt("happy", m.happiness);
+    prefs.putInt("ymd", m.progress.ymd);
+    prefs.putInt("gained", m.progress.gained);
+    prefs.putUChar("prot", m.progress.protectedDay);
+    for (const Count &c : kCounts) { prefs.putInt(c.key, m.progress.*c.day); }
+  }
+
+  void putBlob(Preferences &prefs, const Snapshot &m, uint8_t version)
+  {
+    Saved blob = {};
+    blob.version = version;
+    blob.happiness = m.happiness;
+    blob.progress = m.progress;
+    blob.session = m.session;
+    prefs.putBytes("state", &blob, sizeof(blob));
+  }
+
+  void seedStart(const Start &s)
+  {
+    sim::seed({sim::kFirstBoot, 0, s.rtcSet});
+    M5.Rtc.voltLow = s.voltLow;
+    Preferences prefs;
+    prefs.begin("climb-buddy", false);
+    if (s.character != sim::kFirstBoot) { prefs.putInt("character", s.character); }
+    if (s.save == Save::OldKeys || s.save == Save::ForeignBlobOverOldKeys) { putOldKeys(prefs, s.saved); }
+    if (s.save == Save::BlobOverOldKeys) { putOldKeys(prefs, stale(s.saved)); }
+    if (s.save == Save::Blob || s.save == Save::BlobOverOldKeys) { putBlob(prefs, s.saved, kSaveVersion); }
+    if (s.save == Save::ForeignBlobOverOldKeys) { putBlob(prefs, stale(s.saved), kSaveVersion + 1); }
+    prefs.end();
+  }
+
+  Snapshot loads(const Start &s, int fresh)
+  {
+    if (s.save == Save::None) { return {fresh}; }
+    if (s.save == Save::Blob || s.save == Save::BlobOverOldKeys) { return s.saved; }
+    return {s.saved.happiness, s.saved.progress};
+  }
+
+  void checkBoot(const Start &s, int fresh)
+  {
+    bool clockOk = s.rtcSet && !s.voltLow;
+    Snapshot loaded = loads(s, fresh);
+    Snapshot want = clockOk ? rolledTo(loaded, rtcDay(millis())) : loaded;
+    if (!same(want, loaded)) { current.tally[relabels(loaded, want.progress.ymd) ? "boots-that-relabel" : "boots-that-roll"] += 1; }
+    Snapshot now = {happiness, progress, session};
+    bool climber = s.character == sim::kFirstBoot ? screen == Screen::CaveGrid : characterIndex == s.character;
+    check("boot-restores-save", same(now, want) && climber, [&] {
+      return str("booting from %s%s%s left %s with climber %d on screen %d, want %s with climber %d", kSaveNames[(int)s.save],
+                 s.rtcSet ? "" : ", RTC never set", s.voltLow ? ", RTC voltage low" : "", describe(now).c_str(), characterIndex,
+                 (int)screen, describe(want).c_str(), s.character);
+    });
+    check("need-clock-at-boot", needClock == !clockOk,
+          [&] { return str("needClock %d with the RTC %s", needClock, clockOk ? "set" : s.rtcSet ? "flagged voltage-low" : "never set"); });
+    current.tally[std::string("starts-") + kSaveNames[(int)s.save]] += 1;
+    if (!clockOk) { current.tally["starts-needing-the-clock"] += 1; }
+  }
+
   int run(sim::Recorder &rec, uint32_t seed)
   {
     Plan p = replayPath.empty() ? plan(seed) : load(replayPath);
@@ -607,18 +764,20 @@ namespace fuzz
     current.rec = &rec;
     current.trace = fopen((rec.dir + "/" + rec.scenario + ".steps").c_str(), "w");
     if (!current.trace) { perror("steps"); return 1; }
-    fprintf(current.trace, "start %d %d %d\n", p.start.character, p.start.happy, p.start.rtcSet ? 1 : 0);
+    fprintf(current.trace, "%s\n", text(p.start).c_str());
     if (const char *skip = getenv("SIM_FUZZ_IGNORE"))
     {
       std::stringstream names(skip);
       std::string name;
       while (std::getline(names, name, ',')) { current.ignored.push_back(name); }
     }
-    sim::seed(p.start);
+    seedStart(p.start);
+    int fresh = happiness;
     M5.begin();
     rec.boot();
     current.before = {happiness, progress, session};
     current.view = view();
+    checkBoot(p.start, fresh);
     checkState(current.before);
     current.undoBefore = undoTo;
     current.rtcBase = M5.Rtc.base;
@@ -632,6 +791,10 @@ namespace fuzz
       fprintf(current.trace, "%s\n", text(s).c_str());
       fflush(current.trace);
       rec.setLabel(("step-" + std::to_string(i)).c_str());
+      if (s.kind == Kind::Touch && needClock && overlay == kOverlayClock && inRect(clockControlRect(ClockControl::Cancel), s.x, s.y))
+      {
+        current.tally["cancels-while-the-clock-is-required"] += 1;
+      }
       perform(rec, s);
     }
     rec.setLabel("end");
