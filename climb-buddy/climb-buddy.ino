@@ -62,8 +62,12 @@ struct Snapshot {
   Session session;
 };
 Snapshot undoTo = {};
-bool canUndo = false;
+bool undoSaved = false;
 uint32_t undoSince = 0;
+
+bool undoOpen(uint32_t now) {
+  return undoSaved && now - undoSince < kUndoMs;
+}
 
 int loadCharacter() {
   Preferences prefs;
@@ -128,7 +132,7 @@ int popRise(uint32_t age) {
 
 void gain(int amount, int scale) {
   undoTo = {happiness, progress, session};
-  canUndo = true;
+  undoSaved = true;
   undoSince = millis();
   int got = applyGain(happiness, progress, amount);
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
@@ -138,7 +142,7 @@ void undo() {
   happiness = undoTo.happiness;
   progress = undoTo.progress;
   session = undoTo.session;
-  canUndo = false;
+  undoSaved = false;
   cancelAction();
   remember();
   startPop(kPopUndone, 0, 1);
@@ -363,7 +367,7 @@ Held heldAt(int x, int y) {
   if (overlay == kOverlayLog) {
     return {kHeldPanel, logTileAt(x, y)};
   }
-  if (canUndo && inRect(kUndoRect, x, y)) {
+  if (undoOpen(millis()) && inRect(kUndoRect, x, y)) {
     return {kHeldUndo, 1};
   }
   if (inRect(petRect(shown.actor), x, y)) {
@@ -397,7 +401,7 @@ void release(const Held &h) {
       logTile(h.index);
     }
   } else if (h.part == kHeldUndo) {
-    if (canUndo) {
+    if (undoOpen(millis())) {
       undo();
     }
   } else if (selectMode == kSelectInfo) {
@@ -459,7 +463,7 @@ Scene buildScene(uint32_t now) {
     scene.pop = popStart;
     scene.pop.y -= popRise(now - popAt);
   }
-  if (canUndo) {
+  if (undoOpen(now)) {
     uint32_t left = kUndoMs - (now - undoSince);
     scene.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == kHeldUndo};
   }
@@ -491,7 +495,7 @@ void paint(uint32_t now) {
     settleAction(characterIndex, now);
   }
   if (overlay != kOverlayNone || selectMode != kSelectOff || now - undoSince >= kUndoMs) {
-    canUndo = false;
+    undoSaved = false;
   }
   Scene next = buildScene(now);
   showScene(canvas, next, sceneDamage(shown, next));
