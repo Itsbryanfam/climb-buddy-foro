@@ -185,6 +185,8 @@ namespace sim
     }
   };
 
+  extern bool nvsCut;
+
   // The Core2's BM8563 keeps time across resets. A cleared chip reads 2000-01-01.
   // Its voltage-low flag stays set until the time is written.
   struct Rtc
@@ -209,6 +211,9 @@ namespace sim
 
     void setDateTime(const m5::rtc_date_t *date, const m5::rtc_time_t *time)
     {
+      // After a power cut the sketch runs on to the end of its loop in the sim,
+      // but on the board nothing writes once the power is gone.
+      if (nvsCut) { return; }
       struct tm v = {};
       v.tm_year = date->year - 1900;
       v.tm_mon = date->month - 1;

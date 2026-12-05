@@ -237,7 +237,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower };
 
   struct Action
   {
@@ -290,6 +290,9 @@ namespace sim
   Action storeInt(const char *key, int value) { return {Op::Store, 0, key, nullptr, {value, 4}}; }
   Action storeUChar(const char *key, int value) { return {Op::Store, 0, key, nullptr, {value, 1}}; }
   Action eraseStored(const char *key) { return {Op::EraseStored, 0, key}; }
+  // The power fails just before the next flash write; the next reboot() boots
+  // from what flash and the RTC kept.
+  Action cutPowerBeforeNextWrite(void) { return {Op::CutPower, 0, nullptr}; }
   Action expectPixel(int x, int y, int r, int g, int b) { return {Op::ExpectPixel, 0, nullptr, nullptr, {x, y, r, g, b}}; }
   // Some pixel in the box has the color. Moving things are checked this way,
   // because the last paint before the check lands anywhere in a 33 ms frame.
@@ -1327,6 +1330,7 @@ int main(int argc, char **argv)
       break;
     }
     case Op::EraseStored: sim::nvs()["climb-buddy"].erase(s.arg); break;
+    case Op::CutPower: sim::nvsWritesBeforeCut = 0; break;
     case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
     default: qa::expect(rec, s, i); break;
 #else
