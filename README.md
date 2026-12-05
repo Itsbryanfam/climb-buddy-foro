@@ -86,7 +86,7 @@ The three circles printed on the bezel below the screen work as ATTEMPT, LOG, an
 - Every log floats the points it actually earned up from above the climber, and only those count toward TODAY. A send shows a big **+10**. When the daily cap or a full meter leaves nothing to earn, it shows **MAX**.
 - For 5 seconds after a log, an **UNDO** chip sits at the top right of the scene, with a gold line that drains. Tap it to take the log back. Happiness, today's progress, and the session counts return to what they were, the climber stops, and **UNDONE** floats up. Only the last log can be undone. Opening the log sheet, the summary, the clock, or the cave ends the chance.
 - Tap the climber to pet it. It hops, two hearts float up, and no numbers change. Taps elsewhere in the scene do nothing.
-- With no sheet open, press and hold anywhere for about half a second to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
+- With no sheet open, press and hold anywhere on the screen for about half a second to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
 
 Logging can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10, at midnight if the board is on or at the next boot if it is off. Those two numbers live in `rewards.h`.
 
