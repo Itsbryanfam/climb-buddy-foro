@@ -311,12 +311,9 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   const int barX = 48;
   const int barW = 46;
   canvas.fillRect(barX, 6, barW, 8, kTrack);
-  uint16_t fill = rgb565(110, 140, 200);
-  if (happiness >= 60) {
-    fill = rgb565(232, 72, 96);
-  } else if (happiness >= 35) {
-    fill = rgb565(240, 180, 60);
-  }
+  // Sad, okay, happy: the meter changes color when the climber's mood does.
+  const uint16_t fills[] = {rgb565(110, 140, 200), rgb565(240, 180, 60), rgb565(232, 72, 96)};
+  uint16_t fill = fills[moodFromHappiness(happiness)];
   int width = ((barW - 2) * happiness) / 100;
   if (width > 0) {
     canvas.fillRect(barX + 1, 7, width, 6, fill);
