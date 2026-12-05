@@ -19,12 +19,19 @@ const int kBgH = 180;
 // pushImage compares it with the raw array words and skips matches.
 const uint16_t kClear = 0x1FF8;
 
+// Which way a frame's drawing faces, before the actor mirrors it.
+enum class Facing : int8_t { Left = -1, Front = 0, Right = 1 };
+
 struct ArtFrame {
   const uint16_t *pixels;
   uint8_t opaqueTop;
   uint8_t opaqueBottom;
   uint8_t opaqueLeft;
   uint8_t opaqueRight;
+  // Top centre of the head, where an accessory sits.
+  uint8_t headX;
+  uint8_t headY;
+  Facing facing;
 };
 
 struct ArtClip {

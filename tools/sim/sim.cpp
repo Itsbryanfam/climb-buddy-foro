@@ -199,19 +199,26 @@ namespace sim
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
   };
 #elif CLIMB_BUDDY_UI == CLIMB_BUDDY_UI_LOG_TILES
+  // The tool row and the sheet chips move with the feature switches, so these
+  // targets come from the sketch's own boxes.
+  Target centerOf(const char *name, const ::Rect &r) { return {name, r.x + r.w / 2, r.y + r.h / 2, {r.x, r.y, r.w, r.h}}; }
+
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
     {"send", 266, 220, {216, 204, 100, 32}},
     {"scene-left", 20, 60, kUntimed},
     {"scene-right", 260, 110, kUntimed},
-    {"log.warmup", 94, 74, {30, 52, 128, 44}},
-    {"log.training", 226, 74, {162, 52, 128, 44}},
-    {"log.endurance", 94, 122, {30, 100, 128, 44}},
-    {"log.rest", 226, 122, {162, 100, 128, 44}},
-    {"log.end", 72, 167, {30, 148, 84, 38}},
-    {"log.change", 160, 167, {118, 148, 84, 38}},
-    {"log.clock", 248, 167, {206, 148, 84, 38}},
+    centerOf("log.warmup", logTileRect(LogTile::WarmUp)),
+    centerOf("log.training", logTileRect(LogTile::Training)),
+    centerOf("log.endurance", logTileRect(LogTile::Endurance)),
+    centerOf("log.rest", logTileRect(LogTile::Rest)),
+    centerOf("log.end", logTileRect(LogTile::Session)),
+    centerOf("log.change", logTileRect(LogTile::Climber)),
+    centerOf("log.clock", logTileRect(LogTile::Clock)),
+    centerOf("log.stats", logTileRect(LogTile::Stats)),
+    centerOf("log.play", logTileRect(LogTile::Play)),
+    centerOf("sheet.back", backChipRect()),
     {"log.done", 160, 220, {110, 204, 100, 32}},
     {"summary.close", 160, 120, {16, 20, 288, 180}},
     {"select.dusty", 40, 150, {0, 100, 80, 115}},
@@ -278,6 +285,8 @@ namespace sim
     // With rtcSet, the year, month, day, hour and minute the RTC starts at,
     // which is also the day the seeded progress was saved.
     int clock[5] = {2026, 12, 4, 15, 5};
+    // A blob for the "state" key, such as the one older firmware saved.
+    std::vector<uint8_t> state = {};
   };
 
   struct Scenario
@@ -422,6 +431,14 @@ namespace sim
       tap("log.gap"), label("gap"), wait(400), shot("gap"),
       tap("log.done"), label("idle"), wait(500),
       slide("attempt", "send"), label("slid-off-button"), wait(600), shot("slid-off-button"),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    all.push_back({"sheets-kip", {1, 50, true}, {
+      label("idle"), wait(1500),
+      tap("log"), label("log"), wait(500),
+      tap("log.stats"), label("stats"), wait(600), shot("stats"),
+      hold("sheet.back", 300), shot("back-held"), label("log"), wait(500),
+      tap("log.play"), label("play"), wait(600), shot("play"),
+      tap("sheet.back"), label("log"), wait(500), shot("log"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
     // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
     // this second release lands 1 ms after the first attempt ends, before a paint settles it.
@@ -877,6 +894,7 @@ namespace sim
       prefs.putInt("happy", s.happy);
       prefs.putInt("ymd", s.clock[0] * 10000 + s.clock[1] * 100 + s.clock[2]);
       prefs.putInt("gained", s.gained);
+      if (!s.state.empty()) { prefs.putBytes("state", s.state.data(), s.state.size()); }
       prefs.end();
     }
     if (s.rtcSet)
@@ -914,8 +932,8 @@ namespace sim
     M5.Rtc.base = (time_t)rtc;
     M5.Rtc.baseMs = millis();
     M5.Rtc.voltLow = voltLow != 0;
-    char ns[64], key[64], hex[512];
-    while (fscanf(f, "%63s %63s %511s", ns, key, hex) == 3)
+    char ns[64], key[64], hex[2048];
+    while (fscanf(f, "%63s %63s %2047s", ns, key, hex) == 3)
     {
       std::vector<uint8_t> bytes;
       for (size_t i = 0; hex[i] && hex[i + 1]; i += 2)
@@ -931,6 +949,7 @@ namespace sim
 }
 
 #include "fuzz.h"
+#include "anchors.h"
 
 #ifdef SIM_LAYOUT
 // --layout prints no geometry of its own. Every box and position comes from the
@@ -993,6 +1012,7 @@ namespace layout
     case HeldPart::Summary: return "summary";
     case HeldPart::Pet: return std::string("pet ") + kCharacters[characterIndex].name;
     case HeldPart::Undo: return "UNDO chip";
+    case HeldPart::Back: return overlay == kOverlayStats ? "stats BACK" : "play BACK";
     case HeldPart::None: break;
     }
     return "unnamed";
@@ -1025,8 +1045,9 @@ namespace layout
       shown = buildScene(millis());
       probeTouch(areas);
     }
-    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock})
+    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame})
     {
+      if ((sheet == kOverlayStats && !kStats) || (sheet == kOverlayGame && !kGame)) { continue; }
       overlay = sheet;
       probeTouch(areas);
     }
@@ -1165,6 +1186,26 @@ namespace layout
       printf("}");
     }
 
+    printf("\n  ],\n  \"sheets\": [");
+    const char *sheets = "";
+    if (kStats)
+    {
+      printf("\n    {\"title\": \"STATS\", \"back\": ");
+      putRect(backChipRect());
+      printf(", \"texts\": ");
+      putTexts(printedBy([](M5Canvas &canvas) { drawStats(canvas, 0, {false}); }));
+      printf("}");
+      sheets = ",";
+    }
+    if (kGame)
+    {
+      printf("%s\n    {\"title\": \"PLAY\", \"back\": ", sheets);
+      putRect(backChipRect());
+      printf(", \"texts\": ");
+      putTexts(printedBy([](M5Canvas &canvas) { drawGame(canvas, 0, {false}); }));
+      printf("}");
+    }
+
     printf("\n  ],\n  \"touch\": [");
     bool first = true;
     for (const auto &area : touchAreas())
@@ -1278,20 +1319,46 @@ namespace qa
     return false;
   }
 
-  // Saves keep happiness, the day, and the session in one blob, so their fields
-  // go by the names of the separate keys older firmware wrote, read back the
-  // way the next boot reads them.
-  std::vector<std::pair<std::string, int>> savedFields(void)
+  void addPetFields(std::vector<std::pair<std::string, int>> &fields, const std::string &prefix, const Pet &pet)
   {
-    int happy = -1;
-    Progress p = {};
-    Session s = {};
-    loadProgress(happy, p, s);
-    return {
-      {"happy", happy}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
+    const Progress &p = pet.progress;
+    const Session &s = pet.session;
+    const Growth &g = pet.growth;
+    const Stats &t = pet.stats;
+    const std::pair<const char *, int> named[] = {
+      {"happy", pet.happiness}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
       {"dA", p.attempts}, {"dS", p.sends}, {"dW", p.warm}, {"dT", p.train}, {"dE", p.endure}, {"dR", p.rest},
       {"sA", s.attempts}, {"sS", s.sends}, {"sW", s.warm}, {"sT", s.train}, {"sE", s.endure}, {"sR", s.rest},
+      {"born", g.bornYmd}, {"loggedDays", g.loggedDays}, {"stage", g.stage},
+      {"streak", t.streak}, {"bestStreak", t.bestStreak}, {"totalAttempts", t.totalAttempts}, {"totalSends", t.totalSends},
+      {"totalLogs", t.totalLogs}, {"weekStart", t.weekStartYmd}, {"weekGain", t.weekGain}, {"bestWeek", t.bestWeek},
+      {"energy", pet.energy.level},
     };
+    for (const auto &field : named) { fields.push_back({prefix + field.first, field.second}); }
+  }
+
+  // Saves keep every climber's pet and the world in one blob, read back the
+  // way the next boot reads them. The shown climber's pet goes by the names of
+  // the separate keys older firmware wrote, and the pet each climber shows
+  // also goes by the climber's name, as in "dusty.happy".
+  std::vector<std::pair<std::string, int>> savedFields(void)
+  {
+    Preferences prefs;
+    prefs.begin("climb-buddy", true);
+    int climber = prefs.getInt("character", 0);
+    uint8_t blob[sizeof(Saved)] = {};
+    size_t blobLen = prefs.getBytes("state", blob, sizeof(blob));
+    prefs.end();
+    int slot = petSlot(climber >= 0 && climber < kCharacterCount ? climber : 0);
+    Pet board[kCharacterCount];
+    World w;
+    loadPets(board, w, slot);
+    std::vector<std::pair<std::string, int>> fields;
+    addPetFields(fields, "", board[slot]);
+    for (int i = 0; i < kCharacterCount; ++i) { addPetFields(fields, std::string(sim::kNames[i]) + ".", board[petSlot(i)]); }
+    fields.push_back({"lastCall", w.lastCallYmd});
+    fields.push_back({"version", blobLen ? blob[0] : 0});
+    return fields;
   }
 
   std::string storedValue(const char *key)
@@ -1530,6 +1597,7 @@ int main(int argc, char **argv)
     else if (a == "--all") { everything = true; }
     else if (a == "--tick-per-read") { sim::tickPerRead = true; }
     else if (fuzz::flag(argc, argv, i)) {}
+    else if (a == "--check-anchors") { return anchors::check(); }
 #ifdef SIM_LAYOUT
     else if (a == "--layout")
     {
