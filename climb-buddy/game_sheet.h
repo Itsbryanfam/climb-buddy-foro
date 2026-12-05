@@ -12,6 +12,8 @@ const Rect kFieldRect = {kPanelX + kPanelSlice + kTileGap, kTileTop, kFieldW, kF
 static_assert(kFieldW == kPanelW - 2 * (kPanelSlice + kTileGap), "the field fills the sheet across");
 static_assert(kTileTop + kFieldH == kPanelY + kPanelH - kPanelSlice - kTileGap, "the field fills the sheet under its title line");
 const Rect kRoundBarRect = {kFieldRect.x, kFieldRect.y, kFieldRect.w, 3};
+// The bar is drawn over the field's top rows, so holds and confetti there are hidden.
+const Rect kFieldUnderBar = {kFieldRect.x, kFieldRect.y + kRoundBarRect.h, kFieldRect.w, kFieldRect.h - kRoundBarRect.h};
 const Rect kHintRect = {kFieldRect.x, kFieldRect.y + 30, kFieldRect.w, 14};
 const Rect kResultsRect = {kFieldRect.x, kFieldRect.y + 8, kFieldRect.w, 60};
 const char kTiltHint[] = "< TILT TO RUN >";
@@ -435,9 +437,6 @@ bool sameGamePop(const GamePop &a, const GamePop &b) {
   return a.points == b.points && a.x == b.x && a.y == b.y && a.spark == b.spark && a.sparkY == b.sparkY;
 }
 
-// A round that starts or ends redraws the sheet. In between, each thing that
-// moves in the field damages where it was and where it is.
-
 // The most rects gameDamage adds in one frame: where each thing that moves
 // was and is (the climber, the holds, the pops with their sparks, and the
 // confetti), plus AGAIN, the score, the round's bar, and the hint.
@@ -448,8 +447,8 @@ const int kRoundDamage = 2 * (1 + kMaxHolds + 2 * kCatches + kGameConfetti) + 4;
 template <typename Add>
 void gameDamage(const GameSheet &was, const GameSheet &now, Add add) {
   auto moved = [&](const Rect &before, const Rect &after) {
-    add(clipRect(before, kFieldRect));
-    add(clipRect(after, kFieldRect));
+    add(clipRect(before, kFieldUnderBar));
+    add(clipRect(after, kFieldUnderBar));
   };
   if (was.on != now.on || was.over != now.over) {
     add(kPanelRect);
