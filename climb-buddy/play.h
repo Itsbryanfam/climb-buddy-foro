@@ -132,7 +132,7 @@ struct Actor {
 };
 
 Actor placeActor(const ArtFrame &frame, int centerX, int anchorY, bool flip, bool hang) {
-  int top = hang ? anchorY - frame.top : anchorY - kSpriteH;
+  int top = hang ? anchorY - frame.opaqueTop : anchorY - kSpriteH;
   return {&frame, centerX - (kSpriteW / 2), kSceneTop + top, flip};
 }
 
@@ -151,8 +151,8 @@ Rect actorRect(const Actor &actor) {
     return kNoRect;
   }
   const ArtFrame &f = *actor.frame;
-  int left = actor.flip ? kSpriteW - 1 - f.right : f.left;
-  return {actor.x + left, actor.y + f.top, f.right - f.left + 1, f.bottom - f.top + 1};
+  int left = actor.flip ? kSpriteW - 1 - f.opaqueRight : f.opaqueLeft;
+  return {actor.x + left, actor.y + f.opaqueTop, f.opaqueRight - f.opaqueLeft + 1, f.opaqueBottom - f.opaqueTop + 1};
 }
 
 const int kPetMinPx = 48;
@@ -174,10 +174,10 @@ struct Effect {
   int t;
 };
 
-const int kShadowRise = 24;
+const int kMaxShadowLift = 24;
 
 int shadowHalf(int halfW, int lift) {
-  return halfW * (2 * kShadowRise - lift) / (2 * kShadowRise);
+  return halfW * (2 * kMaxShadowLift - lift) / (2 * kMaxShadowLift);
 }
 
 Rect shadowRect(const Effect &shadow, int halfW) {
@@ -198,9 +198,9 @@ void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
   const uint8_t core[] = {0, 8, 11, 11, 8, 0};
   uint16_t shade = rgb565(28, 18, 8);
   int half = shadowHalf(halfW, shadow.t);
-  int fade = kShadowRise - shadow.t;
-  int light = 120 * fade / kShadowRise;
-  int dark = light + (72 * fade / kShadowRise) * (255 - light) / 255;
+  int fade = kMaxShadowLift - shadow.t;
+  int light = 120 * fade / kMaxShadowLift;
+  int dark = light + (72 * fade / kMaxShadowLift) * (255 - light) / 255;
   for (int row = 0; row < 6; row++) {
     int outer = half * rim[row] / 16;
     int inner = half * core[row] / 16;
@@ -214,22 +214,22 @@ void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
 }
 
 Effect shadowAt(int x, int ground, int lift, int shown) {
-  int rise = (lift > 0 ? lift : 0) + kShadowRise * (kTickMs - shown) / kTickMs;
-  if (rise >= kShadowRise) {
+  int rise = (lift > 0 ? lift : 0) + kMaxShadowLift * (kTickMs - shown) / kTickMs;
+  if (rise >= kMaxShadowLift) {
     return {};
   }
   return {true, x, ground, rise};
 }
 
 int groundRow(const Step &step, uint32_t now) {
-  return kSceneTop + step.ground - kSpriteH + clipFrame(*step.clip, now).bottom;
+  return kSceneTop + step.ground - kSpriteH + clipFrame(*step.clip, now).opaqueBottom;
 }
 
 Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int part, uint32_t now) {
-  bool from = step.ground >= 0;
-  bool to = next.ground >= 0;
+  bool from = step.ground != kNoGround;
+  bool to = next.ground != kNoGround;
   int x = actor.x + kSpriteW / 2;
-  int feet = actor.y + actor.frame->bottom;
+  int feet = actor.y + actor.frame->opaqueBottom;
   if (sameGround(step, next)) {
     int ground = mix(groundRow(step, now), groundRow(next, now), part, kTickMs);
     return shadowAt(x, ground, ground - feet, kTickMs);
@@ -1095,7 +1095,7 @@ const int kUndoLineY = kUndoLabelY + kCapPx + 4;
 
 struct Chip {
   bool on;
-  int left;
+  int lineRemainingPx;
   bool pressed;
 };
 
@@ -1113,7 +1113,7 @@ void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
   drawCenteredText(canvas, r.x + kBtnSlice, kUndoLabelY + nudge, r.w - 2 * kBtnSlice, kCapPx, "UNDO", 1, chip.pressed ? kName : kPaper);
   Rect track = undoLineRect(0, kUndoLineW);
   canvas.fillRect(track.x, track.y, track.w, track.h, scale565(themeFill(theme), 1, 2));
-  canvas.fillRect(track.x, track.y, chip.left, track.h, kName);
+  canvas.fillRect(track.x, track.y, chip.lineRemainingPx, track.h, kName);
 }
 
 const int kScreenNone = -1;
@@ -1193,12 +1193,12 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   } else {
     const ArtFrame &frame = clipFrame(*clip, now);
     scene.actor = placeActor(frame, x, anchor, flip, false);
-    scene.shadow = shadowAt(x, kSceneTop + who.homeFeet - kSpriteH + frame.bottom, who.homeFeet - anchor, kTickMs);
+    scene.shadow = shadowAt(x, kSceneTop + who.homeFeet - kSpriteH + frame.opaqueBottom, who.homeFeet - anchor, kTickMs);
   }
   if ((gAct == kActIdle || petting) && mood == kMoodSad) {
     scene.rain = {true, 0, 0, (int)(now % kRainLoopMs)};
   }
-  if (acting && step.cheer >= 0) {
+  if (acting && step.cheer != kNoCheer) {
     scene.confetti = {true, who.topX, who.topFeet, step.cheer * kTickMs + part};
   }
   if (gAct == kActRest) {
@@ -1609,8 +1609,8 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
     }
     if (was.undo.on != now.undo.on || was.undo.pressed != now.undo.pressed) {
       addSceneDamage(damage, now, kUndoRect);
-    } else if (was.undo.left != now.undo.left) {
-      addSceneDamage(damage, now, undoLineRect(was.undo.left, now.undo.left));
+    } else if (was.undo.lineRemainingPx != now.undo.lineRemainingPx) {
+      addSceneDamage(damage, now, undoLineRect(was.undo.lineRemainingPx, now.undo.lineRemainingPx));
     }
     if (was.status.happiness != now.status.happiness) {
       addDamage(damage, kStatusRect);

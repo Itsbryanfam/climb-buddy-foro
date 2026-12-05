@@ -70,13 +70,15 @@ namespace sim
     Rect area;
   };
 
+  const Rect kUntimed = {0, 0, 0, 0};
+
 #if CLIMB_BUDDY_UI == 1
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
     {"send", 266, 220, {216, 204, 100, 32}},
-    {"scene-left", 60, 110, {0, 0, 0, 0}},
-    {"scene-right", 260, 110, {0, 0, 0, 0}},
+    {"scene-left", 60, 110, kUntimed},
+    {"scene-right", 260, 110, kUntimed},
     {"log.warmup", 100, 59, {16, 51, 288, 17}},
     {"log.training", 100, 76, {16, 68, 288, 17}},
     {"log.endurance", 100, 93, {16, 85, 288, 17}},
@@ -104,8 +106,8 @@ namespace sim
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
     {"send", 266, 220, {216, 204, 100, 32}},
-    {"scene-left", 20, 60, {0, 0, 0, 0}},
-    {"scene-right", 260, 110, {0, 0, 0, 0}},
+    {"scene-left", 20, 60, kUntimed},
+    {"scene-right", 260, 110, kUntimed},
     {"log.warmup", 94, 74, {30, 52, 128, 44}},
     {"log.training", 226, 74, {162, 52, 128, 44}},
     {"log.endurance", 94, 122, {30, 100, 128, 44}},
@@ -151,6 +153,8 @@ namespace sim
     const char *arg;
   };
 
+  const int kFirstBoot = -1;
+
   struct Seed
   {
     int character;
@@ -179,7 +183,7 @@ namespace sim
   std::vector<Scenario> scenarios(void)
   {
     std::vector<Scenario> all;
-    all.push_back({"first-boot", {-1, 50, false}, {
+    all.push_back({"first-boot", {kFirstBoot, 50, false}, {
       label("select"), wait(2500), shot("select"),
       tap("select.kip"), label("select-info"), wait(1500), shot("select-info"),
       tap("info.confirm"), label("clock"), wait(800), shot("clock"),
@@ -404,7 +408,7 @@ namespace sim
   void seed(const Seed &s)
   {
     nvs().clear();
-    if (s.character >= 0)
+    if (s.character != kFirstBoot)
     {
       Preferences prefs;
       prefs.begin("climb-buddy", false);

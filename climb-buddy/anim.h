@@ -21,10 +21,10 @@ const uint16_t kClear = 0x1FF8;
 
 struct ArtFrame {
   const uint16_t *pixels;
-  uint8_t top;
-  uint8_t bottom;
-  uint8_t left;
-  uint8_t right;
+  uint8_t opaqueTop;
+  uint8_t opaqueBottom;
+  uint8_t opaqueLeft;
+  uint8_t opaqueRight;
 };
 
 struct ArtClip {
