@@ -1,0 +1,21 @@
+craggy-attempt.gif    101 frames   230866 ->   148077 bytes  same
+craggy-happy.gif       93 frames   209380 ->   131312 bytes  same
+craggy-okay.gif        61 frames    85823 ->    39095 bytes  same
+craggy-sad.gif         99 frames   242558 ->   160003 bytes  same
+craggy-send.gif       148 frames   325214 ->   211263 bytes  same
+dusty-attempt.gif      96 frames   229617 ->   163316 bytes  same
+dusty-happy.gif        94 frames   258959 ->   201409 bytes  same
+dusty-okay.gif         40 frames    62902 ->    32306 bytes  same
+dusty-sad.gif          99 frames   225666 ->   145511 bytes  same
+dusty-send.gif        147 frames   575760 ->   255498 bytes  same
+kip-attempt.gif       106 frames   165753 ->    87735 bytes  same
+kip-happy.gif          97 frames   135877 ->    60838 bytes  same
+kip-okay.gif           89 frames   125039 ->    54219 bytes  same
+kip-sad.gif            99 frames   219662 ->   136684 bytes  same
+kip-send.gif          148 frames   184213 ->    84577 bytes  same
+momo-attempt.gif       88 frames   170456 ->    99535 bytes  same
+momo-happy.gif         81 frames   182600 ->   116679 bytes  same
+momo-okay.gif          44 frames    69088 ->    35397 bytes  same
+momo-sad.gif           99 frames   231370 ->   148310 bytes  same
+momo-send.gif         140 frames   290582 ->   175029 bytes  same
+total 4221385 -> 2486793 bytes (41.1% smaller), 0 files differ

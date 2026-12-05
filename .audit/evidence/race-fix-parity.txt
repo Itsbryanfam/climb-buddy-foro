@@ -1,0 +1,2 @@
+parity --a dfb3704 after the settle fix: 8510 instants compared, 30 differ
+per scenario: {'race-kip': 30}
