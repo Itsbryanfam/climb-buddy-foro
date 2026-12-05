@@ -234,7 +234,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap };
 
   struct Action
   {
@@ -288,6 +288,10 @@ namespace sim
   Action setRtc(int year, int month, int day, int hour, int minute) { return {Op::SetRtc, 0, nullptr, nullptr, {year, month, day, hour, minute}}; }
   // The RTC's backup supply dropped, so it raises its voltage-low flag until the time is written.
   Action drainClockBattery(void) { return {Op::DrainClockBattery, 0, nullptr}; }
+  // Runs until a frame is due in the last 33 ms before millis() wraps, then
+  // stalls the board past the wrap, as a slow flash write can. Needs a seed
+  // that boots within a minute of the wrap.
+  Action stallAcrossWrap(void) { return {Op::StallAcrossWrap, 0, nullptr}; }
 
   const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
   const char *kSelectTargets[] = {"select.dusty", "select.kip", "select.craggy", "select.momo"};
@@ -1076,6 +1080,25 @@ namespace qa
     exit(1);
   }
 
+  void stallAcrossWrap(sim::Recorder &rec)
+  {
+    if (sim::clockMs < 0u - 60000u)
+    {
+      fprintf(stderr, "stallAcrossWrap at %u ms: the seed must boot within a minute of the millis() wrap\n", sim::clockMs);
+      exit(2);
+    }
+    while (!(nextFrameAt >= 0u - 33u && (int32_t)(nextFrameAt - sim::clockMs) > 0))
+    {
+      rec.step();
+      if (sim::clockMs < 0u - 60000u)
+      {
+        fprintf(stderr, "stallAcrossWrap: millis() wrapped before a frame came due just ahead of it\n");
+        exit(2);
+      }
+    }
+    sim::clockMs = 1;
+  }
+
   void setRtc(const Action &a)
   {
     m5::rtc_date_t date(a.n[0], a.n[1], a.n[2], -1);
@@ -1271,6 +1294,7 @@ int main(int argc, char **argv)
 #ifdef SIM_QA
     case Op::SetRtc: qa::setRtc(s); break;
     case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
+    case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
     case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
     default: qa::expect(rec, s, i); break;
 #else
