@@ -469,7 +469,7 @@ void drawPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
   drawFrame(canvas, theme, true, x, y, w, h);
 }
 
-void drawLogMenu(M5Canvas &canvas, int theme) {
+void drawLogMenu(M5Canvas &canvas, int theme, int down) {
   const char *items[] = {
     "Warm-up", "Training", "Endurance", "Rest", "End session",
     "Change climber", "Set clock", "Done"
@@ -480,11 +480,11 @@ void drawLogMenu(M5Canvas &canvas, int theme) {
   drawPx(canvas, x, innerY + 3, "Log", 2, kName);
   int listY = innerY + kLogTitleH;
   for (int i = 0; i < kLogRows; i++) {
-    drawLeftText(canvas, x, listY + i * kLogRowH, kLogRowH, items[i], 1, kPaper);
+    drawLeftText(canvas, x, listY + i * kLogRowH, kLogRowH, items[i], 1, down == i + 1 ? kName : kPaper);
   }
 }
 
-void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained, int year, int month, int day, int hour, int minute) {
+void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained, int year, int month, int day, int hour, int minute, bool pressed) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
   int innerY = kPanelY + kPanelSlice;
@@ -512,7 +512,7 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
   drawPx(canvas, x, dateTop, line, 1, kPaper);
   int innerLeft = kPanelX + kPanelSlice;
   int innerW = kPanelW - 2 * kPanelSlice;
-  drawCenteredText(canvas, innerLeft, foot, innerW, kCapPx, "Tap to close", 1, kName);
+  drawCenteredText(canvas, innerLeft, foot + (pressed ? 1 : 0), innerW, kCapPx, "Tap to close", 1, pressed ? kPaper : kName);
 }
 
 void clockCell(int index, int &x, int &y) {
@@ -648,13 +648,29 @@ struct Overlay {
   int down;
 };
 
+// The control under the finger, from touch-down until release. part is the
+// group and index the control in it, counted from 1; index 0 is nothing.
+// Every screen draws it pressed and acts on release only if the finger is
+// still on it. repeating marks a clock + or - that has stepped on its own.
+const int kHeldBar = 1;    // 1 ATTEMPT, 2 LOG, 3 SEND
+const int kHeldPanel = 2;  // the open panel's control, numbered as Overlay.down
+const int kHeldCave = 3;   // grid: 1..4 a climber, 5 BACK. Note: 1 BACK, 2 CONFIRM
+const int kHeldScene = 4;  // 1 left half, 2 right half
+const int kCaveBack = 5;
+
+struct Held {
+  int part;
+  int index;
+  bool repeating;
+};
+
 // screen is kSelectOff for play, kSelectGrid or kSelectInfo for the cave,
 // or kScreenNone before the first paint.
 const int kScreenNone = -1;
 
 // Everything one paint shows. drawScene reads nothing else, so wherever
 // two scenes match they draw the same pixels. The cave uses only screen,
-// infoIndex, hop, and canReturn; the play screen uses the rest.
+// infoIndex, hop, canReturn, and caveDown; the play screen uses the rest.
 struct Scene {
   int screen;
   int who;
@@ -670,6 +686,7 @@ struct Scene {
   int infoIndex;
   bool hop;
   bool canReturn;
+  int caveDown;
 };
 
 // The play screen's backdrop, climber, and effects at `now`. Call
@@ -846,7 +863,26 @@ Rect infoClimberRect(bool hop) {
   return {120, feet - kSpriteH, kSpriteW, kSpriteH};
 }
 
-void drawSelectInfo(M5Canvas &canvas, int index, bool hop) {
+// A cave button. Pressed, the stone darkens and the label turns gold and drops 1px.
+void drawLimeButton(M5Canvas &canvas, const Rect &r, uint16_t fill, const char *label, uint16_t ink, bool pressed) {
+  drawLimeBox(canvas, r.x, r.y, r.w, r.h, pressed ? scale565(fill, 3, 4) : fill);
+  int nudge = pressed ? 1 : 0;
+  drawCenteredText(canvas, r.x + kLimeSlice, r.y + kLimeSlice + nudge, r.w - 2 * kLimeSlice, r.h - 2 * kLimeSlice, label, 1, pressed ? kName : ink);
+}
+
+// The cave button numbered as Scene.caveDown: on the grid 1..4 are the name
+// plates and kCaveBack is BACK, on the note 1 is BACK and 2 is CONFIRM.
+Rect caveButtonRect(bool info, int index) {
+  if (info) {
+    return {index == 1 ? 44 : 172, kInfoBtnY, kInfoBtnW, kInfoBtnH};
+  }
+  if (index == kCaveBack) {
+    return {kSelectBackX, kSelectBackY, kSelectBackW, kSelectBackH};
+  }
+  return {kSelectXs[index - 1] - kSelectLabelW / 2, kSelectLabelY, kSelectLabelW, kSelectLabelH};
+}
+
+void drawSelectInfo(M5Canvas &canvas, int index, bool hop, int down) {
   drawLimeBox(canvas, 30, 28, 259, 185, limestone_fill);
   Rect at = infoClimberRect(hop);
   blitSprite(canvas, selectPixels(index, hop), at.x, at.y, false);
@@ -856,13 +892,11 @@ void drawSelectInfo(M5Canvas &canvas, int index, bool hop) {
   drawCenteredText(canvas, innerX, 138, innerW, kCapPx, kSelectKinds[index], 1, kKindInk);
   int textY = drawFitLine(canvas, 30 + 259 / 2, 154, innerW - 6, kSelectBlurbs[index][0], kPaper);
   drawFitLine(canvas, 30 + 259 / 2, textY, innerW - 6, kSelectBlurbs[index][1], kPaper);
-  drawLimeBox(canvas, 44, kInfoBtnY, kInfoBtnW, kInfoBtnH, limestone_fill);
-  drawLimeBox(canvas, 172, kInfoBtnY, kInfoBtnW, kInfoBtnH, limestone_confirm);
-  drawCenteredText(canvas, 44 + kLimeSlice, kInfoBtnY + kLimeSlice, kInfoBtnW - 2 * kLimeSlice, kInfoBtnH - 2 * kLimeSlice, "BACK", 1, kPaper);
-  drawCenteredText(canvas, 172 + kLimeSlice, kInfoBtnY + kLimeSlice, kInfoBtnW - 2 * kLimeSlice, kInfoBtnH - 2 * kLimeSlice, "CONFIRM", 1, kConfirmInk);
+  drawLimeButton(canvas, caveButtonRect(true, 1), limestone_fill, "BACK", kPaper, down == 1);
+  drawLimeButton(canvas, caveButtonRect(true, 2), limestone_confirm, "CONFIRM", kConfirmInk, down == 2);
 }
 
-void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn) {
+void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn, int down) {
   canvas.pushImage(0, 0, kScreenW, kScreenH, cave_select_bg);
   uint16_t shade = rgb565(28, 18, 8);
   for (int i = 0; i < 4; i++) {
@@ -871,25 +905,23 @@ void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn) {
     canvas.fillRectAlpha(x - 10, kSelectFeet - 6, 20, 3, 70, shade);
     Rect at = caveClimberRect(i, hop);
     blitSprite(canvas, selectPixels(i, hop), at.x, at.y, false);
-    int labelX = x - kSelectLabelW / 2;
-    drawLimeBox(canvas, labelX, kSelectLabelY, kSelectLabelW, kSelectLabelH, limestone_fill);
-    drawCenteredText(canvas, labelX + kLimeSlice, kSelectLabelY + kLimeSlice, kSelectLabelW - 2 * kLimeSlice, kSelectLabelH - 2 * kLimeSlice, kSelectNames[i], 1, kPaper);
+    bool pressed = infoIndex < 0 && down == i + 1;
+    drawLimeButton(canvas, caveButtonRect(false, i + 1), limestone_fill, kSelectNames[i], kPaper, pressed);
   }
   drawLimeBox(canvas, kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH, limestone_fill);
   drawCenteredText(canvas, kSelectTitleX + kLimeSlice, kSelectTitleY + kLimeSlice, kSelectTitleW - 2 * kLimeSlice, kSelectTitleH - 2 * kLimeSlice, "CHOOSE CLIMBER", 1, kName);
   if (canReturn) {
-    drawLimeBox(canvas, kSelectBackX, kSelectBackY, kSelectBackW, kSelectBackH, limestone_fill);
-    drawCenteredText(canvas, kSelectBackX + kLimeSlice, kSelectBackY + kLimeSlice, kSelectBackW - 2 * kLimeSlice, kSelectBackH - 2 * kLimeSlice, "BACK", 1, kPaper);
+    drawLimeButton(canvas, caveButtonRect(false, kCaveBack), limestone_fill, "BACK", kPaper, infoIndex < 0 && down == kCaveBack);
   }
   if (infoIndex >= 0) {
     canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
-    drawSelectInfo(canvas, infoIndex, hop);
+    drawSelectInfo(canvas, infoIndex, hop, down);
   }
 }
 
 void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.screen != kSelectOff) {
-    drawSelect(canvas, scene.hop, scene.infoIndex, scene.canReturn);
+    drawSelect(canvas, scene.hop, scene.infoIndex, scene.canReturn, scene.caveDown);
     return;
   }
   canvas.pushImage(0, kSceneTop, kBgW, kBgH, scene.backdrop);
@@ -912,10 +944,10 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
   if (panel.kind == kOverlayLog) {
-    drawLogMenu(canvas, scene.who);
+    drawLogMenu(canvas, scene.who, panel.down);
   } else if (panel.kind == kOverlaySummary) {
     const Summary &s = panel.summary;
-    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, s.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute);
+    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, s.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down != 0);
   } else if (panel.kind == kOverlayClock) {
     drawClock(canvas, scene.who, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down);
   }
@@ -1012,6 +1044,15 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
       if (now.infoIndex >= 0) {
         addDamage(damage, infoClimberRect(was.hop));
         addDamage(damage, infoClimberRect(now.hop));
+      }
+    }
+    if (was.caveDown != now.caveDown) {
+      bool info = now.infoIndex >= 0;
+      if (was.caveDown) {
+        addDamage(damage, caveButtonRect(info, was.caveDown));
+      }
+      if (now.caveDown) {
+        addDamage(damage, caveButtonRect(info, now.caveDown));
       }
     }
   } else {

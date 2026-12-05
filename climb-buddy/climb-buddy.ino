@@ -21,7 +21,7 @@ int pickIndex = 0;
 int selectMode = kSelectOff;
 bool selectCanReturn = false;
 int overlay = kOverlayNone;
-int pressed = 0;
+Held held = {};
 
 Progress progress = {};
 Session session = {};
@@ -32,7 +32,6 @@ int clockDay = 4;
 int clockHour = 12;
 int clockMinute = 0;
 bool needClock = false;
-int clockDown = 0;
 uint32_t clockRepeatAt = 0;
 uint32_t nextRtcAt = 0;
 int clockSnapYear = 2026;
@@ -47,9 +46,6 @@ Scene shown = {kScreenNone};
 const int kMidX = 160;
 const uint16_t kHoldMs = 500;
 
-bool pressArmed = false;
-int pressX = 0;
-int pressY = 0;
 uint32_t nextFrameAt = 0;
 
 int loadCharacter() {
@@ -132,11 +128,7 @@ void logMenuItem(int row) {
     overlay = kOverlaySummary;
     return;
   } else if (row == 5) {
-    pickIndex = characterIndex;
-    selectCanReturn = true;
-    selectMode = kSelectGrid;
-    overlay = kOverlayNone;
-    cancelAction();
+    openCave();
     return;
   } else if (row == 6) {
     openClock();
@@ -231,7 +223,6 @@ void readRtcIntoClock() {
 void openClock() {
   readRtcIntoClock();
   snapshotClock();
-  clockDown = 0;
   overlay = kOverlayClock;
 }
 
@@ -244,13 +235,11 @@ void saveClock() {
   rollToToday(happiness, progress, today);
   remember();
   needClock = false;
-  clockDown = 0;
   overlay = kOverlayNone;
 }
 
 void cancelClock() {
   restoreClock();
-  clockDown = 0;
   overlay = kOverlayNone;
 }
 
@@ -270,36 +259,6 @@ void applyClock(int control) {
   }
 }
 
-void onClockTouch(uint32_t now) {
-  auto t = M5.Touch.getDetail();
-  if (!t.isPressed()) {
-    clockDown = 0;
-    return;
-  }
-  int control = clockControlAt(t.x, t.y);
-  if (t.wasPressed()) {
-    clockDown = control;
-    if (control) {
-      applyClock(control);
-    }
-    clockRepeatAt = now + 380;
-    return;
-  }
-  if (control != clockDown) {
-    clockDown = control;
-    clockRepeatAt = now + 380;
-    if (control && control != kClockSave && control != kClockCancel) {
-      applyClock(control);
-    }
-    return;
-  }
-  // Hold a + or - and it keeps stepping. SAVE and CANCEL do not repeat.
-  if (control && control != kClockSave && control != kClockCancel && (int32_t)(now - clockRepeatAt) >= 0) {
-    applyClock(control);
-    clockRepeatAt = now + 80;
-  }
-}
-
 void pullRtc(uint32_t now) {
   if ((int32_t)(now - nextRtcAt) < 0) {
     return;
@@ -316,24 +275,6 @@ void pullRtc(uint32_t now) {
   clockMinute = dt.time.minutes;
 }
 
-void onPlayTap(int x, int y) {
-  if (y >= kButtonY) {
-    if (x < 107) {
-      logAttempt();
-    } else if (x < 214) {
-      overlay = kOverlayLog;
-    } else {
-      logSend();
-    }
-    return;
-  }
-  if (x < kMidX) {
-    logAttempt();
-  } else {
-    logSend();
-  }
-}
-
 int buttonAt(int x, int y) {
   if (y < kButtonY) {
     return 0;
@@ -341,6 +282,77 @@ int buttonAt(int x, int y) {
   if (x < 107) return 1;
   if (x < 214) return 2;
   return 3;
+}
+
+// The control under (x, y) on the screen showing now.
+Held heldAt(int x, int y) {
+  if (selectMode == kSelectInfo) {
+    return {kHeldCave, selectInfoAt(x, y)};
+  }
+  if (selectMode == kSelectGrid) {
+    if (selectCanReturn && selectBackAt(x, y)) {
+      return {kHeldCave, kCaveBack};
+    }
+    return {kHeldCave, selectAt(x, y) + 1};
+  }
+  if (overlay == kOverlaySummary) {
+    return {kHeldPanel, 1};
+  }
+  if (overlay == kOverlayClock) {
+    return {kHeldPanel, clockControlAt(x, y)};
+  }
+  if (overlay == kOverlayLog) {
+    return {kHeldPanel, logRowAt(y) + 1};
+  }
+  if (y >= kButtonY) {
+    return {kHeldBar, buttonAt(x, y)};
+  }
+  return {kHeldScene, x < kMidX ? 1 : 2};
+}
+
+bool isStepper(const Held &h) {
+  return h.part == kHeldPanel && overlay == kOverlayClock && h.index >= 1 && h.index <= 12;
+}
+
+// A tap that ended on the control it started on.
+void release(const Held &h) {
+  if (h.part == kHeldBar || h.part == kHeldScene) {
+    if (h.index == 1) {
+      logAttempt();
+    } else if (h.part == kHeldBar && h.index == 2) {
+      overlay = kOverlayLog;
+    } else {
+      logSend();
+    }
+  } else if (h.part == kHeldPanel) {
+    if (overlay == kOverlaySummary) {
+      session = {};
+      overlay = kOverlayNone;
+    } else if (overlay == kOverlayClock) {
+      applyClock(h.index);
+    } else {
+      logMenuItem(h.index - 1);
+    }
+  } else if (selectMode == kSelectInfo) {
+    if (h.index == 1) {
+      selectMode = kSelectGrid;
+    } else {
+      confirmSelect();
+    }
+  } else if (h.index == kCaveBack) {
+    leaveSelect();
+  } else {
+    pickIndex = h.index - 1;
+    selectMode = kSelectInfo;
+  }
+}
+
+void openCave() {
+  pickIndex = characterIndex;
+  selectCanReturn = true;
+  selectMode = kSelectGrid;
+  overlay = kOverlayNone;
+  cancelAction();
 }
 
 void confirmSelect() {
@@ -369,13 +381,15 @@ Scene buildScene(uint32_t now) {
     scene.infoIndex = selectMode == kSelectInfo ? pickIndex : -1;
     scene.hop = ((now / 420) % 2) == 1;
     scene.canReturn = selectCanReturn;
+    scene.caveDown = held.part == kHeldCave ? held.index : 0;
     return scene;
   }
   scene.who = characterIndex;
   stageClimber(scene, characterIndex, happiness, now);
   scene.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
-  scene.buttons = {kPlayLabels, pressed};
+  scene.buttons = {kPlayLabels, held.part == kHeldBar ? held.index : 0};
   scene.overlay.kind = overlay;
+  scene.overlay.down = held.part == kHeldPanel ? held.index : 0;
   if (overlay == kOverlaySummary) {
     scene.overlay.summary = currentSummary();
   }
@@ -385,9 +399,6 @@ Scene buildScene(uint32_t now) {
     scene.overlay.day = clockDay;
     scene.overlay.hour = clockHour;
     scene.overlay.minute = clockMinute;
-  }
-  if (overlay == kOverlayClock) {
-    scene.overlay.down = clockDown;
   }
   return scene;
 }
@@ -446,66 +457,37 @@ void setup() {
 void loop() {
   M5.update();
   auto t = M5.Touch.getDetail();
+  uint32_t now = millis();
 
-  if (selectMode == kSelectInfo) {
-    if (t.wasPressed()) {
-      int hit = selectInfoAt(t.x, t.y);
-      if (hit == 1) {
-        selectMode = kSelectGrid;
-      } else if (hit == 2) {
-        confirmSelect();
-      }
+  if (t.wasPressed()) {
+    held = heldAt(t.x, t.y);
+    clockRepeatAt = now + 380;
+  } else if (t.isPressed() && held.index) {
+    Held under = heldAt(t.x, t.y);
+    if (under.part != held.part || under.index != held.index) {
+      held = {};
     }
-  } else if (selectMode == kSelectGrid) {
-    if (t.wasPressed()) {
-      if (selectCanReturn && selectBackAt(t.x, t.y)) {
-        leaveSelect();
-      } else {
-        int who = selectAt(t.x, t.y);
-        if (who >= 0) {
-          pickIndex = who;
-          selectMode = kSelectInfo;
-        }
-      }
-    }
-  } else if (overlay == kOverlaySummary) {
-    if (t.wasPressed()) {
-      session = {};
-      overlay = kOverlayNone;
-    }
-  } else if (overlay == kOverlayClock) {
-    onClockTouch(millis());
-  } else if (overlay == kOverlayLog) {
-    if (t.wasPressed()) {
-      int row = logRowAt(t.y);
-      if (row >= 0) {
-        logMenuItem(row);
-      }
-    }
-  } else {
-    // A hold opens the picker and does not also fire the button under the finger.
-    if (t.wasPressed()) {
-      pressArmed = true;
-      pressX = t.x;
-      pressY = t.y;
-      pressed = buttonAt(t.x, t.y);
-    }
-    if (t.wasHold() && pressArmed) {
-      pressArmed = false;
-      pressed = 0;
-      pickIndex = characterIndex;
-      selectCanReturn = true;
-      selectMode = kSelectGrid;
-      cancelAction();
-    }
-    if (t.wasReleased() && pressArmed) {
-      pressArmed = false;
-      pressed = 0;
-      onPlayTap(pressX, pressY);
+  }
+  // A hold on the play screen opens the cave and does not also press the
+  // control under the finger.
+  if (t.wasHold() && selectMode == kSelectOff && overlay == kOverlayNone) {
+    held = {};
+    openCave();
+  }
+  // A + or - held past 380 ms steps every 80 ms, and its release adds no step.
+  if (t.isPressed() && isStepper(held) && (int32_t)(now - clockRepeatAt) >= 0) {
+    applyClock(held.index);
+    held.repeating = true;
+    clockRepeatAt = now + 80;
+  }
+  if (t.wasReleased() && held.index) {
+    Held was = held;
+    held = {};
+    if (!was.repeating) {
+      release(was);
     }
   }
 
-  uint32_t now = millis();
   if (now < nextFrameAt) {
     return;
   }
