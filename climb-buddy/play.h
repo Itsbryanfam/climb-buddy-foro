@@ -2039,10 +2039,10 @@ void sceneDamage(const Scene &was, const Scene &now, Damage &damage) {
     addCaveDamage(damage, was.cave, now.cave, now.screen == Screen::CaveNote);
   }
 #ifdef CLIMB_BUDDY_FULL_REDRAW
-  if (damage.count > 0) {
-    damage.rects[0] = kWholeScreen;
-    damage.count = 1;
-  }
+  // Every frame, even one with no damage, so a change the partial build forgot
+  // to damage still reaches this build's screen and the comparison sees it.
+  damage.rects[0] = kWholeScreen;
+  damage.count = 1;
 #endif
 }
 
