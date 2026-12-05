@@ -131,7 +131,7 @@ int popRise(uint32_t age) {
 }
 
 void logAct(int act, int amount, int scale) {
-  beginAct(act);
+  beginAct(characterIndex, act);
   undoTo = {happiness, progress, session};
   undoSaved = true;
   undoSince = millis();
@@ -150,7 +150,7 @@ void undo() {
 }
 
 void pet() {
-  beginAct(kActPet);
+  beginAct(characterIndex, kActPet);
   startPop(kPopHearts, 0, 1);
 }
 

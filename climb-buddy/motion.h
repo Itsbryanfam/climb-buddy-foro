@@ -558,12 +558,14 @@ void settleAction(int whoIndex, uint32_t now) {
   }
 }
 
-void beginAct(int act) {
+void beginAct(int whoIndex, int act) {
+  uint32_t now = millis();
+  settleAction(whoIndex, now);
   if ((act == kActTry || act == kActPet) && gAct != kActIdle) {
     return;
   }
   gAct = act;
-  gActStart = millis();
+  gActStart = now;
 }
 
 void cancelAction() {
