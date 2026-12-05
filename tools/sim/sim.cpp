@@ -246,6 +246,7 @@ namespace sim
       label("idle"), wait(3000),
       tap("send"), label("send"), wait(300), shot("send"), wait(1500), shot("undo-chip"),
       tap("undo"), label("undo"), wait(300), shot("undone"), wait(1500),
+      tap("pet"), label("pet"), wait(250), shot("pet"), wait(1500),
       tap("log"), label("log"), wait(600),
       hold("log.training", 400), shot("log-held"),
       label("boost"), wait(1500), shot("boost"),

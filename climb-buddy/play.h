@@ -476,6 +476,10 @@ void drawPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
   drawFrame(canvas, theme, true, x, y, w, h);
 }
 
+bool inRect(const Rect &r, int x, int y) {
+  return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+}
+
 // Tiles 1..4 are warm-up, training, endurance, and rest. 5..7 are SESSION,
 // CLIMBER, and CLOCK.
 Rect logTileRect(int tile) {
@@ -491,8 +495,7 @@ Rect logTileRect(int tile) {
 // 0 is a miss, including the gaps between tiles.
 int logTileAt(int x, int y) {
   for (int tile = 1; tile <= kLogTiles; tile++) {
-    Rect r = logTileRect(tile);
-    if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) {
+    if (inRect(logTileRect(tile), x, y)) {
       return tile;
     }
   }
@@ -703,7 +706,7 @@ struct Overlay {
 const int kHeldBar = 1;    // 1 ATTEMPT, 2 LOG, 3 SEND
 const int kHeldPanel = 2;  // the open panel's control, numbered as Overlay.down
 const int kHeldCave = 3;   // grid: 1..4 a climber, 5 BACK. Note: 1 BACK, 2 CONFIRM
-const int kHeldScene = 4;  // 1 left half, 2 right half
+const int kHeldPet = 4;    // 1 the climber
 const int kHeldUndo = 5;   // 1 the UNDO chip
 const int kCaveBack = 5;
 
@@ -717,10 +720,11 @@ const int kPopNone = 0;
 const int kPopPoints = 1;
 const int kPopMax = 2;
 const int kPopUndone = 3;
+const int kPopHearts = 4;
 
 // A note floating up from above the climber: the points a log earned, MAX
-// when the daily cap left none, or UNDONE. x is the center and y the top of
-// the text. Off is all zero, so it equals any other pop that is off.
+// when the daily cap left none, UNDONE, or two hearts for a pat. x is the
+// center and y the top. Off is all zero, so it equals any other pop that is off.
 struct Pop {
   int kind;
   int value;
@@ -747,13 +751,21 @@ Rect popRect(const Pop &pop) {
   if (pop.kind == kPopNone) {
     return kNoRect;
   }
+  if (pop.kind == kPopHearts) {
+    return {pop.x - 9, pop.y, 18, 7};
+  }
   char text[8];
   popText(pop, text, sizeof(text));
   return {popLeft(pop, text) - 1, pop.y - 1, (int)strlen(text) * 8 * pop.scale + 2, 8 * pop.scale + 2};
 }
 
-// Outlined, not just shadowed, so it reads on the bright skies and the pale rock.
+// Text is outlined, not just shadowed, so it reads on the bright skies and the pale rock.
 void drawPop(M5Canvas &canvas, const Pop &pop) {
+  if (pop.kind == kPopHearts) {
+    drawHeart(canvas, pop.x - 9, pop.y + 2);
+    drawHeart(canvas, pop.x + 2, pop.y);
+    return;
+  }
   char text[8];
   popText(pop, text, sizeof(text));
   int left = popLeft(pop, text);
@@ -784,11 +796,6 @@ struct Chip {
   int left;
   bool pressed;
 };
-
-bool undoChipAt(int x, int y) {
-  const Rect &r = kUndoRect;
-  return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
-}
 
 // The stretch of the draining line between two lengths.
 Rect undoLineRect(int a, int b) {

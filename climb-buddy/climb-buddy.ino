@@ -2,8 +2,8 @@
   climb-buddy
 
   A climbing pet for the M5Stack Core2.
-  Tap Attempt or the left side to log an attempt.
-  Tap Send or the right side to log a send.
+  Tap Attempt or Send to log one.
+  Tap the climber to pet it.
   Tap Log for warm-up, training, endurance, rest, the session, climber, and clock.
   Tap UNDO, top right, within 5 seconds to take back the last log.
   Hold for half a second to choose a different climber.
@@ -44,7 +44,6 @@ int clockSnapMinute = 0;
 M5Canvas canvas(&M5.Display);
 Scene shown = {kScreenNone};
 
-const int kMidX = 160;
 const uint16_t kHoldMs = 500;
 
 uint32_t nextFrameAt = 0;
@@ -99,13 +98,9 @@ void remember() {
   saveProgress(happiness, progress);
 }
 
-// Starts a pop just above the climber's head, where the action that just
-// began puts it, moved in so the text stays on the screen and its whole
-// rise stays in the scene.
-void startPop(int kind, int value, int scale) {
-  Scene staged = {};
-  stageClimber(staged, characterIndex, happiness, millis());
-  const Actor &actor = staged.actor;
+// A pop just above the climber's head, moved in so it stays on the screen
+// and its whole rise stays in the scene.
+Pop popOver(const Actor &actor, int kind, int value, int scale) {
   Pop pop = {kind, value, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - 8 * scale - 4};
   Rect r = popRect(pop);
   if (r.x < 2) {
@@ -117,7 +112,14 @@ void startPop(int kind, int value, int scale) {
   if (pop.y < kSceneTop + 2 + kPopRise) {
     pop.y = kSceneTop + 2 + kPopRise;
   }
-  popStart = pop;
+  return pop;
+}
+
+// Starts a pop over the climber where the action that just began puts it.
+void startPop(int kind, int value, int scale) {
+  Scene staged = {};
+  stageClimber(staged, characterIndex, happiness, millis());
+  popStart = popOver(staged.actor, kind, value, scale);
   popAt = millis();
 }
 
@@ -146,6 +148,15 @@ void undo() {
   cancelAction();
   remember();
   startPop(kPopUndone, 0, 1);
+}
+
+// A pat: the climber hops, unless it is busy, and two hearts float up.
+// No numbers change.
+void pet() {
+  if (gAct == kActIdle) {
+    beginBoost();
+  }
+  startPop(kPopHearts, 0, 1);
 }
 
 void logAttempt() {
@@ -363,10 +374,13 @@ Held heldAt(int x, int y) {
   if (overlay == kOverlayLog) {
     return {kHeldPanel, logTileAt(x, y)};
   }
-  if (canUndo && undoChipAt(x, y)) {
+  if (canUndo && inRect(kUndoRect, x, y)) {
     return {kHeldUndo, 1};
   }
-  return {kHeldScene, x < kMidX ? 1 : 2};
+  if (inRect(actorRect(shown.actor), x, y)) {
+    return {kHeldPet, 1};
+  }
+  return {};
 }
 
 bool isStepper(const Held &h) {
@@ -375,14 +389,16 @@ bool isStepper(const Held &h) {
 
 // A tap that ended on the control it started on.
 void release(const Held &h) {
-  if (h.part == kHeldBar || h.part == kHeldScene) {
+  if (h.part == kHeldBar) {
     if (h.index == 1) {
       logAttempt();
-    } else if (h.part == kHeldBar && h.index == 2) {
+    } else if (h.index == 2) {
       overlay = overlay == kOverlayLog ? kOverlayNone : kOverlayLog;
     } else {
       logSend();
     }
+  } else if (h.part == kHeldPet) {
+    pet();
   } else if (h.part == kHeldPanel) {
     if (overlay == kOverlaySummary) {
       session = {};
@@ -450,7 +466,9 @@ Scene buildScene(uint32_t now) {
   }
   scene.who = characterIndex;
   stageClimber(scene, characterIndex, happiness, now);
-  if (popStart.kind != kPopNone && now - popAt < kPopMs) {
+  if (held.part == kHeldPet) {
+    scene.pop = popOver(scene.actor, kPopHearts, 0, 1);
+  } else if (popStart.kind != kPopNone && now - popAt < kPopMs) {
     scene.pop = popStart;
     scene.pop.y -= popRise(now - popAt);
   }
