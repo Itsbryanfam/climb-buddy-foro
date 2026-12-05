@@ -605,6 +605,84 @@ void paint(uint32_t now) {
   tracePaintEnd();
 }
 
+Presence presence = Presence::Awake;
+// The last time a finger was on the glass, or the board woke.
+uint32_t touchedAt = 0;
+// The backlight level last set.
+uint8_t light = kLightDay;
+
+bool fingerLanded() {
+  for (int i = 0; i < M5.Touch.getCount(); ++i) {
+    if (M5.Touch.getDetail(i).wasPressed()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool fingerDown() {
+  for (int i = 0; i < M5.Touch.getCount(); ++i) {
+    if (M5.Touch.getDetail(i).isPressed()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void setLight(uint8_t level) {
+  if (level != light) {
+    light = level;
+    M5.Display.setBrightness(level);
+  }
+}
+
+// The panel wakes dark and lights only once a fresh frame is on it, so the
+// frame from before the sleep never flashes.
+void wakeScreen(uint32_t now) {
+  M5.Display.setBrightness(0);
+  light = 0;
+  M5.Display.wakeup();
+  shown = {};
+  paint(now);
+  nextFrameAt = now + 33;
+  setLight(lightFor(presence));
+}
+
+void sleepNow() {
+  M5.Display.sleep();
+  light = 0;
+  M5.Power.lightSleep(M5.Power.sleep_no_timer, true);
+}
+
+// Every change of presence happens here. Returns false when the touch woke
+// the board, since that touch presses nothing, not even when held.
+bool stepPresence(uint32_t now) {
+  bool landed = fingerLanded();
+  if (landed || fingerDown()) {
+    touchedAt = now;
+  }
+  if (presence == Presence::Asleep) {
+    // The date may have turned while the board slept.
+    if (screen == Screen::Play && overlay != kOverlayClock) {
+      readRtc();
+    }
+    if (!landed) {
+      return true;
+    }
+    presence = Presence::Awake;
+    ownerId = kNoOwner;
+    held = {};
+    wakeScreen(now);
+    return false;
+  }
+  uint32_t idle = now - touchedAt;
+  presence = kSleep && idle >= kSleepAfterMs ? Presence::Asleep : kSleep && idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
+  if (presence != Presence::Asleep) {
+    setLight(lightFor(presence));
+  }
+  return true;
+}
+
 // setup() runs once, when the Core2 powers on or resets.
 void setup() {
   M5.begin();
@@ -652,6 +730,7 @@ void setup() {
   }
   paint(millis());
   nextFrameAt = millis() + 33;
+  touchedAt = millis();
 }
 
 // loop() runs over and over for as long as the board is on.
@@ -725,7 +804,11 @@ void loop() {
     return;
   }
   M5.update();
-  bool changed = handleTouch(millis());
+  bool changed = stepPresence(millis()) && handleTouch(millis());
+  if (presence == Presence::Asleep) {
+    sleepNow();
+    return;
+  }
   uint32_t now = millis();
   if (!changed && (int32_t)(now - nextFrameAt) < 0) {
     delay(1);

@@ -596,5 +596,47 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+
+  // Presence. The seeds boot at 3:05 PM with nothing logged that day.
+  const uint8_t day = 127;
+  const uint8_t dayDim = 42;
+  std::vector<Scenario> sleep = requiring(kSleep, {
+    {"the-screen-dims-a-minute-after-the-last-touch", kip, {
+      wait(500), expectBacklight(day), wait(59000), expectBacklight(day), wait(1000), expectBacklight(dayDim), expectAsleep(false),
+    }},
+    {"the-screen-sleeps-90-seconds-after-the-last-touch", kip, {
+      wait(500), tap("attempt"), wait(89000), expectAsleep(false), expectBacklight(dayDim), wait(1000), expectAsleep(true), expectBacklight(0),
+    }},
+    {"a-touch-on-a-dimmed-screen-lights-it-and-presses", kip, {
+      wait(61000), expectBacklight(dayDim), tap("send"), wait(300), expectBacklight(day), expectText("+10"), expectText("HAPPY 60"),
+    }},
+    {"the-touch-that-wakes-the-board-presses-nothing", kip, {
+      wait(91000), expectAsleep(true), tap("send"), wait(300), expectAsleep(false), expectBacklight(day), expectNoText("+10"),
+      expectText("HAPPY 50"), expectNvs("dS", 0), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"), expectNvs("dS", 1),
+    }},
+    {"a-hold-that-wakes-the-board-opens-nothing", kip, {
+      wait(91000), hold("scene-right", 900), wait(300), expectAsleep(false), expectNoText("CHOOSE CLIMBER"), expectText("HAPPY 50"),
+    }},
+    {"a-tap-on-the-bezel-that-wakes-the-board-logs-nothing", kip, {
+      wait(91000), tap("bezel.left"), wait(300), expectAsleep(false), expectNoText("+2"), expectNvs("dA", 0),
+    }},
+    {"a-finger-resting-on-the-glass-keeps-the-screen-lit", kip, {
+      wait(500), rest("bezel.left"), wait(100000), expectBacklight(day), expectAsleep(false), lift("bezel.left"),
+      wait(59000), expectBacklight(day), wait(1500), expectBacklight(dayDim),
+    }},
+    {"a-board-that-slept-past-midnight-wakes-on-the-new-day", kip, {
+      wait(500), setRtc(2026, 12, 4, 23, 58), wait(150000), expectAsleep(true), expectNvs("ymd", 20261204),
+      tap("scene-left"), wait(100), expectText("HAPPY 40 DEC 5 12:00 AM Kip"), expectNvs("ymd", 20261205), expectNvs("happy", 40),
+    }},
+  });
+  std::vector<Scenario> noSleep = requiring(!kSleep, {
+    {"without-sleep-the-screen-stays-lit", kip, {
+      wait(120000), expectAsleep(false), expectBacklight(day), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&sleep, &noSleep})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }
