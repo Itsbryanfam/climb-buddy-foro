@@ -6,6 +6,7 @@
 #include "characters.h"
 #include "motion.h"
 #include "rewards.h"
+#include "switches.h"
 #include "trace.h"
 #include "generated/ui_art.h"
 #include "generated/select_art.h"
@@ -19,17 +20,22 @@ const int kOverlayNone = 0;
 const int kOverlayLog = 1;
 const int kOverlaySummary = 2;
 const int kOverlayClock = 3;
+const int kOverlayStats = 4;
+const int kOverlayGame = 5;
 
 const int kPanelX = 16;
 const int kPanelY = 20;
 const int kPanelW = 288;
 const int kPanelH = 180;
 const int kTileGap = 4;
-const int kTileTop = kPanelY + kPanelSlice + 22;
+// A sheet's title line: the title on the left, and one chip on the right.
+const int kSheetChipH = 28;
+const int kTileTop = kPanelY + kPanelSlice + kSheetChipH + kTileGap;
 const int kWorkTileW = 128;
-const int kWorkTileH = 44;
-const int kToolTileW = 84;
-const int kToolTileH = 38;
+const int kWorkTileH = 40;
+const int kToolTileH = 36;
+// The text layout check wants 3px between a label and a button's border.
+const int kLabelMargin = kBtnSlice + 3;
 // Set-clock screen. Six fields in two columns, each with a 40px - and +.
 // Left column is the date (month, day, year). Right column is the time
 // (hour, minute, AM/PM). SAVE sits under them.
@@ -808,7 +814,7 @@ Rect buttonRect(BarButton button) {
   return {x, kButtonY + 4, w, 32};
 }
 
-// Under the log sheet only LOG (as CLOSE) works. Under the summary and the clock none do.
+// Under the log sheet only LOG (as CLOSE) works. Under the other sheets none do.
 void drawButtons(M5Canvas &canvas, int theme, int overlay, BarButton pressed) {
   const BarButton buttons[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
   const char *labels[] = {"ATTEMPT", overlay == kOverlayLog ? "CLOSE" : "LOG", "SEND"};
@@ -832,7 +838,8 @@ bool inRect(const Rect &r, int x, int y) {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
-enum class LogTile { None, WarmUp, Training, Endurance, Rest, Session, Climber, Clock };
+// Session is the chip on the sheet's title line. The tool row starts at Climber.
+enum class LogTile { None, WarmUp, Training, Endurance, Rest, Session, Climber, Clock, Stats, Play };
 
 struct LogTileFace {
   LogTile tile;
@@ -848,30 +855,96 @@ const LogTileFace kLogTiles[] = {
   {LogTile::Session, "SESSION", 0},
   {LogTile::Climber, "CLIMBER", 0},
   {LogTile::Clock, "CLOCK", 0},
+  {LogTile::Stats, "STATS", 0},
+  {LogTile::Play, "PLAY", 0},
 };
+
+const char *logTileLabel(LogTile tile) {
+  for (const LogTileFace &face : kLogTiles) {
+    if (face.tile == tile) {
+      return face.label;
+    }
+  }
+  return "none";
+}
 
 bool isWorkTile(LogTile tile) {
   return tile <= LogTile::Rest;
+}
+
+bool logTileShown(LogTile tile) {
+  return (tile != LogTile::Stats || kStats) && (tile != LogTile::Play || kGame);
+}
+
+int labelledWidth(const char *label) {
+  return (int)strlen(label) * kGlyphPx + 2 * kLabelMargin;
+}
+
+Rect sheetChipRect(const char *label) {
+  int w = labelledWidth(label);
+  return {kPanelX + kPanelW - kPanelSlice - kTileGap - w, kPanelY + kPanelSlice, w, kSheetChipH};
+}
+
+// The chip is shorter than a fingertip, so its touch area runs up through the
+// panel's border.
+Rect chipTouchRect(const Rect &chip) {
+  return {chip.x, kPanelY, chip.w, chip.y + chip.h - kPanelY};
+}
+
+Rect backChipRect() {
+  return sheetChipRect("BACK");
+}
+
+// The shown tool tiles fill the row. Each is as wide as its label, and they
+// share what is left equally.
+Rect toolTileRect(LogTile tile) {
+  int count = 0;
+  int labels = 0;
+  int slot = -1;
+  int before = 0;
+  int width = 0;
+  for (const LogTileFace &face : kLogTiles) {
+    if (face.tile < LogTile::Climber || !logTileShown(face.tile)) {
+      continue;
+    }
+    if (face.tile == tile) {
+      slot = count;
+      before = labels;
+      width = labelledWidth(face.label);
+    }
+    labels += labelledWidth(face.label);
+    count++;
+  }
+  if (slot < 0) {
+    return kNoRect;
+  }
+  int slack = kPanelW - 2 * kPanelSlice - (count + 1) * kTileGap - labels;
+  int x = kPanelX + kPanelSlice + kTileGap + slot * kTileGap + before + slack * slot / count;
+  int w = width + slack * (slot + 1) / count - slack * slot / count;
+  return {x, kTileTop + 2 * (kWorkTileH + kTileGap), w, kToolTileH};
 }
 
 Rect logTileRect(LogTile tile) {
   if (tile == LogTile::None) {
     return kNoRect;
   }
-  int left = kPanelX + kPanelSlice + kTileGap;
+  if (tile == LogTile::Session) {
+    return sheetChipRect(logTileLabel(tile));
+  }
   if (isWorkTile(tile)) {
+    int left = kPanelX + kPanelSlice + kTileGap;
     int slot = (int)tile - (int)LogTile::WarmUp;
     int col = slot % 2;
     int row = slot / 2;
     return {left + col * (kWorkTileW + kTileGap), kTileTop + row * (kWorkTileH + kTileGap), kWorkTileW, kWorkTileH};
   }
-  int slot = (int)tile - (int)LogTile::Session;
-  return {left + slot * (kToolTileW + kTileGap), kTileTop + 2 * (kWorkTileH + kTileGap), kToolTileW, kToolTileH};
+  return toolTileRect(tile);
 }
 
 LogTile logTileAt(int x, int y) {
   for (const LogTileFace &face : kLogTiles) {
-    if (inRect(logTileRect(face.tile), x, y)) {
+    Rect r = logTileRect(face.tile);
+    if (inRect(face.tile == LogTile::Session ? chipTouchRect(r) : r, x, y)) {
       return face.tile;
     }
   }
@@ -893,15 +966,23 @@ struct LogSheet {
   LogTile down;
 };
 
-void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
+// The panel, and the title centered on the chip's line.
+void drawSheetTitle(M5Canvas &canvas, int theme, const char *title) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
-  int innerY = kPanelY + kPanelSlice;
-  drawPx(canvas, kPanelX + kPanelSlice + 8, innerY + 3, "LOG", 2, kName);
+  drawLeftText(canvas, kPanelX + kPanelSlice + 8, kPanelY + kPanelSlice, kSheetChipH, title, 2, kName);
+}
+
+void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
+  drawSheetTitle(canvas, theme, "LOG");
   char line[16];
   snprintf(line, sizeof(line), "TODAY +%d/%d", sheet.gained, kDailyCap);
-  drawRightText(canvas, kPanelX + kPanelW - kPanelSlice - 8, innerY + 3, 14, line, 1, sheet.gained >= kDailyCap ? kName : kPaper);
+  Rect chip = logTileRect(LogTile::Session);
+  drawRightText(canvas, chip.x - 8, chip.y, chip.h, line, 1, sheet.gained >= kDailyCap ? kName : kPaper);
   for (const LogTileFace &face : kLogTiles) {
     Rect r = logTileRect(face.tile);
+    if (rectEmpty(r)) {
+      continue;
+    }
     if (isWorkTile(face.tile)) {
       snprintf(line, sizeof(line), "+%d", face.points);
       drawTile(canvas, theme, r, face.label, line, sheet.down == face.tile);
@@ -909,6 +990,29 @@ void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
       drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, face.label, sheet.down == face.tile);
     }
   }
+}
+
+struct StatsSheet {
+  bool backDown;
+};
+
+struct GameSheet {
+  bool backDown;
+};
+
+void drawBackChip(M5Canvas &canvas, int theme, bool pressed) {
+  Rect r = backChipRect();
+  drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, "BACK", pressed);
+}
+
+void drawStats(M5Canvas &canvas, int theme, const StatsSheet &sheet) {
+  drawSheetTitle(canvas, theme, "STATS");
+  drawBackChip(canvas, theme, sheet.backDown);
+}
+
+void drawGame(M5Canvas &canvas, int theme, const GameSheet &sheet) {
+  drawSheetTitle(canvas, theme, "PLAY");
+  drawBackChip(canvas, theme, sheet.backDown);
 }
 
 const int kSummaryFootInset = 12;
@@ -1169,6 +1273,8 @@ struct Overlay {
   LogSheet log;
   SummarySheet summary;
   ClockSheet clock;
+  StatsSheet stats;
+  GameSheet game;
 };
 
 enum class CaveButton { None, DustyPlate, KipPlate, CraggyPlate, MomoPlate, GridBack, NoteBack, NoteConfirm };
@@ -1181,7 +1287,8 @@ int plateClimber(CaveButton plate) {
   return (int)plate - (int)CaveButton::DustyPlate;
 }
 
-enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo };
+// Back is BACK on the STATS or PLAY sheet.
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back };
 
 struct Held {
   HeldPart part;
@@ -1659,6 +1766,10 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
     drawSummary(canvas, scene.who, panel.summary);
   } else if (panel.kind == kOverlayClock) {
     drawClock(canvas, scene.who, panel.clock);
+  } else if (panel.kind == kOverlayStats) {
+    drawStats(canvas, scene.who, panel.stats);
+  } else if (panel.kind == kOverlayGame) {
+    drawGame(canvas, scene.who, panel.game);
   }
   drawButtons(canvas, scene.who, scene.buttons.overlay, scene.buttons.pressed);
 }
@@ -1798,6 +1909,18 @@ void addClockDamage(Damage &damage, const ClockSheet &was, const ClockSheet &now
   }
 }
 
+void addStatsDamage(Damage &damage, const StatsSheet &was, const StatsSheet &now) {
+  if (was.backDown != now.backDown) {
+    addDamage(damage, backChipRect());
+  }
+}
+
+void addGameDamage(Damage &damage, const GameSheet &was, const GameSheet &now) {
+  if (was.backDown != now.backDown) {
+    addDamage(damage, backChipRect());
+  }
+}
+
 void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   if (was.kind != now.kind) {
     addDamage(damage, kPanelRect);
@@ -1807,6 +1930,10 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
     addSummaryDamage(damage, was.summary, now.summary);
   } else if (now.kind == kOverlayClock) {
     addClockDamage(damage, was.clock, now.clock);
+  } else if (now.kind == kOverlayStats) {
+    addStatsDamage(damage, was.stats, now.stats);
+  } else if (now.kind == kOverlayGame) {
+    addGameDamage(damage, was.game, now.game);
   }
 }
 

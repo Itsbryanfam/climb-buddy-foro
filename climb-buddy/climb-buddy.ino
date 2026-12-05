@@ -4,7 +4,8 @@
   A climbing pet for the M5Stack Core2.
   Tap Attempt or Send to log one.
   Tap the climber to pet it.
-  Tap Log for warm-up, training, endurance, rest, the session, climber, and clock.
+  Tap Log for warm-up, training, endurance, rest, the session, climber, clock,
+  stats, and play.
   Tap UNDO, top right, within 5 seconds to take back the last log.
   Hold for half a second to choose a different climber.
 
@@ -76,15 +77,6 @@ void closeUndo() {
 }
 
 #ifdef CLIMB_BUDDY_TRACE
-const char *logTileLabel(LogTile tile) {
-  for (const LogTileFace &face : kLogTiles) {
-    if (face.tile == tile) {
-      return face.label;
-    }
-  }
-  return "none";
-}
-
 const char *heldName(const Held &h) {
   static char name[24];
   switch (h.part) {
@@ -118,6 +110,8 @@ const char *heldName(const Held &h) {
       return "pet";
     case HeldPart::Undo:
       return "undo";
+    case HeldPart::Back:
+      return "back";
     case HeldPart::None:
       break;
   }
@@ -264,6 +258,12 @@ void logTile(LogTile tile) {
     return;
   } else if (tile == LogTile::Clock) {
     openClock();
+    return;
+  } else if (tile == LogTile::Stats) {
+    overlay = kOverlayStats;
+    return;
+  } else if (tile == LogTile::Play) {
+    overlay = kOverlayGame;
     return;
   } else {
     return;
@@ -453,6 +453,10 @@ Held heldAt(int x, int y) {
     if (needClock && h.clock == ClockControl::Cancel) {
       h.clock = ClockControl::None;
     }
+  } else if (overlay == kOverlayStats || overlay == kOverlayGame) {
+    if (inRect(chipTouchRect(backChipRect()), x, y)) {
+      h.part = HeldPart::Back;
+    }
   } else if (y >= kButtonY) {
     BarButton button = buttonAt(x);
     h.part = HeldPart::Bar;
@@ -487,6 +491,8 @@ void release(const Held &h) {
     applyClock(h.clock);
   } else if (h.part == HeldPart::Log) {
     logTile(h.tile);
+  } else if (h.part == HeldPart::Back) {
+    overlay = kOverlayLog;
   } else if (h.part == HeldPart::Undo) {
     // A date that turned since the last pull closes the undo first.
     readRtc();
@@ -571,6 +577,10 @@ Scene buildScene(uint32_t now) {
     play.overlay.summary = {currentSummary(), pet().progress.gained, when, held.part == HeldPart::Summary};
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
+  } else if (overlay == kOverlayStats) {
+    play.overlay.stats = {held.part == HeldPart::Back};
+  } else if (overlay == kOverlayGame) {
+    play.overlay.game = {held.part == HeldPart::Back};
   }
   return scene;
 }

@@ -181,19 +181,26 @@ namespace sim
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
   };
 #elif CLIMB_BUDDY_UI == CLIMB_BUDDY_UI_LOG_TILES
+  // The tool row and the sheet chips move with the feature switches, so these
+  // targets come from the sketch's own boxes.
+  Target centerOf(const char *name, const ::Rect &r) { return {name, r.x + r.w / 2, r.y + r.h / 2, {r.x, r.y, r.w, r.h}}; }
+
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
     {"send", 266, 220, {216, 204, 100, 32}},
     {"scene-left", 20, 60, kUntimed},
     {"scene-right", 260, 110, kUntimed},
-    {"log.warmup", 94, 74, {30, 52, 128, 44}},
-    {"log.training", 226, 74, {162, 52, 128, 44}},
-    {"log.endurance", 94, 122, {30, 100, 128, 44}},
-    {"log.rest", 226, 122, {162, 100, 128, 44}},
-    {"log.end", 72, 167, {30, 148, 84, 38}},
-    {"log.change", 160, 167, {118, 148, 84, 38}},
-    {"log.clock", 248, 167, {206, 148, 84, 38}},
+    centerOf("log.warmup", logTileRect(LogTile::WarmUp)),
+    centerOf("log.training", logTileRect(LogTile::Training)),
+    centerOf("log.endurance", logTileRect(LogTile::Endurance)),
+    centerOf("log.rest", logTileRect(LogTile::Rest)),
+    centerOf("log.end", logTileRect(LogTile::Session)),
+    centerOf("log.change", logTileRect(LogTile::Climber)),
+    centerOf("log.clock", logTileRect(LogTile::Clock)),
+    centerOf("log.stats", logTileRect(LogTile::Stats)),
+    centerOf("log.play", logTileRect(LogTile::Play)),
+    centerOf("sheet.back", backChipRect()),
     {"log.done", 160, 220, {110, 204, 100, 32}},
     {"summary.close", 160, 120, {16, 20, 288, 180}},
     {"select.dusty", 40, 150, {0, 100, 80, 115}},
@@ -390,6 +397,14 @@ namespace sim
       tap("log.gap"), label("gap"), wait(400), shot("gap"),
       tap("log.done"), label("idle"), wait(500),
       slide("attempt", "send"), label("slid-off-button"), wait(600), shot("slid-off-button"),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    all.push_back({"sheets-kip", {1, 50, true}, {
+      label("idle"), wait(1500),
+      tap("log"), label("log"), wait(500),
+      tap("log.stats"), label("stats"), wait(600), shot("stats"),
+      hold("sheet.back", 300), shot("back-held"), label("log"), wait(500),
+      tap("log.play"), label("play"), wait(600), shot("play"),
+      tap("sheet.back"), label("log"), wait(500), shot("log"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
     // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
     // this second release lands 1 ms after the first attempt ends, before a paint settles it.
@@ -770,6 +785,7 @@ namespace layout
     case HeldPart::Summary: return "summary";
     case HeldPart::Pet: return std::string("pet ") + kCharacters[characterIndex].name;
     case HeldPart::Undo: return "UNDO chip";
+    case HeldPart::Back: return overlay == kOverlayStats ? "stats BACK" : "play BACK";
     case HeldPart::None: break;
     }
     return "unnamed";
@@ -802,8 +818,9 @@ namespace layout
       shown = buildScene(millis());
       probeTouch(areas);
     }
-    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock})
+    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame})
     {
+      if ((sheet == kOverlayStats && !kStats) || (sheet == kOverlayGame && !kGame)) { continue; }
       overlay = sheet;
       probeTouch(areas);
     }
@@ -939,6 +956,26 @@ namespace layout
       putRect(caveButtonRect(CaveButton::NoteConfirm));
       printf("], \"texts\": ");
       putTexts(printedBy([&](M5Canvas &canvas) { drawSelectInfo(canvas, i, false, CaveButton::None); }));
+      printf("}");
+    }
+
+    printf("\n  ],\n  \"sheets\": [");
+    const char *sheets = "";
+    if (kStats)
+    {
+      printf("\n    {\"title\": \"STATS\", \"back\": ");
+      putRect(backChipRect());
+      printf(", \"texts\": ");
+      putTexts(printedBy([](M5Canvas &canvas) { drawStats(canvas, 0, {false}); }));
+      printf("}");
+      sheets = ",";
+    }
+    if (kGame)
+    {
+      printf("%s\n    {\"title\": \"PLAY\", \"back\": ", sheets);
+      putRect(backChipRect());
+      printf(", \"texts\": ");
+      putTexts(printedBy([](M5Canvas &canvas) { drawGame(canvas, 0, {false}); }));
       printf("}");
     }
 

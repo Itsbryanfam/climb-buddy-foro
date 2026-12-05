@@ -135,7 +135,7 @@ std::vector<Scenario> qaCases(void)
     }})},
     {"log-sheet-shows-four-tiles-with-their-points", kip, join({{wait(500)}, openLog, {
       expectText("LOG"), expectText("WARM-UP TRAINING"), expectText("+3 +5"), expectText("ENDURANCE REST"), expectText("+5 +4"),
-      expectText("SESSION CLIMBER CLOCK"), expectText("TODAY +0/40"),
+      expectText("CLIMBER CLOCK"), expectText("TODAY +0/40 SESSION"),
     }})},
     {"log-tiles-add-their-points", kip, join({{wait(500)}, openLog, {
       tap("log.warmup"), wait(300), expectText("+3"), expectText("HAPPY 53"), expectNvs("dW", 1),
@@ -184,10 +184,10 @@ std::vector<Scenario> qaCases(void)
       expectText("HAPPY 58"), tap("send"), wait(300), expectText("+2"), expectNoText("+10"), expectText("HAPPY 60"),
     }})},
     {"today-turns-gold-at-the-cap", kipAt20, join({reach38, {wait(1000)}, openLog, {
-      expectText("TODAY +38/40"), expectPixel(280, 36, 236, 236, 226), tap("log.done"), wait(300),
+      expectText("TODAY +38/40"), expectPixel(200, 40, 236, 236, 226), tap("log.done"), wait(300),
       tap("attempt"), wait(1000),
     }, openLog, {
-      expectText("TODAY +40/40"), expectPixel(280, 36, 255, 214, 120),
+      expectText("TODAY +40/40"), expectPixel(200, 40, 255, 214, 120),
     }})},
     {"the-meter-never-goes-past-100", {1, 95, true}, {
       wait(500), tap("send"), wait(300), expectText("+5"), expectNoText("+10"), expectText("HAPPY 100"), expectNvs("happy", 100), expectNvs("gained", 5),
@@ -560,5 +560,41 @@ std::vector<Scenario> qaCases(void)
     }})},
   });
   cases.insert(cases.end(), sharedPet.begin(), sharedPet.end());
+
+  std::vector<Scenario> tiles = requiring(kStats && kGame, {
+    {"the-tool-row-reads-climber-clock-stats-play", kip, join({{wait(500)}, openLog, {
+      expectText("CLIMBER CLOCK STATS PLAY"),
+    }})},
+  });
+  std::vector<Scenario> stats = requiring(kStats, {
+    {"stats-opens-a-sheet-whose-back-returns-to-the-log", kip, join({{wait(500)}, openLog, {
+      tap("log.stats"), wait(300), expectText("STATS"), expectText("BACK"), expectNoText("CLIMBER"), expectDimmedText("ATTEMPT LOG SEND"),
+      tap("attempt"), wait(300), tap("log"), wait(300), expectText("STATS"), expectNvs("happy", 50),
+      rest("sheet.back"), wait(100), expectColorIn(248, 40, 32, 9, 255, 214, 120), lift("sheet.back"), wait(300),
+      expectText("TODAY +0/40 SESSION"), expectText("CLOSE"), expectNoText("BACK"),
+    }})},
+  });
+  std::vector<Scenario> noStats = requiring(!kStats, {
+    {"without-stats-the-log-sheet-has-no-stats-tile", kip, join({{wait(500)}, openLog, {
+      expectText("CLIMBER CLOCK"), expectNoText("STATS"),
+    }})},
+  });
+  std::vector<Scenario> game = requiring(kGame, {
+    {"play-opens-a-sheet-whose-back-returns-to-the-log", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(300), expectText("PLAY"), expectText("BACK"), expectNoText("CLIMBER"), expectDimmedText("ATTEMPT LOG SEND"),
+      tap("send"), wait(300), tap("log"), wait(300), expectText("PLAY"), expectNvs("happy", 50),
+      rest("sheet.back"), wait(100), expectColorIn(248, 40, 32, 9, 255, 214, 120), lift("sheet.back"), wait(300),
+      expectText("TODAY +0/40 SESSION"), expectText("CLOSE"), expectNoText("BACK"),
+    }})},
+  });
+  std::vector<Scenario> noGame = requiring(!kGame, {
+    {"without-the-game-the-log-sheet-has-no-play-tile", kip, join({{wait(500)}, openLog, {
+      expectText("CLIMBER CLOCK"), expectNoText("PLAY"),
+    }})},
+  });
+  for (const std::vector<Scenario> *more : {&tiles, &stats, &noStats, &game, &noGame})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }

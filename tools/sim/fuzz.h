@@ -383,10 +383,14 @@ namespace fuzz
     else if (screen == Screen::CaveNote) { all = {caveButtonRect(CaveButton::NoteBack), caveButtonRect(CaveButton::NoteConfirm)}; }
     else if (overlay == kOverlayLog)
     {
-      for (const LogTileFace &face : kLogTiles) { all.push_back(logTileRect(face.tile)); }
+      for (const LogTileFace &face : kLogTiles)
+      {
+        if (logTileShown(face.tile)) { all.push_back(logTileRect(face.tile)); }
+      }
       all.push_back(buttonRect(BarButton::Log));
     }
     else if (overlay == kOverlaySummary) { all.push_back(kPanelRect); }
+    else if (overlay == kOverlayStats || overlay == kOverlayGame) { all.push_back(backChipRect()); }
     else if (overlay == kOverlayClock)
     {
       for (int c = (int)ClockControl::HourMinus; c <= (int)ClockControl::Cancel; ++c) { all.push_back(clockControlRect((ClockControl)c)); }
@@ -654,6 +658,7 @@ namespace fuzz
     case HeldPart::Clock: return play && overlay == kOverlayClock;
     case HeldPart::Pet: return play && overlay == kOverlayNone;
     case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
+    case HeldPart::Back: return play && (overlay == kOverlayStats || overlay == kOverlayGame);
     case HeldPart::Cave:
       if (screen == Screen::CaveNote) { return h.cave == CaveButton::NoteBack || h.cave == CaveButton::NoteConfirm; }
       return screen == Screen::CaveGrid && (h.cave <= CaveButton::MomoPlate || (h.cave == CaveButton::GridBack && selectCanReturn));
@@ -747,7 +752,7 @@ namespace fuzz
       return str("held part %d bar %d tile %d clock %d cave %d on screen %d overlay %d, undo open %d at the paint", (int)held.part,
                  (int)held.bar, (int)held.tile, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(paintedAt()));
     });
-    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayClock,
+    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayGame,
           [&] { return str("overlay %d on screen %d", overlay, (int)screen); });
     check("climber-index", characterIndex >= 0 && characterIndex < kCharacterCount && pickIndex >= 0 && pickIndex < kCharacterCount,
           [&] { return str("character %d pick %d, want 0..%d", characterIndex, pickIndex, kCharacterCount - 1); });
@@ -879,8 +884,8 @@ namespace fuzz
   const char *view(void)
   {
     const char *screens[] = {"none", "play", "cave", "note"};
-    const char *overlays[] = {"play", "log", "summary", "clock"};
-    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayClock ? overlays[overlay] : screens[(int)screen];
+    const char *overlays[] = {"play", "log", "summary", "clock", "stats", "game"};
+    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayGame ? overlays[overlay] : screens[(int)screen];
   }
 
   void arm(int writes, int bootWrites)
