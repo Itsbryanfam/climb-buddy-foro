@@ -41,7 +41,7 @@ void traceBoot(const void *canvasPixels) {
   Serial.begin(115200);
   traceLine("boot board=%s heap=%u psram=%u psram_free=%u canvas=%s stack=%u", ARDUINO_BOARD,
             (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getPsramSize(), (unsigned)ESP.getFreePsram(),
-            esp_ptr_external_ram(canvasPixels) ? "psram" : "ram", (unsigned)getArduinoLoopTaskStackSize());
+            !canvasPixels ? "none" : esp_ptr_external_ram(canvasPixels) ? "psram" : "ram", (unsigned)getArduinoLoopTaskStackSize());
   traceSecond.since = millis();
 }
 
