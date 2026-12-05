@@ -85,7 +85,9 @@ The drawings Cameron approved live in `art/`.
 - Text uses Press Start 2P, an 8px pixel font (SIL Open Font License, see `fonts/OFL.txt`). `tools/font_to_gfx.py` turns it into the bitmap font in the sketch. Titles are drawn at 16px.
 - `art/pipeline/` and `art/HOW_THE_ART_WAS_MADE.md` describe how the character PNGs were painted.
 
-The sketch does not read the PNGs. `tools/convert_art.py` turns them into RGB565 arrays in `climb-buddy/generated/`. Transparent sprite pixels become magenta (`0xF81F`), and the sketch skips that color. Backgrounds are stored in flash and copied into the off-screen framebuffer each frame, so the screen does not flicker.
+The sketch does not read the PNGs. `tools/convert_art.py` turns them into RGB565 arrays in `climb-buddy/generated/`. The words are byte-swapped, the order the off-screen canvas keeps, so drawing copies them without converting each pixel. Transparent sprite pixels become magenta (`0xF81F`, stored as `0x1FF8`), and the sketch skips that color.
+
+Each frame, the sketch compares what should be on screen with what is there. It redraws only the parts that changed in the off-screen canvas and sends only those parts to the display. The screen never flickers, and the display bus is idle most of the time.
 
 Stand, walk, and climb positions for all four climbers are in `climb-buddy/layout.h`. That is the file to edit when a new background moves a ledge, a branch, or Craggy's crash pad. Then run the converter again.
 
@@ -107,6 +109,22 @@ The pose swaps are a bit stiff because each pose is a single picture. The playba
 3. Run `python3 tools/convert_art.py` and upload.
 
 Each frame stays on screen for 125 milliseconds, then the next one in the list plays. The count updates itself. You do not edit the generated headers, and you do not have to touch the movement code.
+
+## Check a change before you upload
+
+`tools/sim` builds the sketch on a Linux computer with the same M5GFX drawing code the Core2 runs, then plays scripted taps on a virtual clock. It needs `git`, `g++`, Python 3, and Pillow. From the repo folder, run:
+
+```bash
+python3 tools/sim/bench.py --out /tmp/now
+```
+
+For each phase of the scripted tour, it prints how many frames reached the screen each second, how much data crossed the display bus, and how fast taps got a visible response. Add `--cpu` to count CPU instructions with valgrind, or `--video 25` to save a GIF of each scenario.
+
+- To compare with another commit, run `python3 tools/sim/bench.py --ref main --out /tmp/main`, then `python3 tools/sim/bench.py --compare /tmp/main/summary.json /tmp/now/summary.json`.
+- To check that a change leaves the picture exactly as it was, run `python3 tools/sim/bench.py --parity --a main`.
+- To check that the partial redraw misses nothing, run `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW`.
+- To refresh the pictures in `sprites/previews`, run `python3 tools/sim/previews.py`.
+- To compile the firmware without the Arduino IDE, run `tools/compile.sh`. It needs `arduino-cli` with the M5Stack board package and M5Unified.
 
 ## Roadmap
 
