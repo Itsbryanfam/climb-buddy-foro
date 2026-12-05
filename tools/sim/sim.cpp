@@ -105,6 +105,40 @@ namespace sim
     {"clock.save", 229, 170, {164, 150, 130, 40}},
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
   };
+#elif CLIMB_BUDDY_UI == 2
+  // Log sheet tiles, UNDO, and petting the climber. log.done is CLOSE in the
+  // bottom bar. pet is Kip's box at every step of the okay walk, and its
+  // response is the hearts above the head.
+  const Target kTargets[] = {
+    {"attempt", 52, 220, {4, 204, 100, 32}},
+    {"log", 160, 220, {110, 204, 100, 32}},
+    {"send", 266, 220, {216, 204, 100, 32}},
+    {"scene-left", 20, 60, {0, 0, 0, 0}},
+    {"scene-right", 260, 110, {0, 0, 0, 0}},
+    {"log.warmup", 94, 74, {30, 52, 128, 44}},
+    {"log.training", 226, 74, {162, 52, 128, 44}},
+    {"log.endurance", 94, 122, {30, 100, 128, 44}},
+    {"log.rest", 226, 122, {162, 100, 128, 44}},
+    {"log.end", 72, 167, {30, 148, 84, 38}},
+    {"log.change", 160, 167, {118, 148, 84, 38}},
+    {"log.clock", 248, 167, {206, 148, 84, 38}},
+    {"log.done", 160, 220, {110, 204, 100, 32}},
+    {"summary.close", 160, 120, {16, 20, 288, 180}},
+    {"select.dusty", 40, 150, {0, 100, 80, 115}},
+    {"select.kip", 120, 150, {80, 100, 80, 115}},
+    {"select.craggy", 200, 150, {160, 100, 80, 115}},
+    {"select.momo", 280, 150, {240, 100, 80, 115}},
+    {"select.back", 34, 17, {4, 6, 60, 23}},
+    {"info.back", 96, 193, {44, 181, 104, 24}},
+    {"info.confirm", 224, 193, {172, 181, 104, 24}},
+    {"clock.hour+", 270, 50, {254, 30, 40, 40}},
+    {"clock.min+", 270, 90, {254, 70, 40, 40}},
+    {"clock.ampm+", 270, 130, {254, 110, 40, 40}},
+    {"clock.save", 229, 170, {164, 150, 130, 40}},
+    {"clock.cancel", 91, 170, {26, 150, 130, 40}},
+    {"undo", 284, 42, {252, 24, 64, 36}},
+    {"pet", 196, 120, {142, 60, 110, 95}},
+  };
 #endif
 
   const Target &target(const char *name)
@@ -207,6 +241,14 @@ namespace sim
         tap(kSelectTargets[c]), label("select-info"), wait(1200), shot("select-info"),
       }, false});
     }
+    // A shot right after a hold shows the last frame drawn with the finger down.
+    all.push_back({"ux-kip", {1, 50, true}, {
+      label("idle"), wait(3000),
+      tap("send"), label("send"), wait(300), shot("send"), wait(5500),
+      tap("log"), label("log"), wait(600),
+      hold("log.training", 400), shot("log-held"),
+      label("boost"), wait(1500), shot("boost"),
+    }, false});
     return all;
   }
 

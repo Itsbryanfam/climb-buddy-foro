@@ -24,19 +24,22 @@ const int kOverlayLog = 1;
 const int kOverlaySummary = 2;
 const int kOverlayClock = 3;
 
-// One panel size for the log, the summary, and the clock. The rows are
-// tall enough to tap. play.h and the sketch both use these numbers.
+// One panel size for the log, the summary, and the clock. play.h and the
+// sketch both use these numbers.
 const int kPanelX = 16;
 const int kPanelY = 20;
 const int kPanelW = 288;
 const int kPanelH = 180;
-// Space above the list. "Log" is drawn at 2x, and the g drops to 16px,
-// so the first row starts low enough to leave 6px under that ink.
-const int kLogTitleH = 21;
-// Eight rows share the room under the title. 17px keeps them even and
-// leaves Done at least 3px above the panel border.
-const int kLogRowH = 17;
-const int kLogRows = 8;
+// The log sheet: "LOG" and the day's total on top, then four activity
+// tiles in two rows and SESSION, CLIMBER, CLOCK under them. Tiles sit 4px
+// apart and 4px inside the border, and every one is at least 36px tall.
+const int kTileGap = 4;
+const int kTileTop = kPanelY + kPanelSlice + 22;
+const int kWorkTileW = 128;
+const int kWorkTileH = 44;
+const int kToolTileW = 84;
+const int kToolTileH = 38;
+const int kLogTiles = 7;
 // Set-clock screen. Six fields in two columns, each with a 40px - and +.
 // Left column is the date (month, day, year). Right column is the time
 // (hour, minute, AM/PM). SAVE sits under them.
@@ -453,14 +456,18 @@ void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, con
   drawCenteredText(canvas, x + kBtnSlice, y + kBtnSlice + nudge, w - 2 * kBtnSlice, h - 2 * kBtnSlice, label, 1, pressed ? kName : kPaper);
 }
 
-const char *const kPlayLabels[3] = {"ATTEMPT", "LOG", "SEND"};
-
-void drawButtons(M5Canvas &canvas, int theme, const char *const *labels, int pressed) {
+// While the log sheet is open the middle button reads CLOSE, and ATTEMPT
+// and SEND are dimmed because they do nothing.
+void drawButtons(M5Canvas &canvas, int theme, bool sheetOpen, int pressed) {
+  const char *labels[] = {"ATTEMPT", sheetOpen ? "CLOSE" : "LOG", "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
   for (int i = 0; i < 3; i++) {
     int x = 4 + i * 106;
     int w = (i == 2) ? (kScreenW - x - 4) : 100;
     drawRockButton(canvas, theme, x, kButtonY + 4, w, 32, labels[i], pressed == i + 1);
+    if (sheetOpen && i != 1) {
+      canvas.fillRectAlpha(x, kButtonY + 4, w, 32, 150, kInk);
+    }
   }
 }
 
@@ -469,18 +476,58 @@ void drawPanel(M5Canvas &canvas, int theme, int x, int y, int w, int h) {
   drawFrame(canvas, theme, true, x, y, w, h);
 }
 
-void drawLogMenu(M5Canvas &canvas, int theme, int down) {
-  const char *items[] = {
-    "Warm-up", "Training", "Endurance", "Rest", "End session",
-    "Change climber", "Set clock", "Done"
-  };
+// Tiles 1..4 are warm-up, training, endurance, and rest. 5..7 are SESSION,
+// CLIMBER, and CLOCK.
+Rect logTileRect(int tile) {
+  int left = kPanelX + kPanelSlice + kTileGap;
+  if (tile <= 4) {
+    int col = (tile - 1) % 2;
+    int row = (tile - 1) / 2;
+    return {left + col * (kWorkTileW + kTileGap), kTileTop + row * (kWorkTileH + kTileGap), kWorkTileW, kWorkTileH};
+  }
+  return {left + (tile - 5) * (kToolTileW + kTileGap), kTileTop + 2 * (kWorkTileH + kTileGap), kToolTileW, kToolTileH};
+}
+
+// 0 is a miss, including the gaps between tiles.
+int logTileAt(int x, int y) {
+  for (int tile = 1; tile <= kLogTiles; tile++) {
+    Rect r = logTileRect(tile);
+    if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) {
+      return tile;
+    }
+  }
+  return 0;
+}
+
+// An activity tile: its name, and the points it is worth in gold under it.
+void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, const char *points, bool pressed) {
+  drawFill(canvas, theme, r.x, r.y, r.w, r.h, kBtnSlice, pressed);
+  drawFrame(canvas, theme, false, r.x, r.y, r.w, r.h);
+  int innerX = r.x + kBtnSlice;
+  int innerW = r.w - 2 * kBtnSlice;
+  int top = r.y + (r.h - (kCapPx * 2 + 5)) / 2 + (pressed ? 1 : 0);
+  drawCenteredText(canvas, innerX, top, innerW, kCapPx, label, 1, pressed ? kName : kPaper);
+  drawCenteredText(canvas, innerX, top + kCapPx + 5, innerW, kCapPx, points, 1, kName);
+}
+
+// The day's total turns gold once the daily cap is reached.
+void drawLogMenu(M5Canvas &canvas, int theme, int down, int gained) {
+  const char *labels[] = {"WARM-UP", "TRAINING", "ENDURANCE", "REST", "SESSION", "CLIMBER", "CLOCK"};
+  const int points[] = {kGainWarmup, kGainTraining, kGainEndurance, kGainRest};
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
-  int x = kPanelX + kPanelSlice + 8;
   int innerY = kPanelY + kPanelSlice;
-  drawPx(canvas, x, innerY + 3, "Log", 2, kName);
-  int listY = innerY + kLogTitleH;
-  for (int i = 0; i < kLogRows; i++) {
-    drawLeftText(canvas, x, listY + i * kLogRowH, kLogRowH, items[i], 1, down == i + 1 ? kName : kPaper);
+  drawPx(canvas, kPanelX + kPanelSlice + 8, innerY + 3, "LOG", 2, kName);
+  char line[16];
+  snprintf(line, sizeof(line), "TODAY +%d/%d", gained, kDailyCap);
+  drawRightText(canvas, kPanelX + kPanelW - kPanelSlice - 8, innerY + 3, 14, line, 1, gained >= kDailyCap ? kName : kPaper);
+  for (int tile = 1; tile <= kLogTiles; tile++) {
+    Rect r = logTileRect(tile);
+    if (tile <= 4) {
+      snprintf(line, sizeof(line), "+%d", points[tile - 1]);
+      drawTile(canvas, theme, r, labels[tile - 1], line, down == tile);
+    } else {
+      drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[tile - 1], down == tile);
+    }
   }
 }
 
@@ -620,7 +667,6 @@ struct Summary {
   int train;
   int endure;
   int rest;
-  int gained;
 };
 
 struct StatusBar {
@@ -632,14 +678,16 @@ struct StatusBar {
 };
 
 struct ButtonBar {
-  const char *const *labels;
+  bool sheetOpen;
   int pressed;
 };
 
 // Fields the open panel does not show stay zero, so they never mark it changed.
+// gained is today's happiness from logging, on the log sheet and the summary.
 struct Overlay {
   int kind;
   Summary summary;
+  int gained;
   int year;
   int month;
   int day;
@@ -834,14 +882,15 @@ int selectAt(int x, int y) {
   return x / 80;
 }
 
+// The cave BACK and the note's buttons are drawn 23 and 24px tall. Their
+// touch areas reach into the empty stone around them to be 40px tall.
 bool selectBackAt(int x, int y) {
-  return x >= kSelectBackX && x < kSelectBackX + kSelectBackW
-      && y >= kSelectBackY && y < kSelectBackY + kSelectBackH;
+  return x >= 0 && x < kSelectBackX + kSelectBackW + 4 && y >= 0 && y < 40;
 }
 
 // 1 is BACK, 2 is CONFIRM.
 int selectInfoAt(int x, int y) {
-  if (y < kInfoBtnY || y >= kInfoBtnY + kInfoBtnH) {
+  if (y < kInfoBtnY - 8 || y >= kInfoBtnY + kInfoBtnH + 8) {
     return 0;
   }
   if (x >= 44 && x < 44 + kInfoBtnW) {
@@ -944,14 +993,14 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
   if (panel.kind == kOverlayLog) {
-    drawLogMenu(canvas, scene.who, panel.down);
+    drawLogMenu(canvas, scene.who, panel.down, panel.gained);
   } else if (panel.kind == kOverlaySummary) {
     const Summary &s = panel.summary;
-    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, s.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down != 0);
+    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, panel.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down != 0);
   } else if (panel.kind == kOverlayClock) {
     drawClock(canvas, scene.who, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down);
   }
-  drawButtons(canvas, scene.who, scene.buttons.labels, scene.buttons.pressed);
+  drawButtons(canvas, scene.who, scene.buttons.sheetOpen, scene.buttons.pressed);
 }
 
 // The screen area one paint redraws. Overlapping rects merge, and past
@@ -1017,7 +1066,7 @@ bool sameStatus(const StatusBar &a, const StatusBar &b) {
 }
 
 bool sameButtons(const ButtonBar &a, const ButtonBar &b) {
-  return a.labels == b.labels && a.pressed == b.pressed;
+  return a.sheetOpen == b.sheetOpen && a.pressed == b.pressed;
 }
 
 bool sameOverlay(const Overlay &a, const Overlay &b) {
@@ -1025,7 +1074,7 @@ bool sameOverlay(const Overlay &a, const Overlay &b) {
   const Summary &t = b.summary;
   return a.kind == b.kind
       && s.attempts == t.attempts && s.sends == t.sends && s.warm == t.warm && s.train == t.train
-      && s.endure == t.endure && s.rest == t.rest && s.gained == t.gained
+      && s.endure == t.endure && s.rest == t.rest && a.gained == b.gained
       && a.year == b.year && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute
       && a.down == b.down;
 }

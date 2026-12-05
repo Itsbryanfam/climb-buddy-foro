@@ -4,7 +4,7 @@
   A climbing pet for the M5Stack Core2.
   Tap Attempt or the left side to log an attempt.
   Tap Send or the right side to log a send.
-  Tap Log for warm-up, training, endurance, rest, Change climber, and Set clock.
+  Tap Log for warm-up, training, endurance, rest, the session, climber, and clock.
   Hold for half a second to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
@@ -75,7 +75,6 @@ Summary currentSummary() {
   summary.train = session.train;
   summary.endure = session.endure;
   summary.rest = session.rest;
-  summary.gained = progress.gained;
   return summary;
 }
 
@@ -103,50 +102,40 @@ void logSend() {
   beginSend();
 }
 
-void logMenuItem(int row) {
-  if (row == 0) {
+// A tile on the log sheet, numbered as logTileRect.
+void logTile(int tile) {
+  if (tile == 1) {
     gain(kGainWarmup);
     progress.warm += 1;
     session.warm += 1;
     beginBoost();
-  } else if (row == 1) {
+  } else if (tile == 2) {
     gain(kGainTraining);
     progress.train += 1;
     session.train += 1;
     beginBoost();
-  } else if (row == 2) {
+  } else if (tile == 3) {
     gain(kGainEndurance);
     progress.endure += 1;
     session.endure += 1;
     beginBoost();
-  } else if (row == 3) {
+  } else if (tile == 4) {
     gain(kGainRest);
     progress.rest += 1;
     session.rest += 1;
     beginRest();
-  } else if (row == 4) {
+  } else if (tile == 5) {
     overlay = kOverlaySummary;
     return;
-  } else if (row == 5) {
+  } else if (tile == 6) {
     openCave();
     return;
-  } else if (row == 6) {
-    openClock();
-    return;
   } else {
-    overlay = kOverlayNone;
+    openClock();
     return;
   }
   remember();
   overlay = kOverlayNone;
-}
-
-int logRowAt(int y) {
-  int top = kPanelY + kPanelSlice + kLogTitleH;
-  if (y < top || y >= top + kLogRows * kLogRowH) {
-    return -1;
-  }
-  return (y - top) / kLogRowH;
 }
 
 void clampClockDay() {
@@ -301,11 +290,16 @@ Held heldAt(int x, int y) {
   if (overlay == kOverlayClock) {
     return {kHeldPanel, clockControlAt(x, y)};
   }
-  if (overlay == kOverlayLog) {
-    return {kHeldPanel, logRowAt(y) + 1};
-  }
   if (y >= kButtonY) {
-    return {kHeldBar, buttonAt(x, y)};
+    int button = buttonAt(x, y);
+    // While the log sheet is open only CLOSE, in the middle, works.
+    if (overlay == kOverlayLog && button != 2) {
+      button = 0;
+    }
+    return {kHeldBar, button};
+  }
+  if (overlay == kOverlayLog) {
+    return {kHeldPanel, logTileAt(x, y)};
   }
   return {kHeldScene, x < kMidX ? 1 : 2};
 }
@@ -320,7 +314,7 @@ void release(const Held &h) {
     if (h.index == 1) {
       logAttempt();
     } else if (h.part == kHeldBar && h.index == 2) {
-      overlay = kOverlayLog;
+      overlay = overlay == kOverlayLog ? kOverlayNone : kOverlayLog;
     } else {
       logSend();
     }
@@ -331,7 +325,7 @@ void release(const Held &h) {
     } else if (overlay == kOverlayClock) {
       applyClock(h.index);
     } else {
-      logMenuItem(h.index - 1);
+      logTile(h.index);
     }
   } else if (selectMode == kSelectInfo) {
     if (h.index == 1) {
@@ -387,11 +381,14 @@ Scene buildScene(uint32_t now) {
   scene.who = characterIndex;
   stageClimber(scene, characterIndex, happiness, now);
   scene.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
-  scene.buttons = {kPlayLabels, held.part == kHeldBar ? held.index : 0};
+  scene.buttons = {overlay == kOverlayLog, held.part == kHeldBar ? held.index : 0};
   scene.overlay.kind = overlay;
   scene.overlay.down = held.part == kHeldPanel ? held.index : 0;
   if (overlay == kOverlaySummary) {
     scene.overlay.summary = currentSummary();
+  }
+  if (overlay == kOverlayLog || overlay == kOverlaySummary) {
+    scene.overlay.gained = progress.gained;
   }
   if (overlay == kOverlaySummary || overlay == kOverlayClock) {
     scene.overlay.year = clockYear;
