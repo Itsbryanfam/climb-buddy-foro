@@ -1,0 +1,10 @@
+FAIL undo-tapped-just-after-midnight-does-nothing
+  undo-tapped-just-after-midnight-does-nothing step 10: expectText("HAPPY 60 DEC 5 12:00 AM Kip")
+    on screen at 1995 ms:
+      HAPPY 40 DEC 5 12:00 AM Kip
+      ATTEMPT LOG SEND
+    dimmed:
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=40 ymd=20261205 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/undo-tapped-just-after-midnight-does-nothing/shots/undo-tapped-just-after-midnight-does-nothing-fail.ppm
+1 cases: 0 passed, 1 failed
