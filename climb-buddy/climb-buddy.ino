@@ -556,6 +556,8 @@ void loop() {
   M5.update();
   auto t = M5.Touch.getDetail();
   uint32_t now = millis();
+  Held before = held;
+  bool acted = false;
 
   if (t.wasPressed()) {
     held = heldAt(t.x, t.y);
@@ -571,22 +573,27 @@ void loop() {
   if (t.wasHold() && selectMode == kSelectOff && overlay == kOverlayNone) {
     held = {};
     openCave();
+    acted = true;
   }
   // A + or - held past 380 ms steps every 80 ms, and its release adds no step.
   if (t.isPressed() && isStepper(held) && (int32_t)(now - clockRepeatAt) >= 0) {
     applyClock(held.index);
     held.repeating = true;
     clockRepeatAt = now + 80;
+    acted = true;
   }
   if (t.wasReleased() && held.index) {
     Held was = held;
     held = {};
     if (!was.repeating) {
       release(was);
+      acted = true;
     }
   }
 
-  if (now < nextFrameAt) {
+  // A press, a slide off, or an action paints now instead of on the next frame.
+  bool changed = acted || held.part != before.part || held.index != before.index;
+  if (!changed && now < nextFrameAt) {
     return;
   }
   nextFrameAt = now + 33;
