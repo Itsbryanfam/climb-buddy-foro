@@ -1281,7 +1281,7 @@ int main(int argc, char **argv)
   rec.taps = fopen((out + "/taps.csv").c_str(), "a");
   rec.segments = fopen((out + "/segments.csv").c_str(), "a");
   if (!rec.frames || !rec.taps || !rec.segments) { perror("open csv"); return 1; }
-  if (pick->fuzzSeed) { return fuzz::run(rec, pick->fuzzSeed); }
+  if (pick->fuzzSeed) { return fuzz::run(rec, pick->fuzzSeed, resume, from); }
 
   if (resume.empty())
   {
