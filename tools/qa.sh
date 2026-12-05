@@ -4,6 +4,9 @@
 #   tools/qa.sh           every check, with the simulator under ASan and UBSan
 #   tools/qa.sh --quick   no sanitizers and no Core2 builds
 #
+# The fuzz check plays 200 seeds of random touches, about 2 device-hours.
+# For a deeper run: python3 tools/sim/fuzz.py --seeds 1-3000 --seconds 120
+#
 # Each check writes its whole output to /tmp/climb-buddy-checks/<check>.txt.
 # The Core2 checks need arduino-cli (see README) and print SKIP without it.
 # Exits non-zero when any check fails.
@@ -36,6 +39,7 @@ check generated tools/check_generated.sh
 check text-layout python3 tools/check_text_layout.py
 check acceptance env SIM_SANITIZE=$sanitize python3 tools/sim/qa.py --out "$logs/acceptance"
 check redraw env SIM_SANITIZE=$sanitize python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW
+check fuzz env SIM_SANITIZE=$sanitize python3 tools/sim/fuzz.py --seeds 1-200 --out "$logs/fuzz"
 if [ -z "$quick" ]; then
 	if command -v arduino-cli > /dev/null; then
 		check core2 tools/compile.sh
