@@ -4,6 +4,8 @@
 //   tools/sim/build/sim --list
 //   tools/sim/build/sim --fixed-step ...         no SPI time charged, so two builds sample the same instants
 //   tools/sim/build/sim --all ...                also run the preview scenarios this layout supports
+//   tools/sim/build/sim --tick-per-read ...      every millis() call advances the clock 1 ms, so code that
+//                                                stamps time after it read `now` shows its bug
 //
 // Output, per scenario, in --out:
 //   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
@@ -34,6 +36,7 @@
 namespace sim
 {
   uint32_t clockMs = 0;
+  bool tickPerRead = false;
   uint64_t nvsWrites = 0;
   std::map<std::string, Namespace> &nvs(void)
   {
@@ -42,7 +45,11 @@ namespace sim
   }
 }
 
-uint32_t millis(void) { return sim::clockMs; }
+uint32_t millis(void)
+{
+  if (sim::tickPerRead) { sim::clockMs += 1; }
+  return sim::clockMs;
+}
 void delay(uint32_t ms) { sim::clockMs += ms; }
 SimM5 M5;
 
@@ -443,6 +450,7 @@ int main(int argc, char **argv)
     else if (a == "--video" && i + 1 < argc) { videoFps = atoi(argv[++i]); }
     else if (a == "--fixed-step") { fixedStep = true; }
     else if (a == "--all") { everything = true; }
+    else if (a == "--tick-per-read") { sim::tickPerRead = true; }
     else if (a == "--list")
     {
       for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.tour ? "" : " (preview)"); }
@@ -476,7 +484,7 @@ int main(int argc, char **argv)
     for (auto &s : list)
     {
       if ((!s.tour && !everything) || s.ui > CLIMB_BUDDY_UI) { continue; }
-      std::string cmd = std::string(argv[0]) + " --out " + out + (videoFps ? " --video " + std::to_string(videoFps) : "") + (fixedStep ? " --fixed-step" : "") + " " + s.name;
+      std::string cmd = std::string(argv[0]) + " --out " + out + (videoFps ? " --video " + std::to_string(videoFps) : "") + (fixedStep ? " --fixed-step" : "") + (sim::tickPerRead ? " --tick-per-read" : "") + " " + s.name;
       if (system(cmd.c_str()) != 0) { return 1; }
     }
     return 0;

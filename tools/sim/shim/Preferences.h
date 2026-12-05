@@ -12,6 +12,9 @@ namespace sim
   using Namespace = std::map<std::string, std::vector<uint8_t>>;
   std::map<std::string, Namespace> &nvs(void);
   extern uint64_t nvsWrites;
+  extern uint32_t clockMs;
+  // An ESP32 NVS set and commit that changes a value programs flash, a few ms.
+  constexpr uint32_t kNvsWriteMs = 3;
 }
 
 class Preferences
@@ -69,6 +72,7 @@ private:
     {
       slot = next;
       sim::nvsWrites += 1;
+      sim::clockMs += sim::kNvsWriteMs;
     }
     return len;
   }
