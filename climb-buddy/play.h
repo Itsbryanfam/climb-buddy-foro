@@ -1657,10 +1657,15 @@ void showScene(M5Canvas &canvas, const Scene &scene, const Damage &damage) {
     drawScene(canvas, scene);
   }
   canvas.clearClipRect();
+  if (damage.count == 0) {
+    return;
+  }
+  M5.Display.startWrite();
   for (int i = 0; i < damage.count; i++) {
     const Rect &r = damage.rects[i];
     M5.Display.setClipRect(r.x, r.y, r.w, r.h);
     canvas.pushSprite(0, 0);
   }
   M5.Display.clearClipRect();
+  M5.Display.endWrite();
 }
