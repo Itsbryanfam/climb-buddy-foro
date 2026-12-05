@@ -205,6 +205,8 @@ int popRise(uint32_t age) {
 }
 
 void logAct(int act, int amount, int scale) {
+  // The date may have turned since the last pull, and a log counts toward the new day.
+  readRtc();
   beginAct(characterIndex, act);
   undoTo = {happiness, progress, session};
   undoSaved = true;
@@ -390,11 +392,7 @@ void applyClock(ClockControl control) {
   }
 }
 
-void pullRtc(uint32_t now) {
-  if ((int32_t)(now - nextRtcAt) < 0) {
-    return;
-  }
-  nextRtcAt = now + 500;
+void readRtc() {
   m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
   if (!dt.date.isValid() || !dt.time.isValid() || dt.date.year < 2024) {
     return;
@@ -409,6 +407,14 @@ void pullRtc(uint32_t now) {
     rollToToday(happiness, progress, today);
     remember();
   }
+}
+
+void pullRtc(uint32_t now) {
+  if ((int32_t)(now - nextRtcAt) < 0) {
+    return;
+  }
+  nextRtcAt = now + 500;
+  readRtc();
 }
 
 BarButton buttonAt(int x) {
