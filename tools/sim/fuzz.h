@@ -959,7 +959,7 @@ namespace fuzz
       return str("choosing %s turned their pet %s into %s, want it resumed on day %d", kCharacters[a.climber].name, describe(in).c_str(),
                  describe(now).c_str(), endDay);
     });
-    if (in.stats.streak > 0 && now.stats.streak == in.stats.streak && dayNumber(now.progress.ymd) - dayNumber(in.progress.ymd) > 1)
+    if (kStats && in.stats.streak > 0 && now.stats.streak == in.stats.streak && dayNumber(now.progress.ymd) - dayNumber(in.progress.ymd) > 1)
     {
       current.tally["streaks-kept-while-paused"] += 1;
     }
