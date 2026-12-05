@@ -292,5 +292,20 @@ std::vector<Scenario> qaCases(void)
       wait(9000), tap("log"), wait(300), expectText("CLOSE"), wait(1000), tap("log.done"), wait(300), expectText("ATTEMPT LOG SEND"),
       wait(60000), expectText("HAPPY 50 DEC 4 3:06 PM Kip"),
     }},
+    {"a-pet-left-on-past-midnight-starts-a-new-day", kipAt20, join({sendFourTimes, {
+      setRtc(2026, 12, 4, 23, 59), wait(61000), expectText("HAPPY 60 DEC 5 12:00 AM Kip"),
+    }, openLog, {
+      expectText("TODAY +0/40"), tap("log.done"), wait(300), tap("attempt"), wait(300), expectText("+2"), expectText("HAPPY 62"),
+    }})},
+    {"a-pet-left-on-past-midnight-drops-10-for-an-empty-day", kip, {
+      wait(500), setRtc(2026, 12, 4, 23, 59), wait(61000), expectText("HAPPY 40 DEC 5 12:00 AM Kip"), expectNvs("happy", 40),
+    }},
+    {"an-earlier-clock-does-not-freeze-day-handling", kipAt20, join({sendFourTimes, openClock, {
+      tap("clock.day-"), wait(300), tap("clock.day-"), wait(300), tap("clock.day-"), wait(300), expectText("1 05"),
+      tap("clock.save"), wait(700), expectText("DEC 1 3:05 PM Kip"),
+      setRtc(2026, 12, 2, 9, 0), reboot(), wait(500), expectText("DEC 2 9:00 AM Kip"),
+    }, openLog, {
+      expectText("TODAY +0/40"),
+    }})},
   };
 }
