@@ -62,9 +62,9 @@ Each line starts with `cb`, then the milliseconds since boot, then a word that n
 - `touch down` has the finger's `x` and `y`, and `on`, the control under it. `touch up` has `on`, the control that the lift acts on, and `ms`, how long the finger was down. `on=none` means the finger slid off.
 - `drawn` follows each touch. `us` is the time from the start of the loop that read the touch to the end of the next paint.
 - `log` names what you logged, with the `points` it earned and `happy` after. `undo` has `happy` after. `pet` has no fields.
-- `day` comes when the board finds a new day, at boot or when you save the clock. It has the old date `from`, the new date `to`, the days that cost happiness `decay_days`, and `happy` after.
+- `day` comes when the clock reaches a later date than the saved day: at boot, while the board runs, or just before a log. It has the old date `from`, the new date `to`, the days that cost happiness `decay_days`, and `happy` after. Saving the clock moves the day without a `day` line.
 - `clock` has the time you saved.
-- `nvs` follows every save to flash. `keys` is how many saved values changed, and `us` is the time spent writing.
+- `nvs` follows every save to flash. `keys` is how many saved values changed. Happiness, the day, and the session are saved together as one value. `us` is the time spent writing.
 
 `stack_free` includes the stack that the trace's own printing uses, so the loop has a little more room with the trace off. `drawn` ends when the last pixel leaves the board. It does not include the time the touch chip takes to notice the finger, or the time the panel takes to show the new pixels.
 
@@ -72,7 +72,7 @@ To see the trace in the simulator, run `python3 tools/sim/bench.py --defs=-DCLIM
 
 ## How to use this version
 
-The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again.
+The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the play screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again.
 
 The top bar says **HAPPY**, then a meter and the number (0 to 100). The meter is blue when the climber is sad, amber when okay, and red when happy. The climber's name is on the right.
 
@@ -84,7 +84,7 @@ Every button and tile darkens the moment you touch it and acts when you lift you
 - Every log floats the points it actually earned up from above the climber, and only those count toward TODAY. A send shows a big **+10**. When the daily cap or a full meter leaves nothing to earn, it shows **MAX**.
 - For 5 seconds after a log, an **UNDO** chip sits at the top right of the scene, with a gold line that drains. Tap it to take the log back. Happiness, today's progress, and the session counts return to what they were, the climber stops, and **UNDONE** floats up. Only the last log can be undone. Opening the log sheet, the summary, the clock, or the cave ends the chance.
 - Tap the climber to pet it. It hops, two hearts float up, and no numbers change. Taps elsewhere in the scene do nothing.
-- Press and hold anywhere for about half a second to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
+- With no sheet open, press and hold anywhere for about half a second to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
 
 Logging can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10, at midnight if the board is on or at the next boot if it is off. Those two numbers live in `rewards.h`.
 
@@ -144,17 +144,22 @@ Each frame stays on screen for 125 milliseconds, then the next one in the list p
 
 ## Check a change before you upload
 
-`tools/sim` builds the sketch on a Linux computer with the same M5GFX drawing code the Core2 runs, then plays scripted taps on a virtual clock. Touch handling is M5Unified's own code. The panel, the clock, and the RTC are simulated, so the same script always draws the same frames. It needs `git`, `g++`, Python 3, and Pillow. From the repo folder, run:
+`tools/sim` builds the sketch on a Linux computer with the same M5GFX drawing code the Core2 runs, then plays scripted taps on a virtual clock. Touch handling is M5Unified's own code. The panel, the clock, and the RTC are simulated, so the same script always draws the same frames. It needs `git`, `g++`, Python 3, and Pillow.
 
-```bash
-python3 tools/sim/bench.py --out /tmp/now
-```
+To run every check, from the repo folder run `tools/qa.sh`. It prints PASS or FAIL for each check and keeps each check's full output in `/tmp/climb-buddy-checks`. A full run takes a few minutes. `tools/qa.sh --quick` skips the sanitizers and the Core2 builds. Each check also runs on its own:
 
-For each phase of the scripted tour, it prints how many frames reached the screen each second, how much data crossed the display bus, and how fast taps got a visible response. Add `--cpu` to count CPU instructions with valgrind, or `--video 25` to save a GIF of each scenario.
+- `tools/check_generated.sh` rebuilds the art headers in a scratch folder and fails if `climb-buddy/generated` is out of date.
+- `python3 tools/check_text_layout.py` fails when a label spills out of its box or sits off center.
+- `python3 tools/sim/qa.py` plays the acceptance cases in `tools/sim/qa_cases.h`, which cover every rule in "How to use this version", including reboots, clock changes, and midnight. A failing case prints the step, the text on screen, the saved values, and a screenshot path. Name cases to run only those, for example `python3 tools/sim/qa.py attempt-adds-2 send-adds-10`.
+- `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW` checks that the partial redraw misses nothing. Each paint draws only what its `Scene` value holds, so anything new on screen needs a field in `Scene` and a rect in `sceneDamage`. This check fails when one is missing.
+- `python3 tools/sim/fuzz.py --seeds 1-200` plays random taps, slides, holds, pauses, and clock jumps from 200 seeds. After every loop it checks that happiness, today's counts, the saved values, and the screen all follow the rules. A finding prints the seed and the step. Add `--shrink` to cut it down to a short step list, and play that back with `tools/sim/build/fuzz/sim --fuzz-replay <file> fuzz-<seed>`.
+- Put `SIM_SANITIZE=1` in front of any simulator command to build it with AddressSanitizer and UndefinedBehaviorSanitizer. The run then stops at the first read or write out of bounds or undefined operation, which on the board would show as garbage pixels or a random reset.
+- `python3 tools/stack_report.py --max-used 50` builds for the Core2 and prints the deepest stack use of `setup()` and `loop()`. It fails above half of the loop task's 8 KB stack.
+
+To measure speed, run `python3 tools/sim/bench.py --out /tmp/now`. For each phase of the scripted tour, it prints how many frames reached the screen each second, how much data crossed the display bus, and how fast taps got a visible response. Add `--cpu` to count CPU instructions with valgrind, or `--video 25` to save a GIF of each scenario.
 
 - To compare with another commit, run `python3 tools/sim/bench.py --ref main --out /tmp/main`, then `python3 tools/sim/bench.py --compare /tmp/main/summary.json /tmp/now/summary.json`.
 - To check that a change leaves the picture exactly as it was, run `python3 tools/sim/bench.py --parity --a main`.
-- To check that the partial redraw misses nothing, run `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW`. Each paint draws only what its `Scene` value holds, so anything new on screen needs a field in `Scene` and a rect in `sceneDamage`. This check fails when one is missing.
 - To check that the sketch still behaves when time passes in the middle of one loop, as it does on the device, run `python3 tools/sim/bench.py --tick-per-read --out /tmp/tick` and look at the shots in `/tmp/tick/shots`. The climber should still climb after a send.
 - To refresh the pictures in `sprites/previews`, run `python3 tools/sim/previews.py`. It needs `gifsicle`, which shrinks the GIFs without changing a frame.
 - To compile the firmware without the Arduino IDE, run `tools/compile.sh`. It needs `arduino-cli` with the M5Stack board package and M5Unified, which these commands install:
