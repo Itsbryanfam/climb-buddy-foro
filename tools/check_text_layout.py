@@ -135,6 +135,109 @@ def status_for(name):
     return text_y, num_x, number, when_x, when, name_x
 
 
+TILE_GAP = 4
+TILE_TOP = 20 + PANEL + 22
+WORK_TILE = (128, 44)
+TOOL_TILE = (84, 38)
+MIN_TARGET_H = 36
+
+
+def log_tiles():
+    """(x, y, w, h) of the log sheet tiles, as play.h logTileRect."""
+    left = 16 + PANEL + TILE_GAP
+    tiles = []
+    for i in range(4):
+        col, row = i % 2, i // 2
+        tiles.append((left + col * (WORK_TILE[0] + TILE_GAP), TILE_TOP + row * (WORK_TILE[1] + TILE_GAP)) + WORK_TILE)
+    for i in range(3):
+        tiles.append((left + i * (TOOL_TILE[0] + TILE_GAP), TILE_TOP + 2 * (WORK_TILE[1] + TILE_GAP)) + TOOL_TILE)
+    return tiles
+
+
+def check_log_sheet(name):
+    inner_left = 16 + PANEL
+    inner_top = 20 + PANEL
+    inner_right = 16 + 288 - PANEL
+    inner_bottom = 20 + 180 - PANEL
+    tiles = log_tiles()
+
+    # Tiles sit TILE_GAP apart and TILE_GAP inside the border on every side.
+    rows = {}
+    for x, y, w, h in tiles:
+        rows.setdefault(y, []).append((x, w, h))
+        if h < MIN_TARGET_H:
+            fail("log tile at %d,%d is %dpx tall, under %dpx" % (x, y, h, MIN_TARGET_H))
+    for y, row in rows.items():
+        row.sort()
+        if row[0][0] - inner_left != TILE_GAP or inner_right - (row[-1][0] + row[-1][1]) != TILE_GAP:
+            fail("log tile row at %d is not %dpx inside the border" % (y, TILE_GAP))
+        gaps = {row[i + 1][0] - (row[i][0] + row[i][1]) for i in range(len(row) - 1)}
+        if gaps != {TILE_GAP}:
+            fail("log tile row at %d has gaps %s" % (y, sorted(gaps)))
+        if len({h for _x, _w, h in row}) != 1:
+            fail("log tile row at %d mixes heights" % y)
+    tops = sorted(rows)
+    for upper, lower in zip(tops, tops[1:]):
+        if lower - (upper + rows[upper][0][2]) != TILE_GAP:
+            fail("log tile rows at %d and %d are not %dpx apart" % (upper, lower, TILE_GAP))
+    last = tops[-1]
+    if inner_bottom - (last + rows[last][0][2]) != TILE_GAP:
+        fail("log tiles are not %dpx above the border" % TILE_GAP)
+
+    # Activity tiles: the name over its points, the pair centered in the tile.
+    # "+10" is the widest the points get.
+    works = ("WARM-UP", "TRAINING", "ENDURANCE", "REST")
+    for (x, y, w, h), label in zip(tiles[:4], works):
+        inner = (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN)
+        stack = 2 * CAP + 5
+        top = y + (h - stack) // 2
+        if abs((top - y) - (y + h - (top + stack))) > 1:
+            fail("%s %s tile stack is not centered" % (name, label))
+        for text, line in ((label, top), ("+10", top + CAP + 5)):
+            check_centered("%s tile %s" % (name, text), (inner[0], line, inner[2], CAP), text, pad=0)
+            left = inner[0] + (inner[2] - advance(text)) // 2
+            gx0, gy0, gx1, gy1 = glyph_box(text)
+            inside((left + gx0, line + gy0, left + gx1, line + gy1), inner, PAD, "%s tile %s" % (name, text))
+    for (x, y, w, h), label in zip(tiles[4:], ("SESSION", "CLIMBER", "CLOCK")):
+        check_centered("%s tile %s" % (name, label), (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN), label)
+
+    # "LOG" at 2x on the left, the day's total on the right of the same band.
+    band = (inner_left, inner_top, inner_right - inner_left, TILE_TOP - inner_top)
+    title_x, title_y = 34, inner_top + 3
+    gx0, gy0, gx1, gy1 = glyph_box("LOG", 2)
+    title = (title_x + gx0, title_y + gy0, title_x + gx1, title_y + gy1)
+    inside(title, band, PAD, "log title")
+    # The drop shadow adds 1px under the ink.
+    if TILE_TOP - (title[3] + 1) < 3:
+        fail("log title is closer than 3px to the tiles (%dpx)" % (TILE_TOP - title[3] - 1))
+    total = "TODAY +40/40"
+    total_top = ink_top(title_y, 14)
+    total_left = inner_right - 8 - advance(total)
+    if total_left - title[2] < 8:
+        fail("TODAY total is closer than 8px to the log title")
+    if abs((2 * total_top + CAP) - (title[1] + title[3])) > 2:
+        fail("TODAY total is not centered on the log title")
+    gx0, gy0, gx1, gy1 = glyph_box(total)
+    inside((total_left + gx0, total_top + gy0, total_left + gx1, total_top + gy1), band, PAD, "TODAY total")
+
+
+def check_targets():
+    """Every touch target, as the sketch hit-tests it, is at least MIN_TARGET_H tall."""
+    targets = {
+        "bottom buttons": 240 - 200,
+        "clock + and -": 40,
+        "clock SAVE and CANCEL": 180 - 2 * PANEL - 3 * 40,
+        "cave climbers": 192 + 23 - 100,
+        "cave BACK": 40,
+        "note BACK and CONFIRM": 24 + 2 * 8,
+    }
+    for x, y, w, h in log_tiles():
+        targets["log tile at %d,%d" % (x, y)] = h
+    for what, h in targets.items():
+        if h < MIN_TARGET_H:
+            fail("%s touch target is %dpx tall, under %dpx" % (what, h, MIN_TARGET_H))
+
+
 def check_character(name):
     text_y, num_x, number, when_x, when, name_x = status_for(name)
     check_left("status HAPPY", 4, 0, 20, "HAPPY", 48)
@@ -146,51 +249,19 @@ def check_character(name):
     if when_x <= num_x + advance(number):
         fail("%s status clock overlaps the happiness number" % name)
 
-    # Play buttons. Inner area is inside the 7px border.
+    # Play buttons. Inner area is inside the 7px border. The middle one reads
+    # CLOSE while the log sheet is open.
     labels = ("ATTEMPT", "LOG", "SEND")
     for i, label in enumerate(labels):
         x = 4 + i * 106
         w = 100
         box = (x + BTN, 204 + BTN, w - 2 * BTN, 32 - 2 * BTN)
         check_centered("%s %s" % (name, label), box, label)
+        if i == 1:
+            check_centered("%s CLOSE" % name, box, "CLOSE")
 
-    # Log list. Left aligned, cap centered in each 17px row.
+    check_log_sheet(name)
     inner_right = 16 + 288 - PANEL
-    inner_bottom = 20 + 180 - PANEL
-    items = (
-        "Warm-up +3", "Training +5", "Endurance +5", "Rest +4", "End session",
-        "Change climber", "Set clock", "Done",
-    )
-    # The screen draws the words without the point suffix. The longer form
-    # still has to fit, which is the case Cameron called out.
-    shown = (
-        "Warm-up", "Training", "Endurance", "Rest", "End session",
-        "Change climber", "Set clock", "Done",
-    )
-    title_y = 33
-    list_y = 30 + 21
-    row_h = 17
-    caps = [list_y + i * row_h + (row_h - CAP) // 2 for i in range(len(shown))]
-    pitches = [caps[i + 1] - caps[i] for i in range(len(caps) - 1)]
-    if len(set(pitches)) != 1:
-        fail("log rows are not evenly spaced: %s" % pitches)
-    for i, (item, longer) in enumerate(zip(shown, items)):
-        check_left("log %s" % item, 34, list_y + i * row_h, row_h, longer, inner_right)
-    # Gap is from the bottom of the title ink (the g in "Log") to the top
-    # of the first item. The old 2px gap left Warm-up touching the title.
-    title_bottom = title_y + glyph_box("Log", 2)[3]
-    first_top = caps[0] + glyph_box(shown[0], 1)[1]
-    if first_top - title_bottom < 6:
-        fail("log title is closer than 6px to %s (%dpx)" % (shown[0], first_top - title_bottom))
-    if title_y < 30 + PAD:
-        fail("log title collides with the border")
-    done_bottom = caps[-1] + glyph_box(shown[-1], 1)[3]
-    if inner_bottom - done_bottom < 3:
-        fail("Done is closer than 3px to the border (%dpx)" % (inner_bottom - done_bottom))
-    if list_y + len(shown) * row_h > inner_bottom:
-        fail("log rows run past the panel")
-    if 34 + advance("Log", 2) > inner_right - PAD:
-        fail("log title is too wide")
 
     # Summary values share one right edge, 24px inside the inner border.
     value_right = inner_right - 24
@@ -303,6 +374,7 @@ def main():
     for name in NAMES:
         check_character(name)
     check_select()
+    check_targets()
     if failures:
         print("text layout: %d problem(s)" % len(failures))
         for item in failures:
