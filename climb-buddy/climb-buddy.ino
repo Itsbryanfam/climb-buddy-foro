@@ -103,8 +103,8 @@ void remember() {
   saveProgress(happiness, progress);
 }
 
-Pop popOver(const Actor &actor, int kind, int value, int scale) {
-  Pop pop = {kind, value, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - kGlyphPx * scale - 4};
+Pop popOver(const Actor &actor, int kind, int points, int scale) {
+  Pop pop = {kind, points, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - kGlyphPx * scale - 4};
   Rect r = popRect(pop);
   if (r.x < 2) {
     pop.x += 2 - r.x;
@@ -118,10 +118,10 @@ Pop popOver(const Actor &actor, int kind, int value, int scale) {
   return pop;
 }
 
-void startPop(int kind, int value, int scale) {
+void startPop(int kind, int points, int scale) {
   PlayScene staged = {};
   stageClimber(staged, characterIndex, happiness, millis());
-  popStart = popOver(staged.actor, kind, value, scale);
+  popStart = popOver(staged.actor, kind, points, scale);
   popAt = millis();
 }
 
