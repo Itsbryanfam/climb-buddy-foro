@@ -346,14 +346,18 @@ void restoreClock() {
 
 void readRtcIntoClock() {
   m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
-  if (!dt.date.isValid() || !dt.time.isValid() || dt.date.year < 2024) {
-    return;
+  if (rtcTrusted(dt)) {
+    clockYear = dt.date.year;
+    clockMonth = dt.date.month;
+    clockDay = dt.date.date;
+    clockHour = dt.time.hours;
+    clockMinute = dt.time.minutes;
+  } else if (progress.ymd != 0) {
+    // An untrusted clock starts from the last day the board saved, at noon.
+    unpackYmd(progress.ymd, clockYear, clockMonth, clockDay);
+    clockHour = 12;
+    clockMinute = 0;
   }
-  clockYear = dt.date.year;
-  clockMonth = dt.date.month;
-  clockDay = dt.date.date;
-  clockHour = dt.time.hours;
-  clockMinute = dt.time.minutes;
 }
 
 void openClock() {
@@ -398,7 +402,7 @@ void applyClock(ClockControl control) {
 
 void readRtc() {
   m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
-  if (!dt.date.isValid() || !dt.time.isValid() || dt.date.year < 2024) {
+  if (!rtcTrusted(dt)) {
     return;
   }
   clockYear = dt.date.year;
