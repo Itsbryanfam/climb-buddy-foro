@@ -670,7 +670,12 @@ namespace fuzz
     }
     if (thenPull(b)) { return relabels(b, a.progress.ymd) ? "relabels" : "rollovers"; }
     bool undoWasOpen = current.undoSavedBefore && startMs - current.undoSinceBefore < kUndoMs;
-    if (undoWasOpen && thenPull(current.undoBefore)) { return current.undoBefore.progress.ymd == b.progress.ymd ? "undos" : "undos-across-days"; }
+    if (undoWasOpen && thenPull(current.undoBefore))
+    {
+      check("undo-same-day", touchDay == 0 || current.undoBefore.progress.ymd == touchDay,
+            [&] { return str("an undo on day %d brought back day %d", touchDay, current.undoBefore.progress.ymd); });
+      return "undos";
+    }
     if (thenPull(closedSummary(b))) { return "summary-closes"; }
     check("documented-change", false, [&] {
       return str("%s -> %s matches no log, undo (window %s), or summary close, with %s", describe(b).c_str(), describe(a).c_str(),
