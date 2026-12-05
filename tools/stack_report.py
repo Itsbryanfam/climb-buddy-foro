@@ -231,7 +231,7 @@ def main():
             mark = "" if f.qualifier == "static" else f"  [{f.qualifier}]"
             print(f"  {f.frame:>6} {running:>6}  {clip(f.name)}  {short(f.loc)}{mark}")
 
-    print(f"\nHeadroom: {stack} - {worst} = {stack - worst} bytes ({100 * worst // stack}% of the stack used)")
+    print(f"\nHeadroom: {stack} - {worst} = {stack - worst} bytes ({100 * worst / stack:.1f}% of the stack used)")
 
     print("\nTen largest frames reachable from setup() or loop():")
     for t in sorted(reachable, key=lambda t: (-funcs[t].frame, funcs[t].name))[:10]:
