@@ -74,7 +74,7 @@ World world = {};
 int characterIndex = 0;
 
 inline int petSlot(int climber) {
-  return 0;
+  return kPetPerClimber ? climber : 0;
 }
 
 inline Pet &pet() {
@@ -153,20 +153,33 @@ inline int applyLog(Pet &p, LogKind kind, int today) {
   return got;
 }
 
+// Moves the pet's day to another date without a day passing. A pet is born
+// on the first date it gets.
+inline void relabel(Pet &p, int ymd) {
+  if (p.growth.bornYmd == 0) {
+    p.growth.bornYmd = ymd;
+  }
+  p.progress.ymd = ymd;
+}
+
+// How the days since a pet's saved day went. The pet of a climber who is
+// not shown is paused, so its days away pass without decay.
+enum class Gap { Lived, Paused };
+
 // Drop happiness for each day that passed with nothing logged.
 // A protected day (any log, including rest) does not decay.
-// With no saved day, or one later than today, no real day has passed, so
+// With no saved day, or one not before today, no real day has passed, so
 // today keeps the saved progress.
-inline void rollToToday(Pet &p, int today) {
+inline void rollToToday(Pet &p, int today, Gap gap = Gap::Lived) {
   Progress &day = p.progress;
-  if (today == 0 || today == day.ymd) {
+  if (today == 0) {
     return;
   }
-  if (day.ymd == 0 || today < day.ymd) {
-    day.ymd = today;
+  if (day.ymd == 0 || today <= day.ymd) {
+    relabel(p, today);
     return;
   }
-  int decayDays = daysBetween(day.ymd, today);
+  int decayDays = gap == Gap::Lived ? daysBetween(day.ymd, today) : 0;
   if (day.protectedDay && decayDays > 0) {
     decayDays -= 1;
   }
@@ -178,5 +191,5 @@ inline void rollToToday(Pet &p, int today) {
   }
   traceLine("day from=%d to=%d decay_days=%d happy=%d", day.ymd, today, decayDays, p.happiness);
   day = {};
-  day.ymd = today;
+  relabel(p, today);
 }
