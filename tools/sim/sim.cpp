@@ -166,7 +166,7 @@ namespace sim
         tap("attempt"), label("attempt"), wait(5000),
         tap("send"), label("send"), wait(1500), shot("send"), wait(4500),
         label("idle-happy"), wait(6000), shot("happy"),
-        tap("scene-left"), label("attempt"), wait(4000),
+        tap("attempt"), label("attempt"), wait(4000),
         tap("log"), label("log"), wait(800), shot("log"),
         tap("log.warmup"), label("boost"), wait(2000),
         tap("log"), label("log"), wait(500),
