@@ -764,7 +764,12 @@ namespace fuzz
   {
     Snapshot now = {happiness, progress, session};
     checkState(now);
-    if (const char *change = checkChange(current.before, now, startMs)) { current.tally[change] += 1; }
+    // The board stops at a power cut, so what this loop did after it never happened;
+    // cut-keeps-a-whole-save and the boot check judge what flash kept.
+    if (!sim::nvsCut)
+    {
+      if (const char *change = checkChange(current.before, now, startMs)) { current.tally[change] += 1; }
+    }
     const char *seen = view();
     if (strcmp(seen, current.view) != 0) { current.tally[std::string("views-") + seen] += 1; }
     current.view = seen;
