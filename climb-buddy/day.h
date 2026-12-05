@@ -192,8 +192,13 @@ inline void rollToToday(int &happiness, Progress &progress, int today) {
   progress.rest = 0;
 }
 
+// A log earns what fits under both the daily cap and 100, and only that
+// counts toward TODAY.
 inline int applyGain(int &happiness, Progress &progress, int want) {
   int room = kDailyCap - progress.gained;
+  if (room > 100 - happiness) {
+    room = 100 - happiness;
+  }
   if (room < 0) {
     room = 0;
   }
@@ -201,9 +206,6 @@ inline int applyGain(int &happiness, Progress &progress, int want) {
     want = room;
   }
   happiness += want;
-  if (happiness > 100) {
-    happiness = 100;
-  }
   progress.gained += want;
   progress.protectedDay = true;
   return want;
