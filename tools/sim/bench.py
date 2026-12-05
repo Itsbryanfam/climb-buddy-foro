@@ -25,7 +25,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,6 +41,7 @@ FIELDS = (
     ("spi_busy_pct", "SPI busy %", "%.1f"),
     ("mips", "CPU Minstr/s", "%.1f"),
 )
+ScreenFrame = namedtuple("ScreenFrame", "t_ms hash label")
 
 
 def sketch_dir(ref, work):
@@ -92,7 +93,7 @@ def summarize(frames, segments):
     }
 
 
-def callgrind(sim, scenarios, work):
+def instructions_by_label(sim, scenarios, work):
     totals = defaultdict(int)
     cg = Path(work) / "callgrind"
     cg.mkdir(parents=True, exist_ok=True)
@@ -163,7 +164,7 @@ def run(args):
         segments = read_csv(out / "segments.csv")
         taps = read_csv(out / "taps.csv")
         scenarios = sorted({s["scenario"] for s in segments})
-        instructions = callgrind(sim, scenarios, work) if args.cpu else {}
+        instructions = instructions_by_label(sim, scenarios, work) if args.cpu else {}
 
     labels = sorted({s["label"] for s in segments})
     summary = {
@@ -211,17 +212,17 @@ def print_table(summary):
           % (taps["count"], taps["no_response"], taps["median_ms"], taps["max_ms"]))
 
 
-def screens(sim, out):
+def screen_frames_by_scenario(sim, out):
     subprocess.run([str(sim), "--out", str(out), "--fixed-step", "--all"], check=True)
-    timeline = defaultdict(list)
+    frames = defaultdict(list)
     for f in read_csv(Path(out) / "frames.csv"):
-        timeline[f["scenario"]].append((int(f["t_ms"]), f["hash"], f["label"]))
-    return timeline
+        frames[f["scenario"]].append(ScreenFrame(int(f["t_ms"]), f["hash"], f["label"]))
+    return frames
 
 
-def on_glass(timeline, t):
-    i = bisect.bisect_right(timeline, (t, "\uffff"))
-    return timeline[i - 1][1] if i else None
+def hash_on_screen_at(frames, t):
+    i = bisect.bisect_right(frames, t, key=lambda frame: frame.t_ms)
+    return frames[i - 1].hash if i else None
 
 
 def parity(args):
@@ -234,16 +235,16 @@ def parity(args):
             subprocess.run([str(HERE / "build.sh"), str(sketch)], check=True, env=env, stdout=subprocess.DEVNULL)
             out = Path(work) / ("out-" + side)
             out.mkdir()
-            sides.append(screens(HERE / "build" / ("parity-" + side) / "sim", out))
+            sides.append(screen_frames_by_scenario(HERE / "build" / ("parity-" + side) / "sim", out))
     a, b = sides
     instants = 0
     mismatches = []
     for scenario in sorted(set(a) | set(b)):
-        times = sorted({t for t, _h, _l in a.get(scenario, [])} | {t for t, _h, _l in b.get(scenario, [])})
-        labels = {t: l for t, _h, l in a.get(scenario, []) + b.get(scenario, [])}
+        times = sorted({f.t_ms for f in a.get(scenario, []) + b.get(scenario, [])})
+        labels = {f.t_ms: f.label for f in a.get(scenario, []) + b.get(scenario, [])}
         for t in times:
             instants += 1
-            if on_glass(a.get(scenario, []), t) != on_glass(b.get(scenario, []), t):
+            if hash_on_screen_at(a.get(scenario, []), t) != hash_on_screen_at(b.get(scenario, []), t):
                 mismatches.append((scenario, t, labels[t]))
     print("parity: %d instants compared, %d differ" % (instants, len(mismatches)))
     for scenario, t, label in mismatches[:12]:
