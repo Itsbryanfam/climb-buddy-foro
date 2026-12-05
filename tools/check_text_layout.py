@@ -221,9 +221,33 @@ def check_log_sheet(name):
     inside((total_left + gx0, total_top + gy0, total_left + gx1, total_top + gy1), band, PAD, "TODAY total")
 
 
+UNDO_CHIP = (252, 24, 64, 36)
+UNDO_LINE_W = 36
+
+
+def check_undo_chip():
+    """UNDO over its draining line, both inside the chip's border and centered."""
+    x, y, w, h = UNDO_CHIP
+    inner = (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN)
+    label_top = y + BTN + 4
+    line_top = label_top + CAP + 4
+    check_centered("UNDO chip label", (inner[0], label_top, inner[2], CAP), "UNDO", pad=0)
+    left = inner[0] + (inner[2] - advance("UNDO")) // 2
+    gx0, gy0, gx1, gy1 = glyph_box("UNDO")
+    inside((left + gx0, label_top + gy0, left + gx1, label_top + gy1), inner, PAD, "UNDO chip label")
+    # The drop shadow adds 1px under the ink.
+    if line_top - (label_top + gy1 + 1) < 3:
+        fail("UNDO chip line is closer than 3px to its label")
+    line_x = x + (w - UNDO_LINE_W) // 2
+    inside((line_x, line_top, line_x + UNDO_LINE_W, line_top + 2), inner, PAD, "UNDO chip line")
+    if UNDO_CHIP[0] + UNDO_CHIP[2] > 320 - 4 or UNDO_CHIP[1] < 20 + 4:
+        fail("UNDO chip is not 4px inside the scene's top right")
+
+
 def check_targets():
     """Every touch target, as the sketch hit-tests it, is at least MIN_TARGET_H tall."""
     targets = {
+        "UNDO chip": UNDO_CHIP[3],
         "bottom buttons": 240 - 200,
         "clock + and -": 40,
         "clock SAVE and CANCEL": 180 - 2 * PANEL - 3 * 40,
@@ -374,6 +398,7 @@ def main():
     for name in NAMES:
         check_character(name)
     check_select()
+    check_undo_chip()
     check_targets()
     if failures:
         print("text layout: %d problem(s)" % len(failures))
