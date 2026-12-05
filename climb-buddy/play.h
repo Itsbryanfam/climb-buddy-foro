@@ -142,6 +142,23 @@ Actor placeActor(const ArtFrame &frame, int centerX, int anchorY, bool flip, boo
   return {frame.pixels, centerX - (kSpriteW / 2), kSceneTop + top, flip};
 }
 
+Actor stepActor(const Step &step, uint32_t now) {
+  return placeActor(clipFrame(*step.clip, now), step.x, step.y, step.flip, step.hang);
+}
+
+// Poses change on the tick. The spot slides from this step's spot to the
+// next one's over the tick, and holds on the last step of a script.
+Actor scriptActor(const Character &who, int whoIndex, const Step &step, uint32_t elapsed, uint32_t now) {
+  Actor from = stepActor(step, now);
+  Step next;
+  if (!actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs) + 1, next)) {
+    return from;
+  }
+  Actor to = stepActor(next, now);
+  int part = (int)(elapsed % kTickMs);
+  return {from.pixels, mix(from.x, to.x, part, kTickMs), mix(from.y, to.y, part, kTickMs), from.flip};
+}
+
 Rect actorRect(const Actor &actor) {
   if (!actor.pixels) {
     return kNoRect;
@@ -149,9 +166,10 @@ Rect actorRect(const Actor &actor) {
   return {actor.x, actor.y, kSpriteW, kSpriteH};
 }
 
-// A heart, confetti, rain, or a zzz, in screen coordinates. t is the
-// confetti frame, the rain tick, or the zzz bob. An effect that is off is
-// all zero, so it compares equal to any other effect that is off.
+// A heart, confetti, rain, or a zzz, in screen coordinates. t is the ms
+// since the cheer began for confetti, the ms into the rain loop, or the zzz
+// bob. An effect that is off is all zero, so it compares equal to any other
+// effect that is off.
 struct Effect {
   bool on;
   int x;
@@ -180,59 +198,82 @@ Rect heartRect(const Effect &heart) {
 
 const int kConfettiDots = 22;
 
-// Top-left corner of each 2x2 dot, in screen coordinates.
-void confettiDots(int centerX, int feetY, int tick, int xs[], int ys[]) {
+// Top-left corner of each 2x2 dot, in screen coordinates, t ms into the cheer.
+void confettiDots(int centerX, int feetY, int t, int xs[], int ys[]) {
   uint32_t rng = 3;
   for (int i = 0; i < kConfettiDots; i++) {
     rng = rng * 1664525u + 1013904223u;
     int ang = (int)(rng % 140) - 160;
     rng = rng * 1664525u + 1013904223u;
     int speed = 3 + (int)(rng % 3);
-    xs[i] = centerX + (ang * speed * tick) / 80;
-    ys[i] = kSceneTop + (feetY - 30) + ((ang > 0 ? ang : -ang) * speed * tick) / 220 + (tick * tick) / 5;
+    xs[i] = centerX + (ang * speed * t) / (80 * kTickMs);
+    ys[i] = kSceneTop + (feetY - 30) + ((ang > 0 ? ang : -ang) * speed * t) / (220 * kTickMs) + (t * t) / (5 * kTickMs * kTickMs);
   }
 }
 
-void drawConfetti(M5Canvas &canvas, int centerX, int feetY, int tick) {
+void drawConfetti(M5Canvas &canvas, int centerX, int feetY, int t) {
   uint16_t colors[] = {
     rgb565(255, 214, 90), rgb565(255, 120, 140), rgb565(120, 210, 255),
     rgb565(150, 235, 130), rgb565(255, 255, 255)
   };
   int xs[kConfettiDots];
   int ys[kConfettiDots];
-  confettiDots(centerX, feetY, tick, xs, ys);
+  confettiDots(centerX, feetY, t, xs, ys);
   for (int i = 0; i < kConfettiDots; i++) {
     canvas.fillRect(xs[i], ys[i], 2, 2, colors[i % 5]);
   }
 }
 
-Rect confettiRect(const Effect &confetti) {
-  if (!confetti.on) {
+// Every dot moves each paint, so each dot gets its own rect: where it was
+// and where it is now.
+void confettiRects(const Effect &was, const Effect &now, Rect rects[]) {
+  int wasX[kConfettiDots];
+  int wasY[kConfettiDots];
+  int nowX[kConfettiDots];
+  int nowY[kConfettiDots];
+  confettiDots(was.x, was.y, was.t, wasX, wasY);
+  confettiDots(now.x, now.y, now.t, nowX, nowY);
+  for (int i = 0; i < kConfettiDots; i++) {
+    Rect before = was.on ? Rect{wasX[i], wasY[i], 2, 2} : kNoRect;
+    Rect after = now.on ? Rect{nowX[i], nowY[i], 2, 2} : kNoRect;
+    rects[i] = unionRect(before, after);
+  }
+}
+
+const int kRainDrops = 36;
+// Each drop falls a whole number of rows per tick and wraps every 190 rows,
+// so after 190 ticks every drop is back where it started.
+const uint32_t kRainLoopMs = 190 * kTickMs;
+
+// Top of drop i's shade line, t ms into the rain loop.
+void rainDrop(int i, int t, int &x, int &y) {
+  x = (i * 37 + 11) % 340 - 10;
+  y = kSceneTop + (i * 53 + t * (9 + (i % 4)) / kTickMs) % 190 - 6;
+}
+
+Rect dropRect(const Effect &rain, int i) {
+  if (!rain.on) {
     return kNoRect;
   }
-  int xs[kConfettiDots];
-  int ys[kConfettiDots];
-  confettiDots(confetti.x, confetti.y, confetti.t, xs, ys);
-  Rect box = kNoRect;
-  for (int i = 0; i < kConfettiDots; i++) {
-    box = unionRect(box, {xs[i], ys[i], 2, 2});
-  }
-  return box;
+  int x, y;
+  rainDrop(i, rain.t, x, y);
+  return {x - 2, y, 4, 7};
 }
 
-// Every drop moves at each tick, so rain covers the whole scene.
-Rect rainRect(const Effect &rain) {
-  return rain.on ? kSceneRect : kNoRect;
-}
-
-void drawRain(M5Canvas &canvas, uint32_t tick) {
+// Each paint redraws one small rect per drop, so only the drops that reach
+// into the clip are drawn.
+void drawRain(M5Canvas &canvas, int t) {
   uint16_t drop = rgb565(214, 226, 242);
   uint16_t shade = rgb565(70, 80, 96);
-  for (int i = 0; i < 36; i++) {
-    int x = (i * 37 + 11) % 340 - 10;
-    int y = (int)((i * 53 + tick * (9 + (i % 4))) % 190) - 6;
-    int sx = x;
-    int sy = kSceneTop + y;
+  int32_t cx, cy, cw, ch;
+  canvas.getClipRect(&cx, &cy, &cw, &ch);
+  Rect clip = {cx, cy, cw, ch};
+  for (int i = 0; i < kRainDrops; i++) {
+    int sx, sy;
+    rainDrop(i, t, sx, sy);
+    if (rectEmpty(clipRect({sx - 2, sy, 4, 7}, clip))) {
+      continue;
+    }
     canvas.drawLine(sx, sy, sx - 2, sy + 6, shade);
     canvas.drawLine(sx + 1, sy, sx - 1, sy + 6, drop);
   }
@@ -895,10 +936,10 @@ struct Scene {
 void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   const Character &who = kCharacters[whoIndex];
   int mood = moodFromHappiness(happiness);
-  int frameNo = (int)((now - gActStart) / kTickMs);
+  uint32_t elapsed = now - gActStart;
   Step step = {};
   step.clip = &who.happy;
-  bool acting = (gAct == kActTry || gAct == kActClimb) && actionStep(who, whoIndex, gAct, frameNo, step);
+  bool acting = (gAct == kActTry || gAct == kActClimb) && actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs), step);
 
   bool sending = gAct != kActIdle;
   scene.backdrop = who.backgrounds[sending ? kMoodHappy : mood];
@@ -906,42 +947,28 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   int x = who.homeX;
   int anchor = who.homeFeet;
   bool flip = false;
-  bool hang = false;
   const ArtClip *clip = &who.happy;
-  bool showHeart = false;
-  bool showConfetti = false;
 
   if (gAct == kActRest) {
-    x = who.homeX;
-    anchor = who.homeFeet;
     clip = &who.okay;
   } else if (gAct == kActBoost) {
-    int hop = ((now - gActStart) / 120) % 2 ? 6 : 0;
-    x = who.homeX;
-    anchor = who.homeFeet - hop;
+    anchor -= (int)(sinf(3.1415926f * (elapsed % 240) / 240.0f) * 6.0f);
     clip = &who.happyHop;
-  } else if (acting) {
-    x = step.x;
-    anchor = step.y;
-    flip = step.flip;
-    hang = step.hang;
-    clip = step.clip;
-    showConfetti = step.confetti;
-  } else {
-    idlePlace(who, mood, now, x, anchor, flip, clip);
-    showHeart = mood == kMoodHappy && (tickOf(now) % 16) >= 8 && (tickOf(now) % 16) <= 13;
+  } else if (!acting) {
+    idlePlace(who, mood, elapsed, x, anchor, flip, clip);
+    int beat = (int)(now % 2000);
+    if (mood == kMoodHappy && beat >= 1000 && beat < 1750) {
+      int rise = (beat - 1000) * 2 / kTickMs;
+      scene.heart = {true, x + 12, kSceneTop + who.homeFeet - who.heartLift - rise, 0};
+    }
   }
 
-  scene.actor = placeActor(clipFrame(*clip, now), x, anchor, flip, hang);
+  scene.actor = acting ? scriptActor(who, whoIndex, step, elapsed, now) : placeActor(clipFrame(*clip, now), x, anchor, flip, false);
   if (gAct == kActIdle && mood == kMoodSad) {
-    scene.rain = {true, 0, 0, (int)(now / kTickMs)};
+    scene.rain = {true, 0, 0, (int)(now % kRainLoopMs)};
   }
-  if (showHeart) {
-    int rise = (tickOf(now) % 16) - 8;
-    scene.heart = {true, x + 12, kSceneTop + who.homeFeet - who.heartLift - rise * 2, 0};
-  }
-  if (showConfetti) {
-    scene.confetti = {true, x, anchor, frameNo};
+  if (acting && step.cheer >= 0) {
+    scene.confetti = {true, who.topX, who.topFeet, step.cheer * kTickMs + (int)(elapsed % kTickMs)};
   }
   if (gAct == kActRest) {
     scene.zzz = {true, x + 18, kSceneTop + who.homeFeet - 70, (int)((now / 120) % 6)};
@@ -1121,6 +1148,17 @@ void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn, int d
   }
 }
 
+// True when the canvas clip sits between the bars and clear of an open
+// panel, so the bars and the panel would draw nothing in it.
+bool clipInPlayfield(M5Canvas &canvas, const Scene &scene) {
+  int32_t x, y, w, h;
+  canvas.getClipRect(&x, &y, &w, &h);
+  Rect clip = {x, y, w, h};
+  bool inScene = y >= kSceneTop && y + h <= kButtonY;
+  bool underPanel = scene.overlay.kind != kOverlayNone && !rectEmpty(clipRect(clip, kPanelRect));
+  return inScene && !underPanel;
+}
+
 void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.screen != kSelectOff) {
     drawSelect(canvas, scene.hop, scene.infoIndex, scene.canReturn, scene.caveDown);
@@ -1148,6 +1186,9 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.undo.on) {
     drawChip(canvas, scene.who, scene.undo);
   }
+  if (clipInPlayfield(canvas, scene)) {
+    return;
+  }
   const StatusBar &status = scene.status;
   drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
@@ -1163,8 +1204,9 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
 }
 
 // The screen area one paint redraws. Overlapping rects merge, and past
-// kDamageCap they all collapse into their bounding box.
-const int kDamageCap = 8;
+// kDamageCap they all collapse into their bounding box. Every rain drop and
+// confetti dot has its own rect, so the cap leaves room for all of them.
+const int kDamageCap = 64;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -1301,13 +1343,19 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
       addMoved(damage, now, actorRect(was.actor), actorRect(now.actor));
     }
     if (!sameEffect(was.rain, now.rain)) {
-      addMoved(damage, now, rainRect(was.rain), rainRect(now.rain));
+      for (int i = 0; i < kRainDrops; i++) {
+        addMoved(damage, now, dropRect(was.rain, i), dropRect(now.rain, i));
+      }
     }
     if (!sameEffect(was.heart, now.heart)) {
       addMoved(damage, now, heartRect(was.heart), heartRect(now.heart));
     }
     if (!sameEffect(was.confetti, now.confetti)) {
-      addMoved(damage, now, confettiRect(was.confetti), confettiRect(now.confetti));
+      Rect dots[kConfettiDots];
+      confettiRects(was.confetti, now.confetti, dots);
+      for (int i = 0; i < kConfettiDots; i++) {
+        addSceneDamage(damage, now, dots[i]);
+      }
     }
     if (!sameEffect(was.zzz, now.zzz)) {
       addMoved(damage, now, zzzRect(was.zzz), zzzRect(now.zzz));

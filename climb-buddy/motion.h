@@ -1,15 +1,16 @@
 #pragma once
 
-// Where the climber is and which pose it holds, frame by frame: idle
-// pacing for each mood, and the scripted attempt, send, rest, and boost.
-// Poses are swapped on a timer. That looks a little stiff until more
-// frames are added. See "Adding frames" in the README.
+// Where the climber is and which pose it holds: idle pacing for each mood,
+// and the scripted attempt, send, rest, and boost. Poses change on the
+// 125 ms tick, as pixel art does, and positions move every paint. See
+// "Adding frames" in the README.
 
 #include <math.h>
 #include <M5Unified.h>
 #include "characters.h"
 
 const int kTickMs = 125;
+const uint32_t kHopMs = 4 * kTickMs;
 const uint32_t kClimbMs = 14 * kTickMs;
 const uint32_t kCheerMs = 18 * kTickMs;
 const uint32_t kTryMs = 500;
@@ -24,12 +25,20 @@ const int kActBoost = 5;
 int gAct = kActIdle;
 uint32_t gActStart = 0;
 
-int tickOf(uint32_t now) {
-  return (int)((now / kTickMs) % 32);
+// How far round its 4 s walk the climber is, `ms` into idle, in turns. The
+// walk starts at home, where every act but a send leaves the climber.
+float pacePhase(const Character &who, uint32_t ms) {
+  float start = 0.0f;
+  if (!who.paceInPlace) {
+    float home = (float)(who.homeX - who.paceA) / (float)(who.paceB - who.paceA);
+    start = acosf(1.0f - 2.0f * home) / 6.2831853f;
+  }
+  return (ms % 4000) / 4000.0f + start;
 }
 
-void idlePlace(const Character &who, int mood, uint32_t now, int &x, int &feet, bool &flip, const ArtClip *&clip) {
-  int tick = tickOf(now);
+// Idle placement `ms` after the climber went idle.
+void idlePlace(const Character &who, int mood, uint32_t ms, int &x, int &feet, bool &flip, const ArtClip *&clip) {
+  int tick = (int)((ms / kTickMs) % 32);
   flip = false;
   x = who.homeX;
   feet = who.homeFeet;
@@ -46,9 +55,9 @@ void idlePlace(const Character &who, int mood, uint32_t now, int &x, int &feet, 
   }
   if (mood == kMoodOkay) {
     if (who.okayStyle == 1) {
-      float phase = (now % 4000) / 4000.0f;
+      float phase = pacePhase(who, ms);
       float wave = 0.5f - 0.5f * cosf(phase * 6.2831853f);
-      x = who.paceA + (int)((who.paceB - who.paceA) * wave);
+      x = who.paceA + (int)((who.paceB - who.paceA) * wave + 0.5f);
       flip = sinf(phase * 6.2831853f) <= 0.0f;
       clip = ((tick / 2) % 2) ? &who.okayAlt : &who.okay;
       return;
@@ -65,19 +74,19 @@ void idlePlace(const Character &who, int mood, uint32_t now, int &x, int &feet, 
     return;
   }
 
-  float phase = (now % 4000) / 4000.0f;
+  float phase = pacePhase(who, ms);
   float wave = 0.5f - 0.5f * cosf(phase * 6.2831853f);
   bool movingRight = sinf(phase * 6.2831853f) > 0.0f;
   if (who.paceInPlace) {
     int sway = who.hopTenths < 10 ? 4 : 10;
     x = who.homeX + (int)(sway * sinf(phase * 6.2831853f));
   } else {
-    x = who.paceA + (int)((who.paceB - who.paceA) * wave);
+    x = who.paceA + (int)((who.paceB - who.paceA) * wave + 0.5f);
     // Dusty's drawing faces left. Kip's faces right. Both turn toward the way they walk.
     flip = who.facesLeft ? movingRight : !movingRight;
   }
   int hopPhase = tick % 4;
-  float hop = fabsf(sinf(3.1415926f * hopPhase / 4.0f)) * 7.0f * who.hopTenths / 10.0f;
+  float hop = sinf(3.1415926f * (ms % kHopMs) / kHopMs) * 7.0f * who.hopTenths / 10.0f;
   feet = who.homeFeet - (int)hop;
   clip = (hopPhase == 1 || hopPhase == 2) ? &who.happyHop : &who.happy;
 }
@@ -87,7 +96,7 @@ struct Step {
   int y;
   bool flip;
   bool hang;
-  bool confetti;
+  int cheer; // ticks into the cheer on top, -1 before it
   const ArtClip *clip;
 };
 
@@ -125,7 +134,7 @@ void goatHop(const Character &who, int step, int steps, int arc, int ax, int ay,
   }
   out.flip = bx < ax;
   out.hang = false;
-  out.confetti = false;
+  out.cheer = -1;
   out.clip = goatHopClip(who, step, steps);
 }
 
@@ -133,7 +142,7 @@ void goatHop(const Character &who, int step, int steps, int arc, int ax, int ay,
 bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &out) {
   out.flip = false;
   out.hang = false;
-  out.confetti = false;
+  out.cheer = -1;
   int sx = who.homeX;
   int sy = who.homeFeet;
 
@@ -156,8 +165,8 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       return true;
     }
     frame -= 7;
-    if (frame < 6) {
-      out.x = mix(climbX(who, 0), sx + 20, frame, 5);
+    if (frame < 8) {
+      out.x = mix(climbX(who, 0), sx, frame, 7);
       out.y = sy;
       out.flip = true;
       out.clip = frame < 3 ? &who.sad : &who.okay;
@@ -212,8 +221,8 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       return true;
     }
     frame -= 6;
-    if (frame < 6) {
-      out.x = mix(climbX(who, 1) - 12, sx + 20, frame, 5);
+    if (frame < 9) {
+      out.x = mix(climbX(who, 1) - 12, sx, frame, 8);
       out.y = sy;
       out.clip = frame < 3 ? &who.sad : &who.okay;
       return true;
@@ -345,7 +354,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
       out.clip = &who.sendCheer;
-      out.confetti = true;
+      out.cheer = frame;
       return true;
     }
     return false;
@@ -404,7 +413,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
       out.clip = &who.sendCheer;
-      out.confetti = true;
+      out.cheer = frame;
       return true;
     }
     return false;
@@ -443,13 +452,20 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
       out.clip = &who.cheer2;
-      out.confetti = true;
+      out.cheer = frame;
       return true;
     }
     return false;
   }
 
   if (whoIndex == 2 && act == kActClimb) {
+    if (frame < 6) {
+      out.x = mix(sx, climbX(who, 0), frame, 6);
+      out.y = mix(sy, climbY(who, 0), frame, 6) - ((frame % 2) ? 3 : 0);
+      out.clip = (frame % 2) ? &who.happyHop : &who.happy;
+      return true;
+    }
+    frame -= 6;
     if (frame < 14) {
       float u = frame / 13.0f * (who.climbPoints - 1);
       int index = (int)u;
@@ -469,7 +485,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
       out.clip = &who.sendCheer;
-      out.confetti = true;
+      out.cheer = frame;
       return true;
     }
     return false;
@@ -478,15 +494,16 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
   return false;
 }
 
-// Ends an attempt or send whose script ran out, and a rest or boost after 1.2 s.
+// Ends an attempt or send whose script ran out, and a rest or boost after
+// 1.2 s. Idle then counts from `now`.
 void settleAction(int whoIndex, uint32_t now) {
   Step step;
   int frame = (int)((now - gActStart) / kTickMs);
-  if ((gAct == kActTry || gAct == kActClimb) && !actionStep(kCharacters[whoIndex], whoIndex, gAct, frame, step)) {
+  bool scriptOver = (gAct == kActTry || gAct == kActClimb) && !actionStep(kCharacters[whoIndex], whoIndex, gAct, frame, step);
+  bool restOver = (gAct == kActRest || gAct == kActBoost) && now - gActStart > 1200;
+  if (scriptOver || restOver) {
     gAct = kActIdle;
-  }
-  if ((gAct == kActRest || gAct == kActBoost) && now - gActStart > 1200) {
-    gAct = kActIdle;
+    gActStart = now;
   }
 }
 
@@ -515,4 +532,5 @@ void beginSend() {
 
 void cancelAction() {
   gAct = kActIdle;
+  gActStart = millis();
 }
