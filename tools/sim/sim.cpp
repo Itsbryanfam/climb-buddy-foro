@@ -30,6 +30,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -233,7 +234,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery };
 
   struct Action
   {
@@ -276,6 +277,8 @@ namespace sim
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
   Action expectText(const char *text) { return {Op::ExpectText, 0, text}; }
   Action expectNoText(const char *text) { return {Op::ExpectNoText, 0, text}; }
+  // Drawn but faded, like a button that does nothing right now.
+  Action expectDimmedText(const char *text) { return {Op::ExpectDimmedText, 0, text}; }
   Action expectNvs(const char *key, int value) { return {Op::ExpectNvs, 0, key, nullptr, {value}}; }
   Action expectPixel(int x, int y, int r, int g, int b) { return {Op::ExpectPixel, 0, nullptr, nullptr, {x, y, r, g, b}}; }
   // Some pixel in the box has the color. Moving things are checked this way,
@@ -910,12 +913,52 @@ namespace qa
     return shown * 2 > ink;
   }
 
-  std::vector<std::string> rows(const std::vector<Printed> &runs)
+  // Drawn in the last paint, not in its own color, yet still readable: most of
+  // its ink differs from the commonest other pixel in its cell, so the label is
+  // faded rather than covered or gone.
+  bool inkDimmed(const Printed &run)
+  {
+    if (inkShows(run)) { return false; }
+    const lgfx::GFXfont &font = sim::layoutFont;
+    int top = run.y;
+    int bottom = run.y + 8 * run.scale;
+    std::set<std::pair<int, int>> inked;
+    int cursor = run.x;
+    for (char c : run.text)
+    {
+      const lgfx::GFXglyph &g = font.glyph[(uint8_t)c - font.first];
+      for (int bit = 0; bit < g.width * g.height; ++bit)
+      {
+        if (!(font.bitmap[g.bitmapOffset + bit / 8] & (0x80 >> (bit % 8)))) { continue; }
+        inked.insert({cursor + (g.xOffset + bit % g.width) * run.scale, run.y + (8 + g.yOffset + bit / g.width) * run.scale});
+      }
+      cursor += g.xAdvance * run.scale;
+    }
+    std::map<uint16_t, int> others;
+    for (int y = std::max(top, 0); y < std::min(bottom, sim::Panel::kH); ++y)
+    {
+      for (int x = std::max(run.x, 0); x < std::min(run.end, sim::Panel::kW); ++x)
+      {
+        if (!inked.count({x, y})) { others[M5.Display.panel.rgb565At(x, y)] += 1; }
+      }
+    }
+    if (others.empty() || inked.empty()) { return false; }
+    uint16_t background = std::max_element(others.begin(), others.end(), [](const auto &a, const auto &b) { return a.second < b.second; })->first;
+    int differs = 0;
+    for (const auto &p : inked)
+    {
+      bool on = p.first >= 0 && p.second >= 0 && p.first < sim::Panel::kW && p.second < sim::Panel::kH;
+      differs += on && M5.Display.panel.rgb565At(p.first, p.second) != background;
+    }
+    return differs * 2 > (int)inked.size();
+  }
+
+  std::vector<std::string> rows(const std::vector<Printed> &runs, bool (*kept)(const Printed &) = inkShows)
   {
     std::vector<Printed> labels;
     for (const Printed &run : layout::withoutShadows(runs))
     {
-      if (inkShows(run)) { labels.push_back(run); }
+      if (kept(run)) { labels.push_back(run); }
     }
     std::stable_sort(labels.begin(), labels.end(), [](const Printed &a, const Printed &b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     std::vector<std::string> out;
@@ -927,9 +970,9 @@ namespace qa
     return out;
   }
 
-  bool shows(const std::vector<Printed> &screen, const std::string &text)
+  bool shows(const std::vector<Printed> &screen, const std::string &text, bool (*kept)(const Printed &) = inkShows)
   {
-    for (const std::string &row : rows(screen))
+    for (const std::string &row : rows(screen, kept))
     {
       for (size_t at = row.find(text); at != std::string::npos; at = row.find(text, at + 1))
       {
@@ -987,6 +1030,11 @@ namespace qa
       snprintf(want, sizeof(want), "%s(\"%s\")", a.op == Op::ExpectText ? "expectText" : "expectNoText", a.arg);
       ok = shows(rec.screen, a.arg) == (a.op == Op::ExpectText);
     }
+    else if (a.op == Op::ExpectDimmedText)
+    {
+      snprintf(want, sizeof(want), "expectDimmedText(\"%s\")", a.arg);
+      ok = shows(rec.screen, a.arg, inkDimmed);
+    }
     else if (a.op == Op::ExpectNvs)
     {
       snprintf(want, sizeof(want), "expectNvs(\"%s\", %d)", a.arg, a.n[0]);
@@ -1018,6 +1066,8 @@ namespace qa
     if (!saw.empty()) { printf("  saw %s\n", saw.c_str()); }
     printf("  on screen at %u ms:\n", sim::clockMs);
     for (const std::string &row : rows(rec.screen)) { printf("    %s\n", row.c_str()); }
+    printf("  dimmed:\n");
+    for (const std::string &row : rows(rec.screen, inkDimmed)) { printf("    %s\n", row.c_str()); }
     printf("  nvs");
     for (const auto &entry : sim::nvs()["climb-buddy"]) { printf(" %s=%s", entry.first.c_str(), storedValue(entry.first.c_str()).c_str()); }
     printf("\n  saved");
