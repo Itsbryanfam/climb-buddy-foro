@@ -673,7 +673,24 @@ std::vector<Scenario> qaCases(void)
       wait(500), expectBacklight(day), daySky, expectNoText("Z"),
     }},
   });
-  for (const std::vector<Scenario> *more : {&sleep, &noSleep, &nights, &noNight})
+  // The lens of the headlamp, a color no art uses.
+  const Action lens = expectColorIn(0, 20, 320, 180, 255, 236, 150);
+  std::vector<Scenario> headlamp = requiring(kHeadlamp, {
+    {"a-send-at-night-is-climbed-in-a-headlamp", kipAt2300, {
+      wait(500), tap("send"), wait(800), lens, shot("headlamp-send"), wait(500), lens,
+    }},
+    {"an-attempt-at-night-wears-the-headlamp-too", kipAt2300, {
+      wait(500), tap("attempt"), wait(300), lens, shot("headlamp-attempt"),
+    }},
+  });
+  std::vector<Scenario> everyLamp;
+  for (int c = 0; kHeadlamp && c < 4; ++c)
+  {
+    everyLamp.push_back({std::string("every-climber-climbs-at-night-in-a-headlamp-") + kNames[c], {c, 50, true, 0, 0, {2026, 12, 4, 23, 0}}, {
+      wait(500), shot("asleep"), tap("send"), wait(800), lens, shot("send"), wait(12000), tap("attempt"), wait(400), lens, shot("attempt"),
+    }});
+  }
+  for (const std::vector<Scenario> *more : {&sleep, &noSleep, &nights, &noNight, &headlamp, &everyLamp})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
