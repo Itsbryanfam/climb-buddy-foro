@@ -4,21 +4,28 @@
 #   tools/qa.sh           every check, with the simulator under ASan and UBSan
 #   tools/qa.sh --quick   no sanitizers and no Core2 builds
 #
-# The fuzz check plays 200 seeds of random touches, about 2 device-hours.
+# The fuzz check plays 200 seeds of random touches, about 3 device-hours.
 # For a deeper run: python3 tools/sim/fuzz.py --seeds 1-3000 --seconds 120
 #
 # Each check writes its whole output to /tmp/climb-buddy-checks/<check>.txt.
-# The Core2 checks need arduino-cli (see README) and print SKIP without it.
+# The Core2 checks need arduino-cli (see README), on PATH or in ~/bin.
 # Exits non-zero when any check fails.
 set -uo pipefail
 
+case "${1:-}" in
+"") quick="" ;;
+--quick) quick=1 ;;
+*)
+	echo "usage: tools/qa.sh [--quick]" >&2
+	exit 2
+	;;
+esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 logs=/tmp/climb-buddy-checks
-quick=""
-if [ "${1:-}" = "--quick" ]; then
-	quick=1
-fi
 sanitize=$([ -z "$quick" ] && echo 1)
+if ! command -v arduino-cli > /dev/null && [ -x "$HOME/bin/arduino-cli" ]; then
+	PATH="$HOME/bin:$PATH"
+fi
 rm -rf "$logs"
 mkdir -p "$logs"
 cd "$root"
@@ -36,7 +43,7 @@ check() {
 }
 
 check generated tools/check_generated.sh
-check text-layout python3 tools/check_text_layout.py
+check text-layout env SIM_SANITIZE=$sanitize python3 tools/check_text_layout.py
 check acceptance env SIM_SANITIZE=$sanitize python3 tools/sim/qa.py --out "$logs/acceptance"
 check redraw env SIM_SANITIZE=$sanitize python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW
 check fuzz env SIM_SANITIZE=$sanitize python3 tools/sim/fuzz.py --seeds 1-200 --out "$logs/fuzz"
@@ -46,7 +53,8 @@ if [ -z "$quick" ]; then
 		check core2-trace env DEFS=-DCLIMB_BUDDY_TRACE tools/compile.sh
 		check core2-stack python3 tools/stack_report.py --max-used 50
 	else
-		echo "SKIP  core2 checks, arduino-cli is not installed"
+		echo "FAIL  core2           arduino-cli is not installed (see README), or run tools/qa.sh --quick"
+		failed=$((failed + 1))
 	fi
 fi
 

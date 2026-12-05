@@ -8,6 +8,9 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 sketch="$(cd "${1:-$root/climb-buddy}" && pwd)"
+if ! command -v arduino-cli > /dev/null && [ -x "$HOME/bin/arduino-cli" ]; then
+	PATH="$HOME/bin:$PATH"
+fi
 build="$(mktemp -d)"
 trap 'rm -rf "$build"' EXIT
 
