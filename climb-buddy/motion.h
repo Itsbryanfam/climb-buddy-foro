@@ -520,6 +520,31 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
   return false;
 }
 
+// Both steps stand on the same ground, give or take a slope.
+bool sameGround(const Step &a, const Step &b) {
+  return a.ground >= 0 && b.ground >= 0 && abs(a.ground - b.ground) <= 4;
+}
+
+// The latest step of the running script, at or before `frame`, whose feet
+// came down on ground the step before was not on and stayed for the step
+// after, so touching a ledge on the way past does not count. Returns how
+// long ago it began, `part` ms into `frame`, or -1 if that is `withinMs` or
+// more.
+int lastLanding(const Character &who, int whoIndex, int frame, int part, int withinMs, Step &landing) {
+  for (int back = 0; back * kTickMs + part < withinMs && frame - back >= 1; back++) {
+    int f = frame - back;
+    Step before;
+    Step after;
+    actionStep(who, whoIndex, gAct, f, landing);
+    actionStep(who, whoIndex, gAct, f - 1, before);
+    bool stays = actionStep(who, whoIndex, gAct, f + 1, after) && sameGround(landing, after);
+    if (stays && !sameGround(before, landing)) {
+      return back * kTickMs + part;
+    }
+  }
+  return -1;
+}
+
 // Ends an attempt or send whose script ran out, and a rest or boost after
 // 1.2 s. Idle then counts from `now`.
 void settleAction(int whoIndex, uint32_t now) {
