@@ -5,9 +5,11 @@
 #include <lgfx/v1/panel/Panel_FrameBufferBase.hpp>
 #include <utility/Touch_Class.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
+#include <vector>
 
 uint32_t millis(void);
 void delay(uint32_t ms);
@@ -129,11 +131,16 @@ namespace sim
     }
   };
 
+  // The Core2's FT6336U as M5GFX's Touch_FT5x06 reads it. The chip tracks two
+  // fingers and gives each the touch ID 0 or 1, which it keeps until it lifts.
+  // The driver reads only the first TD_STATUS point slots, so the fingers down
+  // fill the first slots: when one of two lifts, the other moves to the first.
   struct Touch : public lgfx::ITouch
   {
-    bool down = false;
-    int16_t x = 0;
-    int16_t y = 0;
+    static constexpr size_t kFingers = 2;
+    std::vector<lgfx::touch_point_t> slots;
+    // Which of two fingers the chip reports in its first slot is not documented.
+    bool newerFirst = false;
 
     Touch(void)
     {
@@ -145,14 +152,36 @@ namespace sim
     bool init(void) override { return true; }
     void wakeup(void) override {}
     void sleep(void) override {}
+
+    uint16_t land(int16_t x, int16_t y)
+    {
+      lgfx::touch_point_t p;
+      p.x = x;
+      p.y = y;
+      p.size = 1;
+      while (find(p.id) != slots.end()) { p.id += 1; }
+      slots.insert(newerFirst ? slots.begin() : slots.end(), p);
+      return p.id;
+    }
+    void move(uint16_t id, int16_t x, int16_t y)
+    {
+      auto p = find(id);
+      p->x = x;
+      p->y = y;
+    }
+    void lift(uint16_t id) { slots.erase(find(id)); }
+
     uint_fast8_t getTouchRaw(lgfx::touch_point_t *tp, uint_fast8_t count) override
     {
-      if (!down || count == 0) { return 0; }
-      tp[0].x = x;
-      tp[0].y = y;
-      tp[0].size = 1;
-      tp[0].id = 0;
-      return 1;
+      uint_fast8_t n = std::min<size_t>(count, slots.size());
+      std::copy_n(slots.begin(), n, tp);
+      return n;
+    }
+
+  private:
+    std::vector<lgfx::touch_point_t>::iterator find(uint16_t id)
+    {
+      return std::find_if(slots.begin(), slots.end(), [id](const lgfx::touch_point_t &p) { return p.id == id; });
     }
   };
 

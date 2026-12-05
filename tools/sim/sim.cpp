@@ -227,7 +227,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Label, Shot, ExpectText, ExpectNoText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery };
 
   struct Action
   {
@@ -257,12 +257,15 @@ namespace sim
     bool measuredByBench = true;
     int firstLayoutWithEveryTarget = CLIMB_BUDDY_UI_LOG_LIST;
     uint32_t fuzzSeed = 0;
+    bool newerFingerFirst = false;
   };
 
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
   Action tap(const char *what) { return {Op::Tap, 90, what}; }
   Action hold(const char *what, int ms) { return {Op::Hold, ms, what}; }
   Action slide(const char *from, const char *to) { return {Op::Slide, 300, from, to}; }
+  Action rest(const char *what) { return {Op::Rest, 0, what}; }
+  Action lift(const char *what) { return {Op::Lift, 0, what}; }
   Action label(const char *what) { return {Op::Label, 0, what}; }
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
   Action expectText(const char *text) { return {Op::ExpectText, 0, text}; }
@@ -548,26 +551,55 @@ namespace sim
       }
     }
 
+    uint16_t land(const Target &t)
+    {
+      if (M5.Display.touch.slots.size() == Touch::kFingers)
+      {
+        fprintf(stderr, "%s: a finger on %s would be a third, and the FT6336U tracks two\n", scenario.c_str(), t.name);
+        exit(2);
+      }
+      return M5.Display.touch.land(t.x, t.y);
+    }
+
     void slide(const Target &from, const Target &to, int ms)
     {
-      M5.Display.touch.down = true;
-      M5.Display.touch.x = from.x;
-      M5.Display.touch.y = from.y;
+      uint16_t finger = land(from);
       run(ms / 2);
-      M5.Display.touch.x = to.x;
-      M5.Display.touch.y = to.y;
+      M5.Display.touch.move(finger, to.x, to.y);
       run(ms - ms / 2);
-      M5.Display.touch.down = false;
+      M5.Display.touch.lift(finger);
     }
 
     void press(const Target &t, int ms)
     {
-      M5.Display.touch.down = true;
-      M5.Display.touch.x = t.x;
-      M5.Display.touch.y = t.y;
+      uint16_t finger = land(t);
       if (t.area.w > 0) { pending.push_back({t.name, clockMs, t.area, true}); }
       run(ms);
-      M5.Display.touch.down = false;
+      M5.Display.touch.lift(finger);
+    }
+
+    std::map<std::string, uint16_t> resting;
+
+    void rest(const Target &t)
+    {
+      if (resting.count(t.name))
+      {
+        fprintf(stderr, "%s: a finger already rests on %s\n", scenario.c_str(), t.name);
+        exit(2);
+      }
+      resting[t.name] = land(t);
+    }
+
+    void lift(const Target &t)
+    {
+      auto finger = resting.find(t.name);
+      if (finger == resting.end())
+      {
+        fprintf(stderr, "%s: no finger rests on %s\n", scenario.c_str(), t.name);
+        exit(2);
+      }
+      M5.Display.touch.lift(finger->second);
+      resting.erase(finger);
     }
   };
 
@@ -1163,6 +1195,7 @@ int main(int argc, char **argv)
 #ifdef SIM_QA
   else { qa::loadState(resume); }
 #endif
+  M5.Display.touch.newerFirst = pick->newerFingerFirst;
   M5.begin();
   rec.boot();
   for (size_t i = from; i < pick->steps.size(); ++i)
@@ -1174,6 +1207,8 @@ int main(int argc, char **argv)
     case Op::Tap:
     case Op::Hold: rec.press(sim::target(s.arg), s.ms); break;
     case Op::Slide: rec.slide(sim::target(s.arg), sim::target(s.to), s.ms); break;
+    case Op::Rest: rec.rest(sim::target(s.arg)); break;
+    case Op::Lift: rec.lift(sim::target(s.arg)); break;
     case Op::Label: rec.setLabel(s.arg); break;
     case Op::Shot: rec.shot(s.arg); break;
 #ifdef SIM_QA
