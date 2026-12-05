@@ -608,6 +608,7 @@ void setup() {
       M5.Display.setTextColor(kPaper);
       M5.Display.drawString("Not enough RAM for the screen.", 8, 104);
       M5.Display.drawString("Set Tools > PSRAM to Enabled.", 8, 124);
+      traceBoot(nullptr);
       return;
     }
   }
