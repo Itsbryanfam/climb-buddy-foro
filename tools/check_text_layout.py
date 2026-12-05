@@ -6,8 +6,6 @@ cap (play.h inkTopIn / drawCenteredText), not the full 8px line box.
 Run from the repo root:
 
   python3 tools/check_text_layout.py
-
-The preview images, including text-audit.png, come from tools/sim/previews.py.
 """
 
 import re
@@ -143,7 +141,6 @@ MIN_TARGET_H = 36
 
 
 def log_tiles():
-    """(x, y, w, h) of the log sheet tiles, as play.h logTileRect."""
     left = 16 + PANEL + TILE_GAP
     tiles = []
     for i in range(4):
@@ -161,7 +158,6 @@ def check_log_sheet(name):
     inner_bottom = 20 + 180 - PANEL
     tiles = log_tiles()
 
-    # Tiles sit TILE_GAP apart and TILE_GAP inside the border on every side.
     rows = {}
     for x, y, w, h in tiles:
         rows.setdefault(y, []).append((x, w, h))
@@ -184,8 +180,6 @@ def check_log_sheet(name):
     if inner_bottom - (last + rows[last][0][2]) != TILE_GAP:
         fail("log tiles are not %dpx above the border" % TILE_GAP)
 
-    # Activity tiles: the name over its points, the pair centered in the tile.
-    # "+10" is the widest the points get.
     works = ("WARM-UP", "TRAINING", "ENDURANCE", "REST")
     for (x, y, w, h), label in zip(tiles[:4], works):
         inner = (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN)
@@ -201,13 +195,11 @@ def check_log_sheet(name):
     for (x, y, w, h), label in zip(tiles[4:], ("SESSION", "CLIMBER", "CLOCK")):
         check_centered("%s tile %s" % (name, label), (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN), label)
 
-    # "LOG" at 2x on the left, the day's total on the right of the same band.
     band = (inner_left, inner_top, inner_right - inner_left, TILE_TOP - inner_top)
     title_x, title_y = 34, inner_top + 3
     gx0, gy0, gx1, gy1 = glyph_box("LOG", 2)
     title = (title_x + gx0, title_y + gy0, title_x + gx1, title_y + gy1)
     inside(title, band, PAD, "log title")
-    # The drop shadow adds 1px under the ink.
     if TILE_TOP - (title[3] + 1) < 3:
         fail("log title is closer than 3px to the tiles (%dpx)" % (TILE_TOP - title[3] - 1))
     total = "TODAY +40/40"
@@ -226,7 +218,6 @@ UNDO_LINE_W = 36
 
 
 def check_undo_chip():
-    """UNDO over its draining line, both inside the chip's border and centered."""
     x, y, w, h = UNDO_CHIP
     inner = (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN)
     label_top = y + BTN + 4
@@ -235,7 +226,6 @@ def check_undo_chip():
     left = inner[0] + (inner[2] - advance("UNDO")) // 2
     gx0, gy0, gx1, gy1 = glyph_box("UNDO")
     inside((left + gx0, label_top + gy0, left + gx1, label_top + gy1), inner, PAD, "UNDO chip label")
-    # The drop shadow adds 1px under the ink.
     if line_top - (label_top + gy1 + 1) < 3:
         fail("UNDO chip line is closer than 3px to its label")
     line_x = x + (w - UNDO_LINE_W) // 2
@@ -245,7 +235,6 @@ def check_undo_chip():
 
 
 def check_targets():
-    """Every touch target, as the sketch hit-tests it, is at least MIN_TARGET_H tall."""
     targets = {
         "UNDO chip": UNDO_CHIP[3],
         "bottom buttons": 240 - 200,
@@ -273,8 +262,6 @@ def check_character(name):
     if when_x <= num_x + advance(number):
         fail("%s status clock overlaps the happiness number" % name)
 
-    # Play buttons. Inner area is inside the 7px border. The middle one reads
-    # CLOSE while the log sheet is open.
     labels = ("ATTEMPT", "LOG", "SEND")
     for i, label in enumerate(labels):
         x = 4 + i * 106

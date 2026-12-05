@@ -89,7 +89,6 @@ def sprite_frames(animal, pose):
 
 
 def load_sprite(path):
-    """Pixels, and the (top, bottom, left, right) box of the opaque ones."""
     image = Image.open(path).convert("RGBA")
     if image.size != (SPRITE_W, SPRITE_H):
         sys.exit("%s is %s, expected 80x80" % (path, image.size))

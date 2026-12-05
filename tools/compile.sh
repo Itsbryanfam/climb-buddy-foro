@@ -3,11 +3,6 @@
 #
 #   tools/compile.sh                 the sketch in climb-buddy/
 #   tools/compile.sh path/to/sketch  any copy of it
-#
-# Needs arduino-cli with the board package and library from the README:
-#   arduino-cli config add board_manager.additional_urls https://static-cdn.m5stack.com/resource/arduino/package_m5stack_index.json
-#   arduino-cli core update-index && arduino-cli core install m5stack:esp32
-#   arduino-cli lib install M5Unified
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

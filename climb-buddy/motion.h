@@ -1,10 +1,5 @@
 #pragma once
 
-// Where the climber is and which pose it holds: idle pacing for each mood,
-// and the scripted attempt, send, rest, and boost. Poses change on the
-// 125 ms tick, as pixel art does, and positions move every paint. See
-// "Adding frames" in the README.
-
 #include <math.h>
 #include <M5Unified.h>
 #include "characters.h"
@@ -27,8 +22,6 @@ const uint32_t kPetMs = 480;
 int gAct = kActIdle;
 uint32_t gActStart = 0;
 
-// How far round its 4 s walk the climber is, `ms` into idle, in turns. The
-// walk starts at home, where every act but a send leaves the climber.
 float pacePhase(const Character &who, uint32_t ms) {
   float start = 0.0f;
   if (!who.paceInPlace) {
@@ -38,7 +31,6 @@ float pacePhase(const Character &who, uint32_t ms) {
   return (ms % 4000) / 4000.0f + start;
 }
 
-// Idle placement `ms` after the climber went idle.
 void idlePlace(const Character &who, int mood, uint32_t ms, int &x, int &feet, bool &flip, const ArtClip *&clip) {
   int tick = (int)((ms / kTickMs) % 32);
   flip = false;
@@ -84,7 +76,6 @@ void idlePlace(const Character &who, int mood, uint32_t ms, int &x, int &feet, b
     x = who.homeX + (int)(sway * sinf(phase * 6.2831853f));
   } else {
     x = who.paceA + (int)((who.paceB - who.paceA) * wave + 0.5f);
-    // Dusty's drawing faces left. Kip's faces right. Both turn toward the way they walk.
     flip = who.facesLeft ? movingRight : !movingRight;
   }
   int hopPhase = tick % 4;
@@ -98,8 +89,8 @@ struct Step {
   int y;
   bool flip;
   bool hang;
-  int cheer;  // ticks into the cheer on top, -1 before it
-  int ground; // feet row of the ground or ledge under the climber, -1 off it
+  int cheer;
+  int ground;
   const ArtClip *clip;
 };
 
@@ -142,7 +133,6 @@ void goatHop(const Character &who, int step, int steps, int arc, int ax, int ay,
   out.clip = goatHopClip(who, step, steps);
 }
 
-// One frame of an attempt or a send. Returns false when the sequence is over.
 bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &out) {
   out.flip = false;
   out.hang = false;
@@ -522,16 +512,10 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
   return false;
 }
 
-// Both steps stand on the same ground, give or take a slope.
 bool sameGround(const Step &a, const Step &b) {
   return a.ground >= 0 && b.ground >= 0 && abs(a.ground - b.ground) <= 4;
 }
 
-// The latest step of the running script, at or before `frame`, whose feet
-// came down on ground the step before was not on and stayed for the step
-// after, so touching a ledge on the way past does not count. Returns how
-// long ago it began, `part` ms into `frame`, or -1 if that is `withinMs` or
-// more.
 int lastLanding(const Character &who, int whoIndex, int frame, int part, int withinMs, Step &landing) {
   for (int back = 0; back * kTickMs + part < withinMs && frame - back >= 1; back++) {
     int f = frame - back;
@@ -547,8 +531,6 @@ int lastLanding(const Character &who, int whoIndex, int frame, int part, int wit
   return -1;
 }
 
-// Ends an attempt or send whose script ran out, a rest or boost after
-// 1.2 s, and a pat after kPetMs. Idle then counts from `now`.
 void settleAction(int whoIndex, uint32_t now) {
   Step step;
   int frame = (int)((now - gActStart) / kTickMs);

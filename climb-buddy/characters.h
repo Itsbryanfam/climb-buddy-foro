@@ -55,7 +55,7 @@ struct Character {
   bool facesLeft;     // the drawing faces left, so a rightward walk is mirrored
   uint8_t hopTenths;  // 10 = full hop, 6 = a smaller bounce
   uint8_t heartLift;  // how far above the feet a heart pops
-  uint8_t shadowHalf; // half the width of the shadow under the feet
+  uint8_t shadowHalf;
   int16_t homeX;
   int16_t homeFeet;
   int16_t paceA;

@@ -93,7 +93,6 @@ def summarize(frames, segments):
 
 
 def callgrind(sim, scenarios, work):
-    """Instructions spent inside loop(), per label, summed over scenarios."""
     totals = defaultdict(int)
     cg = Path(work) / "callgrind"
     cg.mkdir(parents=True, exist_ok=True)
@@ -211,9 +210,6 @@ def print_table(summary):
 
 
 def screens(sim, out):
-    """Per scenario, the (time, screen hash) of every push, on the fixed-step clock.
-
-    Preview scenarios run too, so taps the measured tour never makes are checked."""
     subprocess.run([str(sim), "--out", str(out), "--fixed-step", "--all"], check=True)
     timeline = defaultdict(list)
     for f in read_csv(Path(out) / "frames.csv"):
@@ -222,13 +218,11 @@ def screens(sim, out):
 
 
 def on_glass(timeline, t):
-    """Hash of what the screen shows at time t: the last push at or before t."""
     i = bisect.bisect_right(timeline, (t, "\uffff"))
     return timeline[i - 1][1] if i else None
 
 
 def parity(args):
-    """Fail unless both sketches show the same pixels at every instant either one pushes."""
     with tempfile.TemporaryDirectory() as work:
         sides = []
         for side, ref, defs in (("a", args.a, args.a_defs), ("b", args.b, args.b_defs)):
