@@ -7,7 +7,8 @@
 # The fuzz check plays 200 seeds of random touches, about 3 device-hours.
 # For a deeper run: python3 tools/sim/fuzz.py --seeds 1-3000 --seconds 120
 #
-# Each check writes its whole output to /tmp/climb-buddy-checks/<check>.txt.
+# Each check writes its whole output to <check>.txt in /tmp/climb-buddy-checks
+# followed by the checkout's path with dashes, as the FAIL lines show.
 # The Core2 checks need arduino-cli (see README), on PATH or in ~/bin.
 # Exits non-zero when any check fails.
 set -uo pipefail
@@ -21,7 +22,8 @@ case "$*" in
 	;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
-logs=/tmp/climb-buddy-checks
+# One folder per checkout, so checks in two worktrees can run at once.
+logs="/tmp/climb-buddy-checks$(printf %s "$root" | tr / -)"
 sanitize=$([ -z "$quick" ] && echo 1)
 if ! command -v arduino-cli > /dev/null && [ -x "$HOME/bin/arduino-cli" ]; then
 	PATH="$HOME/bin:$PATH"
