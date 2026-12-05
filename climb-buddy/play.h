@@ -154,11 +154,14 @@ Actor scriptActor(const Step &step, const Step &next, int part, uint32_t now) {
   return {from.frame, mix(from.x, to.x, part, kTickMs), mix(from.y, to.y, part, kTickMs), from.flip};
 }
 
+// The box round the frame's opaque pixels on screen, mirrored when flipped.
 Rect actorRect(const Actor &actor) {
   if (!actor.frame) {
     return kNoRect;
   }
-  return {actor.x, actor.y, kSpriteW, kSpriteH};
+  const ArtFrame &f = *actor.frame;
+  int left = actor.flip ? kSpriteW - 1 - f.right : f.left;
+  return {actor.x + left, actor.y + f.top, f.right - f.left + 1, f.bottom - f.top + 1};
 }
 
 // A heart, confetti, rain, a zzz, or the shadow, in screen coordinates. t

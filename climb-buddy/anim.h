@@ -23,6 +23,8 @@ struct ArtFrame {
   const uint16_t *pixels;
   uint8_t top;    // first row that is not transparent, used when hanging from a branch
   uint8_t bottom; // last row that is not transparent, the soles of the feet
+  uint8_t left;   // first column that is not transparent
+  uint8_t right;  // last column that is not transparent
 };
 
 struct ArtClip {

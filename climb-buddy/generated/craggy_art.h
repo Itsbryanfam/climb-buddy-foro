@@ -11219,7 +11219,7 @@ const uint16_t craggy_px_happy_0[6400] = {
 };
 
 const ArtFrame craggy_fr_happy[] = {
-  { craggy_px_happy_0, 26, 79 },
+  { craggy_px_happy_0, 26, 79, 14, 65 },
 };
 const uint8_t craggy_n_happy = 1;
 
@@ -11627,7 +11627,7 @@ const uint16_t craggy_px_happy_hop_0[6400] = {
 };
 
 const ArtFrame craggy_fr_happy_hop[] = {
-  { craggy_px_happy_hop_0, 27, 79 },
+  { craggy_px_happy_hop_0, 27, 79, 13, 66 },
 };
 const uint8_t craggy_n_happy_hop = 1;
 
@@ -12035,7 +12035,7 @@ const uint16_t craggy_px_okay_0[6400] = {
 };
 
 const ArtFrame craggy_fr_okay[] = {
-  { craggy_px_okay_0, 26, 79 },
+  { craggy_px_okay_0, 26, 79, 13, 65 },
 };
 const uint8_t craggy_n_okay = 1;
 
@@ -12443,7 +12443,7 @@ const uint16_t craggy_px_okay_alt_0[6400] = {
 };
 
 const ArtFrame craggy_fr_okay_alt[] = {
-  { craggy_px_okay_alt_0, 27, 79 },
+  { craggy_px_okay_alt_0, 27, 79, 14, 64 },
 };
 const uint8_t craggy_n_okay_alt = 1;
 
@@ -12851,7 +12851,7 @@ const uint16_t craggy_px_sad_0[6400] = {
 };
 
 const ArtFrame craggy_fr_sad[] = {
-  { craggy_px_sad_0, 28, 79 },
+  { craggy_px_sad_0, 28, 79, 14, 64 },
 };
 const uint8_t craggy_n_sad = 1;
 
@@ -13259,7 +13259,7 @@ const uint16_t craggy_px_sad_alt_0[6400] = {
 };
 
 const ArtFrame craggy_fr_sad_alt[] = {
-  { craggy_px_sad_alt_0, 27, 79 },
+  { craggy_px_sad_alt_0, 27, 79, 15, 64 },
 };
 const uint8_t craggy_n_sad_alt = 1;
 
@@ -13667,7 +13667,7 @@ const uint16_t craggy_px_send_climb_0[6400] = {
 };
 
 const ArtFrame craggy_fr_send_climb[] = {
-  { craggy_px_send_climb_0, 24, 79 },
+  { craggy_px_send_climb_0, 24, 79, 15, 63 },
 };
 const uint8_t craggy_n_send_climb = 1;
 
@@ -14075,7 +14075,7 @@ const uint16_t craggy_px_send_cheer_0[6400] = {
 };
 
 const ArtFrame craggy_fr_send_cheer[] = {
-  { craggy_px_send_cheer_0, 21, 79 },
+  { craggy_px_send_cheer_0, 21, 79, 10, 69 },
 };
 const uint8_t craggy_n_send_cheer = 1;
 

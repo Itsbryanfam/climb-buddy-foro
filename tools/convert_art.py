@@ -89,12 +89,13 @@ def sprite_frames(animal, pose):
 
 
 def load_sprite(path):
+    """Pixels, and the (top, bottom, left, right) box of the opaque ones."""
     image = Image.open(path).convert("RGBA")
     if image.size != (SPRITE_W, SPRITE_H):
         sys.exit("%s is %s, expected 80x80" % (path, image.size))
     pixels = []
-    top = SPRITE_H
-    bottom = SPRITE_H - 1
+    rows = []
+    cols = []
     raw = list(image.getdata())
     for i, (r, g, b, a) in enumerate(raw):
         if a < 16:
@@ -104,15 +105,11 @@ def load_sprite(path):
         if color == CLEAR:
             color = 0xF83F
         pixels.append(color)
-        row = i // SPRITE_W
-        if row < top:
-            top = row
-        last = row
-    if top == SPRITE_H:
-        top = 0
-    else:
-        bottom = last
-    return pixels, top, bottom
+        rows.append(i // SPRITE_W)
+        cols.append(i % SPRITE_W)
+    if not rows:
+        return pixels, (0, SPRITE_H - 1, 0, SPRITE_W - 1)
+    return pixels, (min(rows), max(rows), min(cols), max(cols))
 
 
 def load_background(path):
@@ -149,15 +146,15 @@ def convert_animal(animal):
             frames = sprite_frames(animal, pose)
             names = []
             for index, src in enumerate(frames):
-                pixels, top, bottom = load_sprite(src)
+                pixels, box = load_sprite(src)
                 name = "%s_px_%s_%d" % (prefix, pose, index)
-                names.append((name, top, bottom))
+                names.append((name, box))
                 out.write("const uint16_t %s[%d] = {\n" % (name, SPRITE_W * SPRITE_H))
                 write_words(out, pixels)
                 out.write("};\n\n")
             out.write("const ArtFrame %s_fr_%s[] = {\n" % (prefix, pose))
-            for name, top, bottom in names:
-                out.write("  { %s, %d, %d },\n" % (name, top, bottom))
+            for name, box in names:
+                out.write("  { %s, %d, %d, %d, %d },\n" % ((name,) + box))
             out.write("};\n")
             out.write("const uint8_t %s_n_%s = %d;\n\n" % (prefix, pose, len(names)))
     print("wrote %s (%d bytes)" % (path.relative_to(ROOT), path.stat().st_size))
