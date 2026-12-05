@@ -48,6 +48,11 @@ namespace m5
 
 namespace sim
 {
+  // Defined by the harness. event() adds a row to events.csv at the virtual
+  // time of the call; lightSleep() stops the board until its timer or a touch.
+  void event(const char *kind, const char *format = "", ...) __attribute__((format(printf, 2, 3)));
+  void lightSleep(std::uint64_t micro_seconds, bool touch_wakeup);
+
   struct PanelCounters
   {
     uint64_t pixels = 0;
@@ -129,6 +134,30 @@ namespace sim
       count.pixels += len;
       Panel_FrameBufferBase::writePixels(param, len, dma);
     }
+
+    // The Core2's backlight, which M5GFX drives through the AXP192. Display.sleep()
+    // sets it to 0 before the panel sleeps; wakeup() restores the last setBrightness().
+    uint8_t brightness = 0;
+    bool asleep = false;
+    bool powerSave = false;
+    void setBrightness(uint8_t level) override
+    {
+      if (level == brightness) { return; }
+      brightness = level;
+      event("backlight", "%d", level);
+    }
+    void setSleep(bool flg) override
+    {
+      if (flg == asleep) { return; }
+      asleep = flg;
+      event("display-sleep", "%d", flg ? 1 : 0);
+    }
+    void setPowerSave(bool flg) override
+    {
+      if (flg == powerSave) { return; }
+      powerSave = flg;
+      event("power-save", "%d", flg ? 1 : 0);
+    }
   };
 
   // The Core2's FT6336U as M5GFX's Touch_FT5x06 reads it. The chip tracks two
@@ -161,6 +190,7 @@ namespace sim
       p.size = 1;
       while (find(p.id) != slots.end()) { p.id += 1; }
       slots.insert(newerFirst ? slots.begin() : slots.end(), p);
+      event("touch", "%d %d", x, y);
       return p.id;
     }
     void move(uint16_t id, int16_t x, int16_t y)
@@ -168,8 +198,14 @@ namespace sim
       auto p = find(id);
       p->x = x;
       p->y = y;
+      event("move", "%d %d", x, y);
     }
-    void lift(uint16_t id) { slots.erase(find(id)); }
+    void lift(uint16_t id)
+    {
+      auto p = find(id);
+      event("release", "%d %d", p->x, p->y);
+      slots.erase(p);
+    }
 
     uint_fast8_t getTouchRaw(lgfx::touch_point_t *tp, uint_fast8_t count) override
     {
@@ -221,9 +257,134 @@ namespace sim
       v.tm_hour = time->hours;
       v.tm_min = time->minutes;
       v.tm_sec = time->seconds;
+      time_t was = now();
       base = timegm(&v);
       baseMs = millis();
       voltLow = false;
+      event("clock", "%lld %lld", (long long)was, (long long)base);
+    }
+  };
+
+  // M5Unified's Speaker_Class as the sketch calls it, with its 8 channels. Nothing
+  // sounds: each call is logged at the virtual time it came. Playback starts the
+  // speaker, which on the Core2 switches its NS4168 amplifier on until end().
+  struct Speaker
+  {
+    static constexpr size_t kChannels = 8;
+    bool running = false;
+    uint8_t volume = 64;
+    uint8_t channelVolume[kChannels] = {255, 255, 255, 255, 255, 255, 255, 255};
+    // When each channel's tone ends, in millis(); UINT32_MAX plays until stop().
+    uint32_t until[kChannels] = {};
+    bool endless[kChannels] = {};
+    uint32_t tones = 0;
+
+    bool begin(void)
+    {
+      if (!running)
+      {
+        running = true;
+        event("speaker", "1");
+      }
+      return true;
+    }
+    void end(void)
+    {
+      stop();
+      if (running)
+      {
+        running = false;
+        event("speaker", "0");
+      }
+    }
+    bool isRunning(void) const { return running; }
+    bool isEnabled(void) const { return true; }
+    size_t isPlaying(uint8_t channel) const { return channel < kChannels && (endless[channel] || (int32_t)(until[channel] - millis()) > 0); }
+    bool isPlaying(void) const { return getPlayingChannels() > 0; }
+    size_t getPlayingChannels(void) const
+    {
+      size_t n = 0;
+      for (uint8_t ch = 0; ch < kChannels; ++ch) { n += isPlaying(ch) ? 1 : 0; }
+      return n;
+    }
+    void setVolume(uint8_t master_volume)
+    {
+      if (master_volume != volume) { event("volume", "%d", master_volume); }
+      volume = master_volume;
+    }
+    uint8_t getVolume(void) const { return volume; }
+    void setAllChannelVolume(uint8_t v) { std::fill(channelVolume, channelVolume + kChannels, v); }
+    void setChannelVolume(uint8_t channel, uint8_t v) { if (channel < kChannels) { channelVolume[channel] = v; } }
+    uint8_t getChannelVolume(uint8_t channel) const { return channel < kChannels ? channelVolume[channel] : 0; }
+    void stop(void)
+    {
+      for (uint8_t ch = 0; ch < kChannels; ++ch) { stop(ch); }
+    }
+    void stop(uint8_t channel)
+    {
+      if (channel >= kChannels || !isPlaying(channel)) { return; }
+      endless[channel] = false;
+      until[channel] = millis();
+      event("tone-stop", "%d", channel);
+    }
+    bool tone(float frequency, uint32_t duration = UINT32_MAX, int channel = -1, bool stop_current_sound = true)
+    {
+      if (channel < 0)
+      {
+        channel = 0;
+        while (channel < (int)kChannels - 1 && isPlaying(channel)) { channel += 1; }
+      }
+      if (channel >= (int)kChannels) { return false; }
+      begin();
+      if (stop_current_sound) { stop((uint8_t)channel); }
+      endless[channel] = duration == UINT32_MAX;
+      until[channel] = millis() + (endless[channel] ? 0 : duration);
+      // The loudness the amplifier gets: master volume times channel volume, out of 255.
+      int loudness = volume * channelVolume[channel] / 255;
+      tones += loudness > 0 ? 1 : 0;
+      event("tone", "%.0f %d %d %d", frequency, endless[channel] ? -1 : (int)duration, channel, loudness);
+      return true;
+    }
+  };
+
+  // M5Unified's Power_Class, the parts the sketch can reach on a Core2.
+  struct Power
+  {
+    static constexpr std::uint64_t sleep_no_timer = ~0ull;
+    uint8_t vibration = 0;
+    uint32_t buzzes = 0;
+
+    // Without a timer and without touch wakeup only a reboot ends it, as on the board.
+    void lightSleep(std::uint64_t micro_seconds = sleep_no_timer, bool touch_wakeup = true) { sim::lightSleep(micro_seconds, touch_wakeup); }
+    // Level 0 stops the motor. Otherwise it runs on the AXP192's LDO3 at
+    // 480 + 12 * level mV, held between 1800 and 3300 mV.
+    bool setVibration(uint8_t level)
+    {
+      if (level == vibration) { return true; }
+      buzzes += (vibration == 0) ? 1 : 0;
+      vibration = level;
+      event("vibration", "%d", level);
+      return true;
+    }
+  };
+
+  // M5Unified's IMU_Class reading the Core2's MPU6886. The script sets what the
+  // accelerometer reads, in g; the default is the board lying face up.
+  struct Imu
+  {
+    float accel[3] = {0, 0, 1};
+    bool isEnabled(void) const { return true; }
+    bool getAccel(float *ax, float *ay, float *az)
+    {
+      *ax = accel[0];
+      *ay = accel[1];
+      *az = accel[2];
+      return true;
+    }
+    bool getGyro(float *gx, float *gy, float *gz)
+    {
+      *gx = *gy = *gz = 0;
+      return true;
     }
   };
 
@@ -246,6 +407,9 @@ struct SimM5
   sim::Display Display;
   m5::Touch_Class Touch;
   sim::Rtc Rtc;
+  sim::Speaker Speaker;
+  sim::Power Power;
+  sim::Imu Imu;
 
   void begin(void)
   {

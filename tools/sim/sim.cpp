@@ -16,22 +16,29 @@
 //   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
 //   taps.csv     one row per tap: ms from touch-down until the touched control changed on screen
 //   segments.csv how long each labeled phase of a scenario lasted
+//   events.csv   what the board did off the screen and what the script did to it: backlight, tones,
+//                the vibration motor, light sleep and waking, touches, clock writes
 //   shots/*.ppm  named screenshots, and with --video FPS a steady frame sequence
 //
 // Time model: every loop() costs 1 ms, or what it spent in delay() if it
 // called delay(). A loop that pushes pixels also blocks for the SPI transfer
 // at the Core2's 40 MHz write clock. CPU time spent composing is not
-// charged, so frame times are a lower bound.
+// charged, so frame times are a lower bound. M5.Power.lightSleep() stops the
+// board, mid-loop, until its timer runs out or a finger lands.
 
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <condition_variable>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <sys/stat.h>
@@ -414,6 +421,7 @@ namespace sim
     FILE *frames = nullptr;
     FILE *taps = nullptr;
     FILE *segments = nullptr;
+    FILE *events = nullptr;
     std::string labelNow = "boot";
     uint32_t labelSince = 0;
     uint8_t previous[Panel::kW * Panel::kH * 2] = {};
@@ -525,21 +533,30 @@ namespace sim
     void keepPaint(void) {}
 #endif
 
-    void boot(void)
+    // The panel's counters when the last frame was accounted.
+    PanelCounters accounted;
+
+    void flushPushed(void)
     {
-      PanelCounters before = M5.Display.panel.count;
+      PanelCounters now = M5.Display.panel.count;
+      if (now.pixels != accounted.pixels) { pushed(now.pixels - accounted.pixels, now.windows - accounted.windows); }
+      accounted = now;
+    }
+
+    void bootOnBoard(void)
+    {
+      event("boot", "%lld", (long long)M5.Rtc.now());
+      accounted = M5.Display.panel.count;
       watchPaint();
       CALLGRIND_TOGGLE_COLLECT;
       setup();
       CALLGRIND_TOGGLE_COLLECT;
       keepPaint();
-      PanelCounters after = M5.Display.panel.count;
-      if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
+      flushPushed();
     }
 
-    void step(void)
+    void stepOnBoard(void)
     {
-      PanelCounters before = M5.Display.panel.count;
       uint32_t startMs = clockMs;
       uint32_t delayedBefore = delayedMs;
       watchPaint();
@@ -548,16 +565,142 @@ namespace sim
       CALLGRIND_TOGGLE_COLLECT;
       keepPaint();
       if (afterLoop) { afterLoop(startMs); }
-      PanelCounters after = M5.Display.panel.count;
       if (delayedMs == delayedBefore) { clockMs += 1; }
-      if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
+      flushPushed();
       video();
     }
 
-    void run(uint32_t ms)
+    // The sketch runs on a thread of its own, so lightSleep() can stop it in the
+    // middle of loop() while the script lands the finger that wakes it. The two
+    // threads take turns under one lock, and exactly one of them runs at a time.
+    enum class Ask { Boot, Step, Until };
+    struct Turns
     {
-      uint32_t end = clockMs + ms;
-      while ((int32_t)(clockMs - end) < 0) { step(); }
+      std::mutex lock;
+      std::condition_variable bell;
+      bool boards = false;
+      Ask ask = Ask::Boot;
+      uint32_t until = 0;
+      int steps = 0;
+    };
+    // Never destroyed: exit() can come on either thread while the other waits.
+    Turns &turns = *new Turns;
+    bool boardStarted = false;
+    std::thread::id boardId;
+
+    void hand(Ask ask, uint32_t until = 0)
+    {
+      if (!boardStarted)
+      {
+        boardStarted = true;
+        std::thread board([this] { boardMain(); });
+        boardId = board.get_id();
+        board.detach();
+      }
+      std::unique_lock<std::mutex> hold(turns.lock);
+      turns.ask = ask;
+      turns.until = until;
+      turns.steps = 0;
+      turns.boards = true;
+      turns.bell.notify_all();
+      turns.bell.wait(hold, [this] { return !turns.boards; });
+    }
+
+    void boot(void) { hand(Ask::Boot); }
+    void step(void) { hand(Ask::Step); }
+    void run(uint32_t ms) { hand(Ask::Until, clockMs + ms); }
+
+    // On the board's thread: gives the turn back, and returns at the next one.
+    void handBack(void)
+    {
+      std::unique_lock<std::mutex> hold(turns.lock);
+      turns.boards = false;
+      turns.bell.notify_all();
+      turns.bell.wait(hold, [this] { return turns.boards; });
+    }
+
+    bool askMet(void) const
+    {
+      switch (turns.ask)
+      {
+      case Ask::Boot: return true;
+      case Ask::Step: return turns.steps > 0;
+      case Ask::Until: return (int32_t)(clockMs - turns.until) >= 0;
+      }
+      return true;
+    }
+
+    void boardMain(void)
+    {
+      {
+        std::unique_lock<std::mutex> hold(turns.lock);
+        turns.bell.wait(hold, [this] { return turns.boards; });
+      }
+      bootOnBoard();
+      for (;;)
+      {
+        while (askMet()) { handBack(); }
+        stepOnBoard();
+        turns.steps += 1;
+      }
+    }
+
+    bool asleep = false;
+    // Until the sleep timer runs out; kNoTimer when only a touch or a reboot ends the sleep.
+    static constexpr uint64_t kNoTimer = UINT64_MAX;
+    uint64_t sleepLeftMs = kNoTimer;
+
+    static bool fingerDown(void) { return !M5.Display.touch.slots.empty(); }
+
+    // The board does nothing for ms.
+    void idle(uint64_t ms)
+    {
+      clockMs += (uint32_t)ms;
+      delayedMs += (uint32_t)ms;
+      video();
+    }
+
+    // How far the clock can run before the script must act: to the end of a
+    // run(), or for step() and boot(), to the end of the timer.
+    uint64_t room(uint64_t wanted) const
+    {
+      if (turns.ask == Ask::Until) { return std::min<uint64_t>(wanted, (int32_t)(turns.until - clockMs) > 0 ? turns.until - clockMs : 0); }
+      return wanted == kNoTimer ? 0 : std::min<uint64_t>(wanted, INT32_MAX);
+    }
+
+    // M5.Power.lightSleep() on the board's thread, as M5Unified does it on a Core2.
+    void lightSleep(uint64_t us, bool touchWakeup)
+    {
+      if (us == 0) { return; }
+      CALLGRIND_TOGGLE_COLLECT;
+      flushPushed();
+      keepPaint();
+      // With touch wakeup it first waits, awake and polling every 10 ms, for a
+      // finger already down to lift, since the touch interrupt would wake it at once.
+      while (touchWakeup && fingerDown())
+      {
+        if (turns.ask == Ask::Until && room(10) > 0) { idle(10); }
+        else { handBack(); }
+      }
+      sleepLeftMs = us == Power::sleep_no_timer ? kNoTimer : (us + 999) / 1000;
+      asleep = true;
+      event("sleep", "%lld %d", sleepLeftMs == kNoTimer ? -1ll : (long long)sleepLeftMs, touchWakeup ? 1 : 0);
+      const char *woke = nullptr;
+      while (!woke)
+      {
+        if (touchWakeup && fingerDown()) { woke = "touch"; }
+        else if (sleepLeftMs == 0) { woke = "timer"; }
+        else if (uint64_t ms = room(sleepLeftMs))
+        {
+          idle(ms);
+          if (sleepLeftMs != kNoTimer) { sleepLeftMs -= ms; }
+        }
+        else { handBack(); }
+      }
+      asleep = false;
+      event("wake", "%s", woke);
+      watchPaint();
+      CALLGRIND_TOGGLE_COLLECT;
     }
 
     void setLabel(const char *next)
@@ -638,6 +781,24 @@ namespace sim
 
     void nudge(const Target &t, int dx, int dy) { M5.Display.touch.move(restingOn(t), t.x + dx, t.y + dy); }
   };
+
+  Recorder *active = nullptr;
+
+  void event(const char *kind, const char *format, ...)
+  {
+    if (!active || !active->events) { return; }
+    char args[160];
+    va_list ap;
+    va_start(ap, format);
+    vsnprintf(args, sizeof(args), format, ap);
+    va_end(ap);
+    fprintf(active->events, "%s,%u,%s,%s\n", active->scenario.c_str(), active->earlierBootsMs + clockMs, kind, args);
+  }
+
+  void lightSleep(std::uint64_t micro_seconds, bool touch_wakeup)
+  {
+    if (active && active->boardStarted && std::this_thread::get_id() == active->boardId) { active->lightSleep(micro_seconds, touch_wakeup); }
+  }
 
   void seed(const Seed &s)
   {
@@ -1183,6 +1344,7 @@ namespace qa
     fclose(rec.frames);
     fclose(rec.taps);
     fclose(rec.segments);
+    fclose(rec.events);
     fflush(stdout);
     std::string from = std::to_string(next);
     std::vector<const char *> args = {"sim", "--out", out.c_str(), "--resume", state.c_str(), from.c_str()};
@@ -1213,10 +1375,12 @@ int main(int argc, char **argv)
   bool everything = false;
   std::string resume;
   size_t from = 0;
+  uint32_t earlierBootsMs = 0;
   for (int i = 1; i < argc; ++i)
   {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) { out = argv[++i]; }
+    else if (a == "--earlier-ms" && i + 1 < argc) { earlierBootsMs = (uint32_t)strtoul(argv[++i], nullptr, 10); }
     else if (a == "--resume" && i + 2 < argc)
     {
       resume = argv[++i];
@@ -1263,6 +1427,9 @@ int main(int argc, char **argv)
     f = fopen((out + "/segments.csv").c_str(), "w");
     fprintf(f, "scenario,label,start_ms,end_ms\n");
     fclose(f);
+    f = fopen((out + "/events.csv").c_str(), "w");
+    fprintf(f, "scenario,t_ms,event,args\n");
+    fclose(f);
     for (auto &s : list)
     {
       if ((!s.measuredByBench && !everything) || s.firstLayoutWithEveryTarget > CLIMB_BUDDY_UI) { continue; }
@@ -1289,10 +1456,15 @@ int main(int argc, char **argv)
   rec.scenario = pick->name;
   rec.videoFps = videoFps;
   rec.fixedStep = fixedStep;
+  rec.earlierBootsMs = earlierBootsMs;
   rec.frames = fopen((out + "/frames.csv").c_str(), "a");
   rec.taps = fopen((out + "/taps.csv").c_str(), "a");
   rec.segments = fopen((out + "/segments.csv").c_str(), "a");
-  if (!rec.frames || !rec.taps || !rec.segments) { perror("open csv"); return 1; }
+  rec.events = fopen((out + "/events.csv").c_str(), "a");
+  if (!rec.frames || !rec.taps || !rec.segments || !rec.events) { perror("open csv"); return 1; }
+  // Line by line, so a reboot that replaces this process loses no event.
+  setvbuf(rec.events, nullptr, _IOLBF, 0);
+  sim::active = &rec;
   if (pick->fuzzSeed) { return fuzz::run(rec, pick->fuzzSeed, resume, from); }
 
   if (resume.empty())
@@ -1344,8 +1516,10 @@ int main(int argc, char **argv)
     if (t.open) { fprintf(rec.taps, "%s,%s,%u,-1\n", rec.scenario.c_str(), t.name.c_str(), t.downMs); }
   }
   rec.setLabel("end");
+  sim::event("end", "%lld", (long long)M5.Rtc.now());
   fclose(rec.frames);
   fclose(rec.taps);
   fclose(rec.segments);
+  fclose(rec.events);
   return 0;
 }
