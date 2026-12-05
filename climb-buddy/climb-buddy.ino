@@ -191,8 +191,10 @@ void logTile(LogTile tile) {
   } else if (tile == LogTile::Climber) {
     openCave();
     return;
-  } else {
+  } else if (tile == LogTile::Clock) {
     openClock();
+    return;
+  } else {
     return;
   }
   remember();
