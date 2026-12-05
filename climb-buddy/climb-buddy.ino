@@ -19,7 +19,7 @@
 int happiness = 50;
 int characterIndex = 0;
 int pickIndex = 0;
-int selectMode = kSelectOff;
+Screen screen = Screen::Play;
 bool selectCanReturn = false;
 int overlay = kOverlayNone;
 Held held = {};
@@ -44,7 +44,7 @@ int clockSnapHour = 12;
 int clockSnapMinute = 0;
 
 M5Canvas canvas(&M5.Display);
-Scene shown = {kScreenNone};
+Scene shown = {};
 
 const uint16_t kHoldMs = 500;
 
@@ -119,7 +119,7 @@ Pop popOver(const Actor &actor, int kind, int value, int scale) {
 }
 
 void startPop(int kind, int value, int scale) {
-  Scene staged = {};
+  PlayScene staged = {};
   stageClimber(staged, characterIndex, happiness, millis());
   popStart = popOver(staged.actor, kind, value, scale);
   popAt = millis();
@@ -339,10 +339,10 @@ BarButton buttonAt(int x) {
 
 Held heldAt(int x, int y) {
   Held h = {};
-  if (selectMode == kSelectInfo) {
+  if (screen == Screen::CaveNote) {
     h.part = HeldPart::Cave;
     h.cave = noteButtonAt(x, y);
-  } else if (selectMode == kSelectGrid) {
+  } else if (screen == Screen::CaveGrid) {
     h.part = HeldPart::Cave;
     h.cave = selectCanReturn && selectBackAt(x, y) ? CaveButton::GridBack : plateAt(x, y);
   } else if (overlay == kOverlaySummary) {
@@ -359,7 +359,7 @@ Held heldAt(int x, int y) {
     h.tile = logTileAt(x, y);
   } else if (undoOpen(millis()) && inRect(kUndoRect, x, y)) {
     h.part = HeldPart::Undo;
-  } else if (inRect(petRect(shown.actor), x, y)) {
+  } else if (inRect(petRect(shown.play.actor), x, y)) {
     h.part = HeldPart::Pet;
   }
   return h;
@@ -388,21 +388,21 @@ void release(const Held &h) {
       undo();
     }
   } else if (h.cave == CaveButton::NoteBack) {
-    selectMode = kSelectGrid;
+    screen = Screen::CaveGrid;
   } else if (h.cave == CaveButton::NoteConfirm) {
     confirmSelect();
   } else if (h.cave == CaveButton::GridBack) {
     leaveSelect();
   } else {
     pickIndex = plateClimber(h.cave);
-    selectMode = kSelectInfo;
+    screen = Screen::CaveNote;
   }
 }
 
 void openCave() {
   pickIndex = characterIndex;
   selectCanReturn = true;
-  selectMode = kSelectGrid;
+  screen = Screen::CaveGrid;
   overlay = kOverlayNone;
   cancelAction();
 }
@@ -410,7 +410,7 @@ void openCave() {
 void confirmSelect() {
   characterIndex = pickIndex;
   saveCharacter(characterIndex);
-  selectMode = kSelectOff;
+  screen = Screen::Play;
   cancelAction();
   // First boot still asks for the time. Changing climber keeps happiness
   // and goes straight back to play.
@@ -422,62 +422,60 @@ void confirmSelect() {
 }
 
 void leaveSelect() {
-  selectMode = kSelectOff;
+  screen = Screen::Play;
   overlay = kOverlayNone;
 }
 
 Scene buildScene(uint32_t now) {
   Scene scene = {};
-  scene.screen = selectMode;
-  if (selectMode != kSelectOff) {
-    scene.infoIndex = selectMode == kSelectInfo ? pickIndex : -1;
-    scene.hop = ((now / 420) % 2) == 1;
-    scene.canReturn = selectCanReturn;
-    scene.caveDown = held.part == HeldPart::Cave ? held.cave : CaveButton::None;
+  scene.screen = screen;
+  if (screen != Screen::Play) {
+    scene.cave = {pickIndex, ((now / 420) % 2) == 1, selectCanReturn, held.part == HeldPart::Cave ? held.cave : CaveButton::None};
     return scene;
   }
-  scene.who = characterIndex;
-  stageClimber(scene, characterIndex, happiness, now);
+  PlayScene &play = scene.play;
+  play.who = characterIndex;
+  stageClimber(play, characterIndex, happiness, now);
   if (held.part == HeldPart::Pet) {
-    scene.pop = popOver(scene.actor, kPopHearts, 0, 1);
+    play.pop = popOver(play.actor, kPopHearts, 0, 1);
   } else if (popStart.kind != kPopNone && now - popAt < kPopMs) {
-    scene.pop = popStart;
-    scene.pop.y -= popRise(now - popAt);
+    play.pop = popStart;
+    play.pop.y -= popRise(now - popAt);
   }
   if (undoOpen(now)) {
     uint32_t left = kUndoMs - (now - undoSince);
-    scene.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
+    play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
-  scene.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
-  scene.buttons = {overlay == kOverlayLog, held.part == HeldPart::Bar ? held.bar : BarButton::None};
-  scene.overlay.kind = overlay;
-  scene.overlay.tileDown = held.part == HeldPart::Log ? held.tile : LogTile::None;
-  scene.overlay.summaryDown = held.part == HeldPart::Summary;
-  scene.overlay.clockDown = held.part == HeldPart::Clock ? held.clock : ClockControl::None;
+  play.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
+  play.buttons = {overlay == kOverlayLog, held.part == HeldPart::Bar ? held.bar : BarButton::None};
+  play.overlay.kind = overlay;
+  play.overlay.tileDown = held.part == HeldPart::Log ? held.tile : LogTile::None;
+  play.overlay.summaryDown = held.part == HeldPart::Summary;
+  play.overlay.clockDown = held.part == HeldPart::Clock ? held.clock : ClockControl::None;
   if (overlay == kOverlaySummary) {
-    scene.overlay.summary = currentSummary();
+    play.overlay.summary = currentSummary();
   }
   if (overlay == kOverlayLog || overlay == kOverlaySummary) {
-    scene.overlay.gained = progress.gained;
+    play.overlay.gained = progress.gained;
   }
   if (overlay == kOverlaySummary || overlay == kOverlayClock) {
-    scene.overlay.year = clockYear;
-    scene.overlay.month = clockMonth;
-    scene.overlay.day = clockDay;
-    scene.overlay.hour = clockHour;
-    scene.overlay.minute = clockMinute;
+    play.overlay.year = clockYear;
+    play.overlay.month = clockMonth;
+    play.overlay.day = clockDay;
+    play.overlay.hour = clockHour;
+    play.overlay.minute = clockMinute;
   }
   return scene;
 }
 
 void paint(uint32_t now) {
-  if (selectMode == kSelectOff) {
+  if (screen == Screen::Play) {
     if (overlay != kOverlayClock) {
       pullRtc(now);
     }
     settleAction(characterIndex, now);
   }
-  if (overlay != kOverlayNone || selectMode != kSelectOff || now - undoSince >= kUndoMs) {
+  if (overlay != kOverlayNone || screen != Screen::Play || now - undoSince >= kUndoMs) {
     undoSaved = false;
   }
   // Static: a Damage is 2 KB, and the ESP32 Arduino loop task has an 8 KB stack.
@@ -507,7 +505,7 @@ void setup() {
     characterIndex = saved;
     pickIndex = saved;
   } else {
-    selectMode = kSelectGrid;
+    screen = Screen::CaveGrid;
     pickIndex = 0;
   }
   loadProgress(happiness, progress);
@@ -520,7 +518,7 @@ void setup() {
   // First boot: choose a climber, then set the clock if it is not set.
   // A saved climber skips the cave. A valid clock skips the time screen.
   // Holding later opens the cave again and returns straight to play.
-  if (selectMode == kSelectOff && needClock) {
+  if (screen == Screen::Play && needClock) {
     openClock();
   }
   paint(millis());
@@ -540,7 +538,7 @@ bool handleTouch(uint32_t now) {
       held = {};
     }
   }
-  if (t.wasHold() && selectMode == kSelectOff && overlay == kOverlayNone) {
+  if (t.wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
     held = {};
     openCave();
     acted = true;
