@@ -84,6 +84,9 @@ void idlePlace(const Character &who, int mood, uint32_t ms, int &x, int &feet, b
   clip = (hopPhase == 1 || hopPhase == 2) ? &who.happyHop : &who.happy;
 }
 
+const int kNoCheer = -1;
+const int kNoGround = -1;
+
 struct Step {
   int x;
   int y;
@@ -128,16 +131,16 @@ void goatHop(const Character &who, int step, int steps, int arc, int ax, int ay,
   }
   out.flip = bx < ax;
   out.hang = false;
-  out.cheer = -1;
-  out.ground = step == 0 ? ay : (step == last ? by : -1);
+  out.cheer = kNoCheer;
+  out.ground = step == 0 ? ay : (step == last ? by : kNoGround);
   out.clip = goatHopClip(who, step, steps);
 }
 
 bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &out) {
   out.flip = false;
   out.hang = false;
-  out.cheer = -1;
-  out.ground = -1;
+  out.cheer = kNoCheer;
+  out.ground = kNoGround;
   int sx = who.homeX;
   int sy = who.homeFeet;
 
@@ -217,7 +220,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       const int dy[] = {0, -8, -14, -14, -6, 0};
       out.x = climbX(who, 1) - 16 + dx[frame];
       out.y = climbY(who, 1) + dy[frame] + 2;
-      out.ground = dy[frame] == 0 ? climbY(who, 1) + 2 : -1;
+      out.ground = dy[frame] == 0 ? climbY(who, 1) + 2 : kNoGround;
       out.clip = frame == 5 ? &who.okayAlt : &who.sendClimb;
       return true;
     }
@@ -513,7 +516,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
 }
 
 bool sameGround(const Step &a, const Step &b) {
-  return a.ground >= 0 && b.ground >= 0 && abs(a.ground - b.ground) <= 4;
+  return a.ground != kNoGround && b.ground != kNoGround && abs(a.ground - b.ground) <= 4;
 }
 
 int lastLanding(const Character &who, int whoIndex, int frame, int part, int withinMs, Step &landing) {
