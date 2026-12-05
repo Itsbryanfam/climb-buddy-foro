@@ -21,6 +21,7 @@ You do not edit the generated headers by hand.
 """
 
 import sys
+from collections import namedtuple
 from pathlib import Path
 
 try:
@@ -62,6 +63,9 @@ BG_W = 320
 BG_H = 180
 # Magenta in RGB565. Not used by the painted art, so it can mean "empty".
 CLEAR = 0xF81F
+
+OpaqueBox = namedtuple("OpaqueBox", "top bottom left right")
+Sprite = namedtuple("Sprite", "pixels opaque")
 
 
 def rgb565(r, g, b):
@@ -107,8 +111,8 @@ def load_sprite(path):
         rows.append(i // SPRITE_W)
         cols.append(i % SPRITE_W)
     if not rows:
-        return pixels, (0, SPRITE_H - 1, 0, SPRITE_W - 1)
-    return pixels, (min(rows), max(rows), min(cols), max(cols))
+        return Sprite(pixels, OpaqueBox(0, SPRITE_H - 1, 0, SPRITE_W - 1))
+    return Sprite(pixels, OpaqueBox(min(rows), max(rows), min(cols), max(cols)))
 
 
 def load_background(path):
@@ -145,15 +149,15 @@ def convert_animal(animal):
             frames = sprite_frames(animal, pose)
             names = []
             for index, src in enumerate(frames):
-                pixels, box = load_sprite(src)
+                sprite = load_sprite(src)
                 name = "%s_px_%s_%d" % (prefix, pose, index)
-                names.append((name, box))
+                names.append((name, sprite.opaque))
                 out.write("const uint16_t %s[%d] = {\n" % (name, SPRITE_W * SPRITE_H))
-                write_words(out, pixels)
+                write_words(out, sprite.pixels)
                 out.write("};\n\n")
             out.write("const ArtFrame %s_fr_%s[] = {\n" % (prefix, pose))
-            for name, box in names:
-                out.write("  { %s, %d, %d, %d, %d },\n" % ((name,) + box))
+            for name, opaque in names:
+                out.write("  { %s, %d, %d, %d, %d },\n" % ((name,) + opaque))
             out.write("};\n")
             out.write("const uint8_t %s_n_%s = %d;\n\n" % (prefix, pose, len(names)))
     print("wrote %s (%d bytes)" % (path.relative_to(ROOT), path.stat().st_size))
@@ -168,8 +172,8 @@ def convert_select():
     if image.size != (320, 240):
         sys.exit("%s is %s, expected 320x240" % (bg_path, image.size))
     background = [rgb565(r, g, b) for r, g, b in image.getdata()]
-    happy = load_sprite(select / "kip_happy.png")[0]
-    hop = load_sprite(select / "kip_happy_hop.png")[0]
+    happy = load_sprite(select / "kip_happy.png").pixels
+    hop = load_sprite(select / "kip_happy_hop.png").pixels
     blurbs = json.loads((select / "blurbs.json").read_text())
     order = ("dusty", "kip", "craggy", "momo")
     path = OUT_DIR / "select_art.h"
