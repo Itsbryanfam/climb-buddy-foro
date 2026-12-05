@@ -1,0 +1,9 @@
+scenario      phase          extra SPI KB/s extra CPU Minstr/s
+play-dusty    idle-okay                0.39              0.030
+play-dusty    idle-happy               0.55              0.049
+play-kip      idle-okay                1.34              0.115
+play-kip      idle-happy               0.36              0.059
+play-craggy   idle-okay                0.53              0.131
+play-craggy   idle-happy               0.53              0.189
+play-momo     idle-okay                0.57              0.056
+play-momo     idle-happy               0.55              0.079
