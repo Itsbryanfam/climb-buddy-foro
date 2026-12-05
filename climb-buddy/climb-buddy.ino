@@ -509,41 +509,40 @@ void setup() {
 // loop() runs over and over for as long as the board is on.
 bool handleTouch(uint32_t now) {
   auto t = M5.Touch.getDetail();
-  if (!t.isPressed() && !t.wasReleased()) {
-    return false;
+  if (!t.isPressed()) {
+    if (!t.wasReleased() || !holding(held)) {
+      return false;
+    }
+    Held was = held;
+    held = {};
+    if (!was.repeating) {
+      release(was);
+    }
+    return true;
   }
-  Held before = held;
-  bool acted = false;
-
   if (t.wasPressed()) {
+    Held was = held;
     held = heldAt(t.x, t.y);
     clockRepeatAt = now + kClockRepeatDelayMs;
-  } else if (t.isPressed() && holding(held)) {
-    if (!sameHeld(heldAt(t.x, t.y), held)) {
-      held = {};
-    }
+    return !sameHeld(held, was);
+  }
+  bool acted = false;
+  if (holding(held) && !sameHeld(heldAt(t.x, t.y), held)) {
+    held = {};
+    acted = true;
   }
   if (t.wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
     held = {};
     openCave();
     acted = true;
   }
-  if (t.isPressed() && held.part == HeldPart::Clock && isStepper(held.clock) && (int32_t)(now - clockRepeatAt) >= 0) {
+  if (held.part == HeldPart::Clock && (int32_t)(now - clockRepeatAt) >= 0 && isStepper(held.clock)) {
     applyClock(held.clock);
     held.repeating = true;
     clockRepeatAt = now + kClockRepeatMs;
     acted = true;
   }
-  if (t.wasReleased() && holding(held)) {
-    Held was = held;
-    held = {};
-    if (!was.repeating) {
-      release(was);
-      acted = true;
-    }
-  }
-
-  return acted || !sameHeld(held, before);
+  return acted;
 }
 
 void loop() {
