@@ -701,6 +701,11 @@ std::vector<Scenario> qaCases(void)
     }, toKip, {
       expectNvs("kip.streak", 1), tap("attempt"), wait(300), expectNvs("kip.streak", 2), expectNvs("kip.bestStreak", 2),
     }})},
+    {"a-paused-climbers-week-still-starts-over-on-monday", kip, join({{wait(500), tap("send"), wait(300)}, toDusty, {
+      setRtc(2026, 12, 8, 9, 0), wait(1000),
+    }, toKip, {
+      expectNvs("kip.weekStart", 20261207), expectNvs("kip.weekGain", 0), expectNvs("kip.bestWeek", 10),
+    }})},
   });
   std::vector<Scenario> noStatRules = requiring(!kStats, {
     {"without-stats-the-totals-the-streak-and-the-week-stay-put", kip, {
@@ -780,6 +785,11 @@ std::vector<Scenario> qaCases(void)
     {"stats-turns-the-day-over-while-it-is-open", kip, join({{wait(500), tap("send"), wait(300)}, openStats, {
       expectText("DAYS TOGETHER 1"), setRtc(2026, 12, 5, 9, 0), wait(1000), expectText("STATS"), expectText("DAYS TOGETHER 2"),
       expectText("STREAK 1 DAY BEST 1 DAY"),
+    }})},
+    {"a-clock-set-back-before-the-first-day-shows-day-1-together", kipAfter(5, 1), join({{
+      wait(500), setRtc(2026, 10, 20, 9, 0), wait(1000),
+    }, openStats, {
+      expectText("DAYS TOGETHER 1"),
     }})},
   });
   std::vector<Scenario> stageOnStats = requiring(kGrowth && kStats, {
