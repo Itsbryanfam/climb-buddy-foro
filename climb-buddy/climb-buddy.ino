@@ -48,6 +48,11 @@ const uint16_t kHoldMs = 500;
 
 uint32_t nextFrameAt = 0;
 
+const uint32_t kPopMs = 900;
+const int kPopRise = 28;
+Pop popStart = {};
+uint32_t popAt = 0;
+
 int loadCharacter() {
   Preferences prefs;
   if (!prefs.begin("climb-buddy", true)) {
@@ -82,48 +87,79 @@ void remember() {
   saveProgress(happiness, progress);
 }
 
-void gain(int amount) {
-  applyGain(happiness, progress, amount);
+// Starts a pop just above the climber's head, where the action that just
+// began puts it, moved in so the text stays on the screen and its whole
+// rise stays in the scene.
+void startPop(int kind, int value, int scale) {
+  Scene staged = {};
+  stageClimber(staged, characterIndex, happiness, millis());
+  const Actor &actor = staged.actor;
+  Pop pop = {kind, value, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - 8 * scale - 4};
+  Rect r = popRect(pop);
+  if (r.x < 2) {
+    pop.x += 2 - r.x;
+  }
+  if (r.x + r.w > kScreenW - 2) {
+    pop.x -= r.x + r.w - (kScreenW - 2);
+  }
+  if (pop.y < kSceneTop + 2 + kPopRise) {
+    pop.y = kSceneTop + 2 + kPopRise;
+  }
+  popStart = pop;
+  popAt = millis();
+}
+
+// Eases out: quick at first, then settling by kPopMs.
+int popRise(uint32_t age) {
+  float left = 1.0f - (float)age / kPopMs;
+  return (int)(kPopRise * (1.0f - left * left * left));
+}
+
+// Every log earns its points here, after its motion has begun, so every
+// log shows what it earned above the climber.
+void gain(int amount, int scale) {
+  int got = applyGain(happiness, progress, amount);
+  startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
 }
 
 void logAttempt() {
-  gain(kGainAttempt);
+  beginTry();
+  gain(kGainAttempt, 1);
   progress.attempts += 1;
   session.attempts += 1;
   remember();
-  beginTry();
 }
 
 void logSend() {
-  gain(kGainSend);
+  beginSend();
+  gain(kGainSend, 2);
   progress.sends += 1;
   session.sends += 1;
   remember();
-  beginSend();
 }
 
 // A tile on the log sheet, numbered as logTileRect.
 void logTile(int tile) {
   if (tile == 1) {
-    gain(kGainWarmup);
+    beginBoost();
+    gain(kGainWarmup, 1);
     progress.warm += 1;
     session.warm += 1;
-    beginBoost();
   } else if (tile == 2) {
-    gain(kGainTraining);
+    beginBoost();
+    gain(kGainTraining, 1);
     progress.train += 1;
     session.train += 1;
-    beginBoost();
   } else if (tile == 3) {
-    gain(kGainEndurance);
+    beginBoost();
+    gain(kGainEndurance, 1);
     progress.endure += 1;
     session.endure += 1;
-    beginBoost();
   } else if (tile == 4) {
-    gain(kGainRest);
+    beginRest();
+    gain(kGainRest, 1);
     progress.rest += 1;
     session.rest += 1;
-    beginRest();
   } else if (tile == 5) {
     overlay = kOverlaySummary;
     return;
@@ -380,6 +416,10 @@ Scene buildScene(uint32_t now) {
   }
   scene.who = characterIndex;
   stageClimber(scene, characterIndex, happiness, now);
+  if (popStart.kind != kPopNone && now - popAt < kPopMs) {
+    scene.pop = popStart;
+    scene.pop.y -= popRise(now - popAt);
+  }
   scene.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
   scene.buttons = {overlay == kOverlayLog, held.part == kHeldBar ? held.index : 0};
   scene.overlay.kind = overlay;
