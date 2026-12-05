@@ -141,14 +141,14 @@ inline void loadProgress(int &happiness, Progress &progress) {
 
 // Drop happiness for each day that passed with nothing logged.
 // A protected day (any log, including rest) does not decay.
+// With no saved day, or one later than today, no real day has passed, so
+// today keeps the saved progress.
 inline void rollToToday(int &happiness, Progress &progress, int today) {
-  if (today == 0 || progress.ymd == 0) {
-    progress.ymd = today;
-    progress.gained = 0;
-    progress.protectedDay = false;
+  if (today == 0 || today == progress.ymd) {
     return;
   }
-  if (today <= progress.ymd) {
+  if (progress.ymd == 0 || today < progress.ymd) {
+    progress.ymd = today;
     return;
   }
   int y0, m0, d0, y1, m1, d1;
