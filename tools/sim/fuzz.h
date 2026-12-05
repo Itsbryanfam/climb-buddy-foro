@@ -365,6 +365,8 @@ namespace fuzz
     uint32_t undoSinceBefore = 0;
     time_t rtcBase = 0;
     uint32_t rtcBaseMs = 0;
+    bool behind = false;
+    uint32_t behindSince = 0;
     const char *view = "";
     std::map<std::string, int> tally;
   };
@@ -449,6 +451,8 @@ namespace fuzz
     int capped = std::min(kDailyCap, points);
     check("gained-within-counts", now.progress.gained <= capped,
           [&] { return str("gained %d, more than the %d the day's counts allow (%s)", now.progress.gained, capped, describe(now).c_str()); });
+    check("happiness-covers-gained", now.happiness >= now.progress.gained,
+          [&] { return str("happiness %d below the %d gained today", now.happiness, now.progress.gained); });
     check("protected-matches-counts", now.progress.protectedDay == any,
           [&] { return str("protected %d, want %d from the day's counts (%s)", now.progress.protectedDay, any, describe(now).c_str()); });
     checkNvs();
@@ -464,8 +468,21 @@ namespace fuzz
     bool clockOkNow = clockMonth >= 1 && clockMonth <= 12 && clockDay >= 1 && clockDay <= daysInMonth(clockYear, clockMonth) &&
                       clockHour >= 0 && clockHour <= 23 && clockMinute >= 0 && clockMinute <= 59;
     check("clock-valid", clockOkNow, [&] { return str("clock %04d-%02d-%02d %02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute); });
+    check("clock-required", !needClock || screen != Screen::Play || overlay == kOverlayClock,
+          [&] { return str("the clock was never set, yet play shows overlay %d", overlay); });
+
+    int today = rtcDay(millis());
+    bool behind = screen == Screen::Play && overlay != kOverlayClock && today != 0 && now.progress.ymd != today;
+    if (behind && !current.behind) { current.behindSince = millis(); }
+    current.behind = behind;
+    check("day-follows-rtc", !behind || millis() - current.behindSince <= 600, [&] {
+      return str("day %d, the RTC says %d since %u ms, and the play screen pulls every 500 ms", now.progress.ymd, today, current.behindSince);
+    });
 
     if (shown.screen != Screen::Play) { return; }
+    check("cancel-dimmed", shown.play.overlay.kind != kOverlayClock || shown.play.overlay.clock.neverSet == needClock,
+          [&] { return str("the clock sheet shows CANCEL %s while the clock %s", shown.play.overlay.clock.neverSet ? "dimmed" : "live",
+                           needClock ? "must be set" : "is set"); });
     bool open = undoOpen(paintedAt());
     check("undo-chip", shown.play.undo.on == open, [&] {
       return str("chip %s on screen, undo %s at the frame painted at %u ms (saved %d since %u)", shown.play.undo.on ? "shown" : "hidden",
@@ -507,6 +524,9 @@ namespace fuzz
       check("documented-change", thenPull(want),
             [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
       int got = earned(rolled, c);
+      const Pop &pop = shown.play.pop;
+      check("log-pop", pop.kind == (got > 0 ? kPopPoints : kPopMax) && pop.points == got,
+            [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
       if (!same(rolled, b)) { current.tally["logs-that-roll"] += 1; }
       if (got == 0) { current.tally["maxes"] += 1; }
       else if (got < std::min(c.gain, kDailyCap - rolled.progress.gained)) { current.tally["gains-held-at-100"] += 1; }
