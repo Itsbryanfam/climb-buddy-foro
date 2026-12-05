@@ -11219,7 +11219,7 @@ const uint16_t momo_px_happy_0[6400] = {
 };
 
 const ArtFrame momo_fr_happy[] = {
-  { momo_px_happy_0, 22 },
+  { momo_px_happy_0, 22, 79 },
 };
 const uint8_t momo_n_happy = 1;
 
@@ -11627,7 +11627,7 @@ const uint16_t momo_px_happy_hop_0[6400] = {
 };
 
 const ArtFrame momo_fr_happy_hop[] = {
-  { momo_px_happy_hop_0, 22 },
+  { momo_px_happy_hop_0, 22, 79 },
 };
 const uint8_t momo_n_happy_hop = 1;
 
@@ -12035,7 +12035,7 @@ const uint16_t momo_px_okay_0[6400] = {
 };
 
 const ArtFrame momo_fr_okay[] = {
-  { momo_px_okay_0, 22 },
+  { momo_px_okay_0, 22, 79 },
 };
 const uint8_t momo_n_okay = 1;
 
@@ -12443,7 +12443,7 @@ const uint16_t momo_px_okay_alt_0[6400] = {
 };
 
 const ArtFrame momo_fr_okay_alt[] = {
-  { momo_px_okay_alt_0, 25 },
+  { momo_px_okay_alt_0, 25, 79 },
 };
 const uint8_t momo_n_okay_alt = 1;
 
@@ -12851,7 +12851,7 @@ const uint16_t momo_px_sad_0[6400] = {
 };
 
 const ArtFrame momo_fr_sad[] = {
-  { momo_px_sad_0, 22 },
+  { momo_px_sad_0, 22, 79 },
 };
 const uint8_t momo_n_sad = 1;
 
@@ -13259,7 +13259,7 @@ const uint16_t momo_px_sad_alt_0[6400] = {
 };
 
 const ArtFrame momo_fr_sad_alt[] = {
-  { momo_px_sad_alt_0, 26 },
+  { momo_px_sad_alt_0, 26, 79 },
 };
 const uint8_t momo_n_sad_alt = 1;
 
@@ -13667,7 +13667,7 @@ const uint16_t momo_px_send_climb_0[6400] = {
 };
 
 const ArtFrame momo_fr_send_climb[] = {
-  { momo_px_send_climb_0, 11 },
+  { momo_px_send_climb_0, 11, 79 },
 };
 const uint8_t momo_n_send_climb = 1;
 
@@ -14075,7 +14075,7 @@ const uint16_t momo_px_send_cheer_0[6400] = {
 };
 
 const ArtFrame momo_fr_send_cheer[] = {
-  { momo_px_send_cheer_0, 18 },
+  { momo_px_send_cheer_0, 18, 79 },
 };
 const uint8_t momo_n_send_cheer = 1;
 
@@ -14483,7 +14483,7 @@ const uint16_t momo_px_hang_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang[] = {
-  { momo_px_hang_0, 11 },
+  { momo_px_hang_0, 11, 79 },
 };
 const uint8_t momo_n_hang = 1;
 
@@ -14891,7 +14891,7 @@ const uint16_t momo_px_hang_reach_r_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang_reach_r[] = {
-  { momo_px_hang_reach_r_0, 9 },
+  { momo_px_hang_reach_r_0, 9, 79 },
 };
 const uint8_t momo_n_hang_reach_r = 1;
 
@@ -15299,7 +15299,7 @@ const uint16_t momo_px_hang_reach_l_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang_reach_l[] = {
-  { momo_px_hang_reach_l_0, 9 },
+  { momo_px_hang_reach_l_0, 9, 79 },
 };
 const uint8_t momo_n_hang_reach_l = 1;
 
@@ -15707,7 +15707,7 @@ const uint16_t momo_px_hang_strain_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang_strain[] = {
-  { momo_px_hang_strain_0, 19 },
+  { momo_px_hang_strain_0, 19, 79 },
 };
 const uint8_t momo_n_hang_strain = 1;
 
@@ -16115,7 +16115,7 @@ const uint16_t momo_px_hang_sad_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang_sad[] = {
-  { momo_px_hang_sad_0, 10 },
+  { momo_px_hang_sad_0, 10, 79 },
 };
 const uint8_t momo_n_hang_sad = 1;
 
@@ -16523,7 +16523,7 @@ const uint16_t momo_px_hang_one_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang_one[] = {
-  { momo_px_hang_one_0, 11 },
+  { momo_px_hang_one_0, 11, 79 },
 };
 const uint8_t momo_n_hang_one = 1;
 
@@ -16931,7 +16931,7 @@ const uint16_t momo_px_hang_happy_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang_happy[] = {
-  { momo_px_hang_happy_0, 8 },
+  { momo_px_hang_happy_0, 8, 79 },
 };
 const uint8_t momo_n_hang_happy = 1;
 
@@ -17339,7 +17339,7 @@ const uint16_t momo_px_hang_topout_0[6400] = {
 };
 
 const ArtFrame momo_fr_hang_topout[] = {
-  { momo_px_hang_topout_0, 9 },
+  { momo_px_hang_topout_0, 9, 79 },
 };
 const uint8_t momo_n_hang_topout = 1;
 
