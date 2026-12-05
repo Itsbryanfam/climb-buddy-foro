@@ -75,6 +75,14 @@ bool undoOpen(uint32_t now) {
   return undoSaved && now - undoSince < kUndoMs;
 }
 
+// A finger on the chip as it goes holds nothing.
+void closeUndo() {
+  undoSaved = false;
+  if (held.part == HeldPart::Undo) {
+    held = {};
+  }
+}
+
 #ifdef CLIMB_BUDDY_TRACE
 const char *logTileLabel(LogTile tile) {
   for (const LogTileFace &face : kLogTiles) {
@@ -412,6 +420,8 @@ void readRtc() {
   clockMinute = dt.time.minutes;
   int today = packYmd(clockYear, clockMonth, clockDay);
   if (today != progress.ymd) {
+    // The undo snapshot belongs to the old day.
+    closeUndo();
     rollToToday(happiness, progress, today);
     remember();
   }
@@ -565,7 +575,7 @@ void paint(uint32_t now) {
     pullRtc(now);
   }
   if (overlay != kOverlayNone || screen != Screen::Play || now - undoSince >= kUndoMs) {
-    undoSaved = false;
+    closeUndo();
   }
   if (now - popAt >= kPopMs) {
     popStart = {};
