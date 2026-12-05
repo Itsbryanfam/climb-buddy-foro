@@ -182,8 +182,10 @@ namespace fuzz
     return packYmd(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday);
   }
 
-  enum class Save { None, OldKeys, Blob, BlobOverOldKeys, ForeignBlobOverOldKeys };
-  const char *kSaveNames[] = {"nothing", "old-keys", "blob", "blob-over-old-keys", "foreign-blob-over-old-keys"};
+  // A foreign blob has the size of a version 1 or 2 save and a version this firmware doesn't know.
+  enum class Save { None, OldKeys, V1Blob, V1BlobOverOldKeys, ForeignV1BlobOverOldKeys, V2, V2OverOldKeys, ForeignV2BlobOverOldKeys };
+  const char *kSaveNames[] = {"nothing", "old-keys", "v1-blob", "v1-blob-over-old-keys", "foreign-v1-blob-over-old-keys",
+                              "v2", "v2-over-old-keys", "foreign-v2-blob-over-old-keys"};
   const int kRtcDay = 20261204;
 
   struct Start
@@ -192,7 +194,8 @@ namespace fuzz
     bool rtcSet = false;
     bool voltLow = false;
     Save save = Save::None;
-    Pet saved = {};
+    // A v2 save holds all of it. Older saves hold one pet, pets[0].
+    Board saved = {};
   };
 
   struct Plan
@@ -235,7 +238,29 @@ namespace fuzz
       m.progress.gained = rng.in(0, m.progress.gained);
     }
     else { m.happiness = rng.in(m.progress.gained, 100); }
+    if (rng.in(0, 3) > 0)
+    {
+      m.growth = {addDays(kRtcDay, -rng.in(0, 400)), rng.in(0, 300), rng.in(0, 4)};
+      m.stats.streak = rng.in(0, 30);
+      m.stats.bestStreak = m.stats.streak + rng.in(0, 30);
+      m.stats.totalAttempts = rng.in(0, 999);
+      m.stats.totalSends = rng.in(0, 999);
+      m.stats.totalLogs = rng.in(0, 999);
+      m.stats.weekStartYmd = addDays(kRtcDay, -rng.in(0, 6));
+      m.stats.weekGain = rng.in(0, 7 * kDailyCap);
+      m.stats.bestWeek = m.stats.weekGain + rng.in(0, 100);
+      m.energy.level = rng.in(0, 100);
+    }
+    else { m.energy = kNewPet.energy; }
     return m;
+  }
+
+  Board savedBoard(Rng &rng)
+  {
+    Board b;
+    for (Pet &p : b.pets) { p = savedState(rng); }
+    b.world.lastCallYmd = rng.in(0, 1) ? addDays(kRtcDay, -rng.in(0, 3)) : 0;
+    return b;
   }
 
   Plan plan(uint32_t seed)
@@ -248,8 +273,8 @@ namespace fuzz
     if (who < kCharacterCount)
     {
       p.start.character = who;
-      p.start.save = (Save)rng.in((int)Save::OldKeys, (int)Save::ForeignBlobOverOldKeys);
-      p.start.saved = savedState(rng);
+      p.start.save = (Save)rng.in((int)Save::OldKeys, (int)Save::ForeignV2BlobOverOldKeys);
+      p.start.saved = savedBoard(rng);
     }
     auto aim = [&] { return rng.next() | 1u; };
     auto anywhere = [&](int &x, int &y) {
@@ -410,14 +435,30 @@ namespace fuzz
     return buf;
   }
 
+  const size_t kPetNumbers = 4 + 2 * std::size(kCounts) + std::size(kExtras);
+
   std::string text(const Start &s)
   {
-    const Pet &m = s.saved;
-    std::string line = str("start %d %d %d %d %d %d %d %d", s.character, s.rtcSet, s.voltLow, (int)s.save, m.happiness, m.progress.ymd,
-                           m.progress.gained, m.progress.protectedDay);
-    for (const Count &c : kCounts) { line += str(" %d", m.progress.*c.day); }
-    for (const Count &c : kCounts) { line += str(" %d", m.session.*c.run); }
+    std::string line = str("start %d %d %d %d %d", s.character, s.rtcSet, s.voltLow, (int)s.save, s.saved.world.lastCallYmd);
+    for (const Pet &m : s.saved.pets)
+    {
+      line += str(" %d %d %d %d", m.happiness, m.progress.ymd, m.progress.gained, m.progress.protectedDay);
+      for (const Count &c : kCounts) { line += str(" %d", m.progress.*c.day); }
+      for (const Count &c : kCounts) { line += str(" %d", m.session.*c.run); }
+      for (const Extra &e : kExtras) { line += str(" %d", extra(m, e)); }
+    }
     return line;
+  }
+
+  // Reads one pet's numbers in text()'s order, or only the first 4 + 12 when an older line has no more.
+  Pet parsePet(const std::vector<int> &n, size_t at, bool extras)
+  {
+    Pet m = {n[at], {n[at + 1], n[at + 2], n[at + 3] != 0}};
+    at += 4;
+    for (const Count &c : kCounts) { m.progress.*c.day = n[at++]; }
+    for (const Count &c : kCounts) { m.session.*c.run = n[at++]; }
+    for (const Extra &e : kExtras) { e.field(m) = extras ? n[at++] : extra(kNewPet, e); }
+    return m;
   }
 
   Start parseStart(const std::string &line)
@@ -431,21 +472,32 @@ namespace fuzz
       s.character = n[0];
       s.rtcSet = n[2] != 0;
       s.save = n[0] == sim::kFirstBoot ? Save::None : Save::OldKeys;
-      s.saved = {n[1], {kRtcDay}};
+      s.saved.pets[0] = {n[1], {kRtcDay}};
       return s;
     }
-    if (n.size() != 8 + 2 * std::size(kCounts) || n[3] < 0 || n[3] > (int)Save::ForeignBlobOverOldKeys)
+    size_t pet = 4 + 2 * std::size(kCounts);
+    bool v1 = n.size() == 4 + pet && n[3] >= 0 && n[3] <= (int)Save::ForeignV1BlobOverOldKeys;
+    bool v2 = n.size() == 5 + kCharacterCount * kPetNumbers && n[3] >= 0 && n[3] <= (int)Save::ForeignV2BlobOverOldKeys;
+    if (!v1 && !v2)
     {
-      fprintf(stderr, "the first line must be: start <climber or -1> <rtc set> <volt low> <save 0-4> <happiness> <day> <gained> "
-                      "<protected> <6 day counts> <6 session counts>, or the older start <climber or -1> <happiness> <rtc set>\n");
+      fprintf(stderr, "the first line must be: start <climber or -1> <rtc set> <volt low> <save 0-7> <last call>, then for each climber "
+                      "<happiness> <day> <gained> <protected> <6 day counts> <6 session counts> <%zu growth, stats, and energy numbers>; "
+                      "or the older start <climber or -1> <rtc set> <volt low> <save 0-4> <one pet without the last %zu>; "
+                      "or the oldest start <climber or -1> <happiness> <rtc set>\n",
+              std::size(kExtras), std::size(kExtras));
       exit(2);
     }
-    s = {n[0], n[1] != 0, n[2] != 0, (Save)n[3], {n[4], {n[5], n[6], n[7] != 0}}};
-    for (size_t i = 0; i < std::size(kCounts); ++i)
+    s.character = n[0];
+    s.rtcSet = n[1] != 0;
+    s.voltLow = n[2] != 0;
+    s.save = (Save)n[3];
+    if (v1)
     {
-      s.saved.progress.*kCounts[i].day = n[8 + i];
-      s.saved.session.*kCounts[i].run = n[8 + std::size(kCounts) + i];
+      s.saved.pets[0] = parsePet(n, 4, false);
+      return s;
     }
+    s.saved.world.lastCallYmd = n[4];
+    for (int i = 0; i < kCharacterCount; ++i) { s.saved.pets[i] = parsePet(n, 5 + i * kPetNumbers, true); }
     return s;
   }
 
@@ -940,13 +992,24 @@ namespace fuzz
     for (const Count &c : kCounts) { prefs.putInt(c.key, m.progress.*c.day); }
   }
 
-  void putBlob(Preferences &prefs, const Pet &m, uint8_t version)
+  void putV1Blob(Preferences &prefs, const Pet &m, uint8_t version)
   {
-    Saved blob = {};
+    SavedV1 blob;
+    memset(&blob, 0, sizeof(blob));
     blob.version = version;
     blob.happiness = m.happiness;
     blob.progress = m.progress;
     blob.session = m.session;
+    prefs.putBytes("state", &blob, sizeof(blob));
+  }
+
+  void putV2Blob(Preferences &prefs, const Board &b, uint8_t version)
+  {
+    Saved blob;
+    memset(&blob, 0, sizeof(blob));
+    blob.version = version;
+    for (int i = 0; i < kCharacterCount; ++i) { storePet(blob.pets[i], b.pets[i]); }
+    blob.world.lastCallYmd = b.world.lastCallYmd;
     prefs.putBytes("state", &blob, sizeof(blob));
   }
 
@@ -957,22 +1020,47 @@ namespace fuzz
     Preferences prefs;
     prefs.begin("climb-buddy", false);
     if (s.character != sim::kFirstBoot) { prefs.putInt("character", s.character); }
-    if (s.save == Save::OldKeys || s.save == Save::ForeignBlobOverOldKeys) { putOldKeys(prefs, s.saved); }
-    if (s.save == Save::BlobOverOldKeys) { putOldKeys(prefs, stale(s.saved)); }
-    if (s.save == Save::Blob || s.save == Save::BlobOverOldKeys) { putBlob(prefs, s.saved, kSaveVersion); }
-    if (s.save == Save::ForeignBlobOverOldKeys) { putBlob(prefs, stale(s.saved), kSaveVersion + 1); }
+    const Pet &old = s.saved.pets[0];
+    Board foreign = {};
+    for (Pet &p : foreign.pets) { p = stale(old); }
+    switch (s.save)
+    {
+    case Save::None: break;
+    case Save::OldKeys: putOldKeys(prefs, old); break;
+    case Save::V1Blob: putV1Blob(prefs, old, 1); break;
+    case Save::V1BlobOverOldKeys:
+      putOldKeys(prefs, stale(old));
+      putV1Blob(prefs, old, 1);
+      break;
+    case Save::ForeignV1BlobOverOldKeys:
+      putOldKeys(prefs, old);
+      putV1Blob(prefs, stale(old), kSaveVersion + 1);
+      break;
+    case Save::V2: putV2Blob(prefs, s.saved, kSaveVersion); break;
+    case Save::V2OverOldKeys:
+      putOldKeys(prefs, stale(old));
+      putV2Blob(prefs, s.saved, kSaveVersion);
+      break;
+    case Save::ForeignV2BlobOverOldKeys:
+      putOldKeys(prefs, old);
+      putV2Blob(prefs, foreign, kSaveVersion + 1);
+      break;
+    }
     prefs.end();
   }
 
-  // Every pet starts new, and the save fills in the pet of the saved climber.
+  // Every pet starts new. A version 2 save fills in every pet and the world,
+  // and an older save fills in the pet of the saved climber.
   Board loads(const Start &s)
   {
+    if (s.save == Save::V2 || s.save == Save::V2OverOldKeys) { return s.saved; }
     Board b = freshBoard();
     if (s.save == Save::None) { return b; }
     Pet &p = b.pets[slotOf(s.character)];
-    p.happiness = s.saved.happiness;
-    p.progress = s.saved.progress;
-    if (s.save == Save::Blob || s.save == Save::BlobOverOldKeys) { p.session = s.saved.session; }
+    const Pet &old = s.saved.pets[0];
+    p.happiness = old.happiness;
+    p.progress = old.progress;
+    if (s.save == Save::V1Blob || s.save == Save::V1BlobOverOldKeys) { p.session = old.session; }
     return b;
   }
 

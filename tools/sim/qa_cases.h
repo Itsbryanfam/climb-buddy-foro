@@ -21,6 +21,34 @@ std::vector<Scenario> inEitherSlotOrder(std::initializer_list<Scenario> cases)
   return all;
 }
 
+std::vector<uint8_t> bytesOf(const void *data, size_t size)
+{
+  const uint8_t *bytes = (const uint8_t *)data;
+  return {bytes, bytes + size};
+}
+
+// Version 1 saved one pet, the climber's.
+std::vector<uint8_t> v1Save(const Pet &p)
+{
+  SavedV1 blob;
+  memset(&blob, 0, sizeof(blob));
+  blob.version = 1;
+  blob.happiness = p.happiness;
+  blob.progress = p.progress;
+  blob.session = p.session;
+  return bytesOf(&blob, sizeof(blob));
+}
+
+std::vector<uint8_t> v2Save(const Pet (&all)[kCharacterCount], const World &w)
+{
+  Saved blob;
+  memset(&blob, 0, sizeof(blob));
+  blob.version = 2;
+  for (int i = 0; i < kCharacterCount; ++i) { storePet(blob.pets[i], all[i]); }
+  blob.world.lastCallYmd = w.lastCallYmd;
+  return bytesOf(&blob, sizeof(blob));
+}
+
 std::vector<Scenario> qaCases(void)
 {
   const Seed newBoard = {kFirstBoot, 50, false};
@@ -437,5 +465,37 @@ std::vector<Scenario> qaCases(void)
     }},
   });
   cases.insert(cases.end(), twoFingers.begin(), twoFingers.end());
+
+  // The seeds' old keys hold happiness 30, so a pet at another number came from the blob.
+  const Pet kipV1 = {70, {20261204, 9, true, 1, 0, 1, 0, 0, 1}, {1, 0, 1, 0, 0, 1}};
+  const Pet board[kCharacterCount] = {
+    {64, {20261204, 4, true, 2}, {2}, {20261101, 12, 2}, {3, 9, 140, 31, 180, 20261130, 36, 120}, {70}},
+    {81, {20261202, 10, false, 0, 1}, {}, {20261020, 30, 3}, {0, 4, 60, 12, 75, 20261123, 0, 40}, {35}},
+    {22, {20261203}, {}, {20261201, 1, 0}, {}, {90}},
+    {47, {20261130, 2, false, 1}, {1}, {20260901, 50, 4}, {1, 20, 300, 80, 410, 20261123, 10, 200}, {15}},
+  };
+  const Seed kipWithV1 = {1, 30, true, 0, 0, v1Save(kipV1)};
+  const Seed dustyWithV2 = {0, 30, true, 0, 0, v2Save(board, {20261203})};
+  std::vector<Scenario> pets = {
+    {"a-version-1-save-loads-into-the-climbers-pet-and-saves-as-version-2", kipWithV1, {
+      wait(500), expectText("HAPPY 70 DEC 4 3:05 PM Kip"), expectNvs("version", 2), expectNvs("happy", 70),
+      expectNvs("gained", 9), expectNvs("prot", 1), expectNvs("dA", 1), expectNvs("dW", 1), expectNvs("dR", 1),
+      expectNvs("sA", 1), expectNvs("sW", 1), expectNvs("sR", 1),
+      tap("attempt"), wait(300), expectText("HAPPY 72"), reboot(), wait(500), expectText("HAPPY 72 DEC 4 3:05 PM Kip"),
+      expectNvs("dA", 2), expectNvs("sA", 2),
+    }},
+    {"a-version-2-save-keeps-every-field-of-the-pet-and-the-world", dustyWithV2, join({{
+      wait(500), expectText("HAPPY 64 DEC 4 3:05 PM Dusty"),
+    }, openClock, {
+      tap("clock.day+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 64 DEC 5 3:05 PM Dusty"),
+      reboot(), wait(500), expectText("HAPPY 64 DEC 5 3:05 PM Dusty"), expectNvs("version", 2),
+      expectNvs("happy", 64), expectNvs("ymd", 20261205), expectNvs("gained", 4), expectNvs("prot", 1),
+      expectNvs("dA", 2), expectNvs("sA", 2), expectNvs("born", 20261101), expectNvs("loggedDays", 12), expectNvs("stage", 2),
+      expectNvs("streak", 3), expectNvs("bestStreak", 9), expectNvs("totalAttempts", 140), expectNvs("totalSends", 31),
+      expectNvs("totalLogs", 180), expectNvs("weekStart", 20261130), expectNvs("weekGain", 36), expectNvs("bestWeek", 120),
+      expectNvs("energy", 70), expectNvs("lastCall", 20261203),
+    }})},
+  };
+  cases.insert(cases.end(), pets.begin(), pets.end());
   return cases;
 }
