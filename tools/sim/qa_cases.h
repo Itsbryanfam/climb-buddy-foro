@@ -305,6 +305,9 @@ std::vector<Scenario> qaCases(void)
     {"a-boot-near-the-millis-wrap-paints-and-reads-the-clock", kipBeforeWrap, {
       wait(1000), expectText("HAPPY 50 DEC 4 3:05 PM Kip"),
     }},
+    {"paints-keep-working-after-a-stall-across-the-millis-wrap", kipBeforeWrap, {
+      wait(500), stallAcrossWrap(), wait(61000), expectText("HAPPY 50 DEC 4 3:06 PM Kip"),
+    }},
     {"logs-keep-working-across-the-millis-wrap", kipBeforeWrap, {
       wait(9000), tap("send"), wait(300), expectText("HAPPY 60"), wait(1500),
       tap("attempt"), wait(300), expectText("+2"), expectText("HAPPY 62"), expectNvs("happy", 62),
