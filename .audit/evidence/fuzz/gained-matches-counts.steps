@@ -1,0 +1,15 @@
+start -1 0 0
+touch 247 195 146
+wait 5
+touch 259 201 89
+wait 2
+touch 61 185 54
+wait 3
+touch 244 232 47
+wait 6
+touch 171 215 47
+wait 5
+touch 237 157 90
+wait 1
+touch 237 155 54
+wait 2

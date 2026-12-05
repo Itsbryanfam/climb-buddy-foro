@@ -1,0 +1,4 @@
+start 1 1 1
+rtc 172800
+touch 33 230 149
+wait 5

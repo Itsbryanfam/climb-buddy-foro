@@ -1,0 +1,5 @@
+200 seeds, 2.27 device-hours, 75 clean
+exercised: attempts 209, endurances 18, rests 23, rollovers 5, rtc-jumps 110, sends 186, summary-closes 18, trainings 11, undos 70, views-cave 381, views-clock 25, views-log 187, views-note 340, views-play 348, views-summary 26, warm-ups 14
+
+log-counts-today: 125 seeds (1 4 9 10 11 14 15 16 18 21 22 23 ...)
+  fuzz-1 violates log-counts-today at step 59 (wait 365), 35712 ms: logged attempts on day 20261204, the clock says 20261205
