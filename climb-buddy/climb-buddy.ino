@@ -544,10 +544,8 @@ void setup() {
 }
 
 // loop() runs over and over for as long as the board is on.
-void loop() {
-  M5.update();
+bool handleTouch(uint32_t now) {
   auto t = M5.Touch.getDetail();
-  uint32_t now = millis();
   Held before = held;
   bool acted = false;
 
@@ -580,7 +578,13 @@ void loop() {
     }
   }
 
-  bool changed = acted || held.part != before.part || held.index != before.index;
+  return acted || held.part != before.part || held.index != before.index;
+}
+
+void loop() {
+  M5.update();
+  bool changed = handleTouch(millis());
+  uint32_t now = millis();
   if (!changed && now < nextFrameAt) {
     return;
   }
