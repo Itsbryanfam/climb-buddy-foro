@@ -377,13 +377,24 @@ void openClock() {
 
 void saveClock() {
   clampClockDay();
+  // Setting the clock relabels the current day. Only real days passing decay.
+  // A power cut between the RTC write and the save must not leave the saved
+  // day behind the RTC, or the next boot decays days that never passed, so the
+  // write that moves the day back goes first. Either way the boot relabels.
+  int day = packYmd(clockYear, clockMonth, clockDay);
+  bool forward = day >= todayYmd();
+  if (forward) {
+    progress.ymd = day;
+    remember();
+  }
   m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
   m5::rtc_time_t time(clockHour, clockMinute, 0);
   M5.Rtc.setDateTime(&date, &time);
   traceLine("clock set=%04d-%02d-%02dT%02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute);
-  // Setting the clock relabels the current day. Only real days passing decay.
-  progress.ymd = packYmd(clockYear, clockMonth, clockDay);
-  remember();
+  if (!forward) {
+    progress.ymd = day;
+    remember();
+  }
   needClock = false;
   overlay = kOverlayNone;
 }
