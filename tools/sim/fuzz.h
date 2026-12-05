@@ -303,12 +303,22 @@ namespace fuzz
     return (int)(timegm(&v) / 86400);
   }
 
+  int rtcDay(uint32_t ms)
+  {
+    time_t t = M5.Rtc.base + std::max<int32_t>(0, (int32_t)(ms - M5.Rtc.baseMs)) / 1000;
+    struct tm v;
+    gmtime_r(&t, &v);
+    return v.tm_year + 1900 < 2024 ? 0 : packYmd(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday);
+  }
+
+  int earned(const Snapshot &b, const Count &c) { return std::max(0, std::min({c.gain, kDailyCap - b.progress.gained, 100 - b.happiness})); }
+
   Snapshot logged(const Snapshot &b, const Count &c)
   {
     Snapshot m = b;
-    int want = std::min(c.gain, std::max(0, kDailyCap - b.progress.gained));
-    m.happiness = std::min(100, b.happiness + want);
-    m.progress.gained += want;
+    int got = earned(b, c);
+    m.happiness += got;
+    m.progress.gained += got;
     m.progress.protectedDay = true;
     m.progress.*c.day += 1;
     m.session.*c.run += 1;
@@ -322,16 +332,23 @@ namespace fuzz
     return m;
   }
 
-  Snapshot rolledTo(const Snapshot &b, int today)
+  Snapshot relabeled(const Snapshot &b, int day)
   {
     Snapshot m = b;
-    m.progress.ymd = today;
-    m.progress.gained = 0;
-    m.progress.protectedDay = false;
-    if (b.progress.ymd == 0) { return m; }
+    m.progress.ymd = day;
+    return m;
+  }
+
+  bool relabels(const Snapshot &b, int today) { return b.progress.ymd == 0 || today < b.progress.ymd; }
+
+  Snapshot rolledTo(const Snapshot &b, int today)
+  {
+    if (today == 0 || today == b.progress.ymd) { return b; }
+    if (relabels(b, today)) { return relabeled(b, today); }
+    Snapshot m = b;
     int idle = dayNumber(today) - dayNumber(b.progress.ymd) - (b.progress.protectedDay ? 1 : 0);
     m.happiness = std::max(0, b.happiness - std::max(0, idle) * kDailyDecay);
-    for (const Count &c : kCounts) { m.progress.*c.day = 0; }
+    m.progress = {today};
     return m;
   }
 
@@ -346,6 +363,8 @@ namespace fuzz
     Snapshot undoBefore = {};
     bool undoSavedBefore = false;
     uint32_t undoSinceBefore = 0;
+    time_t rtcBase = 0;
+    uint32_t rtcBaseMs = 0;
     const char *view = "";
     std::map<std::string, int> tally;
   };
@@ -417,19 +436,19 @@ namespace fuzz
     check("happiness-range", now.happiness >= 0 && now.happiness <= 100, [&] { return str("happiness %d, want 0..100", now.happiness); });
     check("gained-range", now.progress.gained >= 0 && now.progress.gained <= kDailyCap,
           [&] { return str("gained %d, want 0..%d", now.progress.gained, kDailyCap); });
-    int earned = 0;
+    int points = 0;
     bool any = false;
     for (const Count &c : kCounts)
     {
       int day = now.progress.*c.day;
       int run = now.session.*c.run;
       check("count-range", day >= 0 && run >= 0, [&] { return str("%s day %d session %d, want >= 0", c.name, day, run); });
-      earned += c.gain * day;
+      points += c.gain * day;
       any = any || day > 0;
     }
-    int capped = std::min(kDailyCap, earned);
-    check("gained-matches-counts", now.progress.gained == capped,
-          [&] { return str("gained %d, want %d from the day's counts (%s)", now.progress.gained, capped, describe(now).c_str()); });
+    int capped = std::min(kDailyCap, points);
+    check("gained-within-counts", now.progress.gained <= capped,
+          [&] { return str("gained %d, more than the %d the day's counts allow (%s)", now.progress.gained, capped, describe(now).c_str()); });
     check("protected-matches-counts", now.progress.protectedDay == any,
           [&] { return str("protected %d, want %d from the day's counts (%s)", now.progress.protectedDay, any, describe(now).c_str()); });
     checkNvs();
@@ -462,24 +481,44 @@ namespace fuzz
 
   const char *checkChange(const Snapshot &b, const Snapshot &a, uint32_t startMs)
   {
+    int endDay = rtcDay(millis());
+    if (M5.Rtc.base != current.rtcBase || M5.Rtc.baseMs != current.rtcBaseMs)
+    {
+      Snapshot want = relabeled(b, endDay);
+      check("clock-save-relabels", same(a, want),
+            [&] { return str("saving the clock to %d turned %s into %s, want %s", endDay, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
+      return same(a, b) ? nullptr : "clock-relabels";
+    }
     if (same(a, b)) { return nullptr; }
-    int today = todayYmd();
+    int touchDay = rtcDay(startMs);
+    bool pulls = screen == Screen::Play && overlay != kOverlayClock;
+    auto thenPull = [&](const Snapshot &x) {
+      return same(a, x) || (pulls && (same(a, rolledTo(x, touchDay)) || same(a, rolledTo(x, endDay))));
+    };
     for (const Count &c : kCounts)
     {
-      if (!same(a, logged(b, c))) { continue; }
-      check("undo-snapshot", undoSaved && same(undoTo, b),
-            [&] { return str("undo saved %d holds %s, want %s", undoSaved, describe(undoTo).c_str(), describe(b).c_str()); });
-      check("log-counts-today", today == 0 || a.progress.ymd >= today,
-            [&] { return str("logged %s on day %d, the clock says %d", c.name, a.progress.ymd, today); });
+      if (a.session.*c.run != b.session.*c.run + 1) { continue; }
+      Snapshot rolled = rolledTo(b, touchDay);
+      check("log-counts-today", touchDay == 0 || a.progress.ymd == touchDay || a.progress.ymd == endDay,
+            [&] { return str("logged %s on day %d, the clock says %d", c.name, a.progress.ymd, touchDay); });
+      check("undo-snapshot", undoSaved && same(undoTo, rolled),
+            [&] { return str("undo saved %d holds %s, want %s", undoSaved, describe(undoTo).c_str(), describe(rolled).c_str()); });
+      Snapshot want = logged(rolled, c);
+      check("documented-change", thenPull(want),
+            [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
+      int got = earned(rolled, c);
+      if (!same(rolled, b)) { current.tally["logs-that-roll"] += 1; }
+      if (got == 0) { current.tally["maxes"] += 1; }
+      else if (got < std::min(c.gain, kDailyCap - rolled.progress.gained)) { current.tally["gains-held-at-100"] += 1; }
       return c.name;
     }
+    if (thenPull(b)) { return relabels(b, a.progress.ymd) ? "relabels" : "rollovers"; }
     bool undoWasOpen = current.undoSavedBefore && startMs - current.undoSinceBefore < kUndoMs;
-    if (undoWasOpen && same(a, current.undoBefore)) { return "undos"; }
-    if (same(a, closedSummary(b))) { return "summary-closes"; }
-    if (today != 0 && today > b.progress.ymd && same(a, rolledTo(b, today))) { return "rollovers"; }
+    if (undoWasOpen && thenPull(current.undoBefore)) { return current.undoBefore.progress.ymd == b.progress.ymd ? "undos" : "undos-across-days"; }
+    if (thenPull(closedSummary(b))) { return "summary-closes"; }
     check("documented-change", false, [&] {
-      return str("%s -> %s matches no log, undo (window %s), summary close, or rollover to %d", describe(b).c_str(), describe(a).c_str(),
-                 undoWasOpen ? "open" : "closed", today);
+      return str("%s -> %s matches no log, undo (window %s), or summary close, with %s", describe(b).c_str(), describe(a).c_str(),
+                 undoWasOpen ? "open" : "closed", pulls ? str("a pull to %d after it", endDay).c_str() : "no pull on this screen");
     });
     return "ignored-changes";
   }
@@ -494,15 +533,17 @@ namespace fuzz
   void afterLoop(uint32_t startMs)
   {
     Snapshot now = {happiness, progress, session};
+    checkState(now);
     if (const char *change = checkChange(current.before, now, startMs)) { current.tally[change] += 1; }
     const char *seen = view();
     if (strcmp(seen, current.view) != 0) { current.tally[std::string("views-") + seen] += 1; }
     current.view = seen;
-    checkState(now);
     current.before = now;
     current.undoBefore = undoTo;
     current.undoSavedBefore = undoSaved;
     current.undoSinceBefore = undoSince;
+    current.rtcBase = M5.Rtc.base;
+    current.rtcBaseMs = M5.Rtc.baseMs;
   }
 
   void perform(sim::Recorder &rec, const Step &s)
@@ -514,6 +555,7 @@ namespace fuzz
     case Kind::Slide: rec.slide({"fuzz", s.x, s.y, sim::kUntimed}, {"fuzz", s.x2, s.y2, sim::kUntimed}, s.ms); break;
     case Kind::Rtc:
       M5.Rtc.base += s.seconds;
+      current.rtcBase = M5.Rtc.base;
       current.tally["rtc-jumps"] += 1;
       break;
     }
@@ -559,6 +601,8 @@ namespace fuzz
     current.view = view();
     checkState(current.before);
     current.undoBefore = undoTo;
+    current.rtcBase = M5.Rtc.base;
+    current.rtcBaseMs = M5.Rtc.baseMs;
     rec.afterLoop = afterLoop;
     int lastX = 0, lastY = 0;
     for (size_t i = 0; i < p.steps.size(); ++i)
