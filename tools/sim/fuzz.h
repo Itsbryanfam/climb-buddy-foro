@@ -241,6 +241,7 @@ namespace fuzz
       {
         s = {Kind::Rtc, 0};
         s.seconds = rng.in(0, 1) ? rng.in(1, 23) * 3600L + rng.in(0, 59) * 60L : rng.in(1, 3) * 86400L;
+        s.seconds *= rng.in(0, 3) == 0 ? -1 : 1;
         add(s);
       }
       add({Kind::Wait, rng.in(1, 400)});
@@ -667,7 +668,7 @@ namespace fuzz
     case Kind::Rtc:
       M5.Rtc.base += s.seconds;
       current.rtcBase = M5.Rtc.base;
-      current.tally["rtc-jumps"] += 1;
+      current.tally[s.seconds < 0 ? "rtc-jumps-back" : "rtc-jumps"] += 1;
       break;
     }
   }
