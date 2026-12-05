@@ -68,7 +68,7 @@ OpaqueBox = namedtuple("OpaqueBox", "top bottom left right")
 Sprite = namedtuple("Sprite", "pixels opaque")
 
 
-def pixels(image):
+def image_pixels(image):
     flattened = getattr(image, "get_flattened_data", None)
     return list(flattened() if flattened else image.getdata())
 
@@ -104,7 +104,7 @@ def load_sprite(path):
     pixels = []
     rows = []
     cols = []
-    raw = pixels(image)
+    raw = image_pixels(image)
     for i, (r, g, b, a) in enumerate(raw):
         if a < 16:
             pixels.append(CLEAR)
@@ -124,7 +124,7 @@ def load_background(path):
     image = Image.open(path).convert("RGB")
     if image.size != (BG_W, BG_H):
         sys.exit("%s is %s, expected 320x180" % (path, image.size))
-    return [rgb565(r, g, b) for r, g, b in pixels(image)]
+    return [rgb565(r, g, b) for r, g, b in image_pixels(image)]
 
 
 def write_words(out, words, per_line=16):
@@ -176,7 +176,7 @@ def convert_select():
     image = Image.open(bg_path).convert("RGB")
     if image.size != (320, 240):
         sys.exit("%s is %s, expected 320x240" % (bg_path, image.size))
-    background = [rgb565(r, g, b) for r, g, b in pixels(image)]
+    background = [rgb565(r, g, b) for r, g, b in image_pixels(image)]
     happy = load_sprite(select / "kip_happy.png").pixels
     hop = load_sprite(select / "kip_happy_hop.png").pixels
     blurbs = json.loads((select / "blurbs.json").read_text())
