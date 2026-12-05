@@ -90,7 +90,8 @@ def main():
     parser.add_argument("--seconds", type=int, default=60, help="device seconds of touches per seed")
     parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="seeds run at once")
     parser.add_argument("--out", default="fuzz-out", help="output folder (replaced)")
-    parser.add_argument("--ignore", default="", help="comma-separated invariants to skip")
+    parser.add_argument("--ignore", default=os.environ.get("SIM_FUZZ_IGNORE", ""),
+                        help="comma-separated invariants to skip (default: SIM_FUZZ_IGNORE)")
     parser.add_argument("--shrink", action="store_true", help="minimize the first repro of each finding")
     args = parser.parse_args()
 
