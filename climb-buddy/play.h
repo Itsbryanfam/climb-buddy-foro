@@ -1551,8 +1551,8 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   }
 }
 
-Damage sceneDamage(const Scene &was, const Scene &now) {
-  Damage damage = {};
+void sceneDamage(const Scene &was, const Scene &now, Damage &damage) {
+  damage.count = 0;
   if (was.screen != now.screen || was.who != now.who || was.infoIndex != now.infoIndex || was.canReturn != now.canReturn) {
     addDamage(damage, kWholeScreen);
   } else if (now.screen != kSelectOff) {
@@ -1648,7 +1648,6 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
     damage.count = 1;
   }
 #endif
-  return damage;
 }
 
 void showScene(M5Canvas &canvas, const Scene &scene, const Damage &damage) {
