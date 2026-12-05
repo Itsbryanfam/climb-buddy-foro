@@ -634,7 +634,46 @@ std::vector<Scenario> qaCases(void)
       wait(120000), expectAsleep(false), expectBacklight(day), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"),
     }},
   });
-  for (const std::vector<Scenario> *more : {&sleep, &noSleep})
+  // Night runs from 9 PM to 7 AM. A tap on the bezel keeps the screen awake
+  // while a case waits for the hour to turn. The sky is checked in the top
+  // left corner of Kip's place, the darkest blue by day and by night, and
+  // the sleeping climber's Zzz reads as the letter Z.
+  const Seed kipAt2059 = {1, 50, true, 0, 0, {2026, 12, 4, 20, 59}};
+  const Seed kipAt2300 = {1, 50, true, 0, 0, {2026, 12, 4, 23, 0}};
+  const Seed kipAt0659 = {1, 50, true, 0, 0, {2026, 12, 5, 6, 59}};
+  const uint8_t night = 64;
+  const uint8_t nightDim = 21;
+  const Action daySky = expectColorIn(0, 21, 15, 10, 30, 146, 242);
+  const Action nightSky = expectColorIn(0, 21, 15, 10, 10, 12, 34);
+  std::vector<Scenario> nights = requiring(kNight, {
+    {"at-9-pm-the-place-goes-dark-and-the-climber-falls-asleep", kipAt2059, {
+      wait(500), expectBacklight(day), daySky, expectNoText("Z"), wait(30000), tap("bezel.left"), wait(31000),
+      expectBacklight(night), nightSky, expectText("Z"), shot("night"),
+    }},
+    {"a-dimmed-night-screen-keeps-a-third-of-the-night-light", kipAt2300, {
+      wait(500), expectBacklight(night), wait(60000), expectBacklight(nightDim),
+    }},
+    {"at-7-am-the-day-comes-back", kipAt0659, {
+      wait(500), expectBacklight(night), nightSky, expectText("Z"), wait(30000), tap("bezel.left"), wait(31000),
+      expectBacklight(day), daySky, expectNoText("Z"),
+    }},
+    {"a-pet-wakes-the-sleeping-climber-for-a-moment", kipAt2300, {
+      wait(500), expectText("Z"), tap("pet"), wait(150), expectNoText("Z"), wait(1500), expectText("Z"),
+    }},
+    {"a-send-at-night-climbs-and-then-sleeps-again", kipAt2300, {
+      wait(500), tap("send"), wait(300), expectText("+10"), expectNoText("Z"), wait(10000), expectText("Z"), expectNvs("dS", 1),
+    }},
+    {"the-clock-sheet-keeps-the-scene-until-the-new-time-is-saved", kip, {
+      wait(500), tap("log"), wait(300), tap("log.clock"), wait(300), tap("clock.ampm+"), wait(300), expectBacklight(day), daySky,
+      tap("clock.save"), wait(800), expectBacklight(night), nightSky,
+    }},
+  });
+  std::vector<Scenario> noNight = requiring(!kNight, {
+    {"without-night-the-evening-keeps-the-day", kipAt2300, {
+      wait(500), expectBacklight(day), daySky, expectNoText("Z"),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&sleep, &noSleep, &nights, &noNight})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }

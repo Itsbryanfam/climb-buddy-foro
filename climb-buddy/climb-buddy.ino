@@ -194,6 +194,7 @@ Pop popOver(const Actor &actor, int kind, int points, int scale) {
 void startPop(int kind, int points, int scale) {
   PlayScene staged = {};
   stageClimber(staged, characterIndex, pet().happiness, millis());
+  stagePresence(staged, millis());
   popStart = popOver(staged.actor, kind, points, scale);
   popAt = millis();
 }
@@ -557,6 +558,7 @@ Scene buildScene(uint32_t now) {
   PlayScene &play = scene.play;
   play.who = characterIndex;
   stageClimber(play, characterIndex, pet().happiness, now);
+  stagePresence(play, now);
   if (held.part == HeldPart::Pet) {
     play.pop = popOver(play.actor, kPopHearts, 0, 1);
   } else if (popStart.kind != kPopNone && now - popAt < kPopMs) {
@@ -629,6 +631,38 @@ bool fingerDown() {
   return false;
 }
 
+// The hour the scene shows. While the clock sheet is open its hour is being
+// edited, so the scene keeps the hour from before it opened.
+int sceneHour() {
+  return overlay == kOverlayClock ? clockSnapHour : clockHour;
+}
+
+bool nightScene() {
+  return kNight && nightHour(sceneHour());
+}
+
+void sleepAtHome(PlayScene &scene, uint32_t now) {
+  const Character &who = kCharacters[scene.who];
+  const ArtFrame &frame = clipFrame(kSleeping[scene.who], now);
+  int breath = (int)((now / kBreathMs) % 2);
+  scene.actor = placeActor(frame, who.homeX, who.homeFeet - breath, false, false);
+  scene.shadow = shadowAt(who.homeX, kSceneTop + who.homeFeet - kSpriteH + frame.opaqueBottom, breath, 0);
+  scene.heart = {};
+  scene.zzz = {true, scene.actor.x + frame.headX + 6, scene.actor.y + frame.headY - 2, (int)((now / 120) % 6)};
+}
+
+// Night changes the climber stageClimber placed, so this runs right after it
+// wherever the climber is staged.
+void stagePresence(PlayScene &scene, uint32_t now) {
+  if (nightScene()) {
+    scene.backdrop = kNightPlaces[scene.who];
+    scene.ambience = {};
+    if (gAct == kActIdle || gAct == kActRest) {
+      sleepAtHome(scene, now);
+    }
+  }
+}
+
 void setLight(uint8_t level) {
   if (level != light) {
     light = level;
@@ -645,7 +679,7 @@ void wakeScreen(uint32_t now) {
   shown = {};
   paint(now);
   nextFrameAt = now + 33;
-  setLight(lightFor(presence));
+  setLight(lightFor(presence, nightScene()));
 }
 
 void sleepNow() {
@@ -678,7 +712,7 @@ bool stepPresence(uint32_t now) {
   uint32_t idle = now - touchedAt;
   presence = kSleep && idle >= kSleepAfterMs ? Presence::Asleep : kSleep && idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
   if (presence != Presence::Asleep) {
-    setLight(lightFor(presence));
+    setLight(lightFor(presence, nightScene()));
   }
   return true;
 }
