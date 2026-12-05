@@ -509,6 +509,9 @@ void setup() {
 // loop() runs over and over for as long as the board is on.
 bool handleTouch(uint32_t now) {
   auto t = M5.Touch.getDetail();
+  if (!t.isPressed() && !t.wasReleased()) {
+    return false;
+  }
   Held before = held;
   bool acted = false;
 
