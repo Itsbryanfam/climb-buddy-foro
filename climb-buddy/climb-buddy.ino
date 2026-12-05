@@ -430,6 +430,10 @@ Held heldAt(int x, int y) {
   } else if (overlay == kOverlayClock) {
     h.part = HeldPart::Clock;
     h.clock = clockControlAt(x, y);
+    // A clock that was never set cannot be skipped, or a made-up date stays on the status bar.
+    if (needClock && h.clock == ClockControl::Cancel) {
+      h.clock = ClockControl::None;
+    }
   } else if (y >= kButtonY) {
     BarButton button = buttonAt(x);
     h.part = HeldPart::Bar;
@@ -535,7 +539,7 @@ Scene buildScene(uint32_t now) {
   } else if (overlay == kOverlaySummary) {
     play.overlay.summary = {currentSummary(), progress.gained, when, held.part == HeldPart::Summary};
   } else if (overlay == kOverlayClock) {
-    play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None};
+    play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   }
   return scene;
 }

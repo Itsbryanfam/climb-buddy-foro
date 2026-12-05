@@ -1066,6 +1066,7 @@ Rect zzzRect(const Zzz &zzz) {
 struct ClockSheet {
   When when;
   ClockControl down;
+  bool neverSet;
 };
 
 void drawClock(M5Canvas &canvas, int theme, const ClockSheet &sheet) {
@@ -1097,6 +1098,9 @@ void drawClock(M5Canvas &canvas, int theme, const ClockSheet &sheet) {
   }
   Rect cancel = clockControlRect(ClockControl::Cancel);
   drawRockButton(canvas, theme, cancel.x, cancel.y, cancel.w, cancel.h, "CANCEL", sheet.down == ClockControl::Cancel);
+  if (sheet.neverSet) {
+    canvas.fillRectAlpha(cancel.x, cancel.y, cancel.w, cancel.h, 150, kInk);
+  }
   Rect save = clockControlRect(ClockControl::Save);
   drawRockButton(canvas, theme, save.x, save.y, save.w, save.h, "SAVE", sheet.down == ClockControl::Save);
 }
@@ -1724,6 +1728,9 @@ void addClockDamage(Damage &damage, const ClockSheet &was, const ClockSheet &now
   if (was.down != now.down) {
     addDamage(damage, clockControlRect(was.down));
     addDamage(damage, clockControlRect(now.down));
+  }
+  if (was.neverSet != now.neverSet) {
+    addDamage(damage, clockControlRect(ClockControl::Cancel));
   }
   const When &a = was.when;
   const When &b = now.when;
