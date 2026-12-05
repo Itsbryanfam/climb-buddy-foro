@@ -11,8 +11,10 @@ cap (play.h inkTopIn / drawCenteredText), not the full 8px line box.
 Run from the repo root:
 
   python3 tools/check_text_layout.py
+  python3 tools/check_text_layout.py --defs="-DCLIMB_BUDDY_NO_STATS -DCLIMB_BUDDY_NO_GAME"
 """
 
+import argparse
 import json
 import os
 import re
@@ -53,10 +55,11 @@ def fail(msg):
     failures.append(msg)
 
 
-def load_layout():
-    env = dict(os.environ, SIM_NAME="layout", SIM_DEFS="-DSIM_LAYOUT")
+def load_layout(defs):
+    name = "layout-" + re.sub(r"\W+", "-", defs.replace("-D", "")).strip("-").lower() if defs.strip() else "layout"
+    env = dict(os.environ, SIM_NAME=name, SIM_DEFS="-DSIM_LAYOUT " + defs)
     subprocess.run([str(SIM / "build.sh")], check=True, env=env, stdout=subprocess.DEVNULL)
-    out = subprocess.run([str(SIM / "build" / "layout" / "sim"), "--layout"], check=True, capture_output=True, text=True)
+    out = subprocess.run([str(SIM / "build" / name / "sim"), "--layout"], check=True, capture_output=True, text=True)
     return json.loads(out.stdout)
 
 
@@ -406,7 +409,9 @@ def check_touch(areas):
 
 
 def main():
-    layout = load_layout()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_STATS")
+    layout = load_layout(parser.parse_args().defs)
     slices = layout["slices"]
     panel = tuple(layout["panel"])
     check_status(layout["status"])

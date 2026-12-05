@@ -5,6 +5,7 @@
   python3 tools/sim/fuzz.py --seeds 1-2000 --seconds 300 --jobs 8
   python3 tools/sim/fuzz.py --seeds 1-500 --ignore log-counts-today   set a known violation aside to find others
   python3 tools/sim/fuzz.py --seeds 1-500 --shrink               also cut each finding's first repro to a minimal step list
+  python3 tools/sim/fuzz.py --defs=-DCLIMB_BUDDY_SHARED_PET      with a feature switch set
 
 Prints seeds, device-hours, what the runs exercised, and every invariant
 violation or crash with the seeds that hit it. Failing seeds keep their
@@ -24,7 +25,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from bench import ROOT, build, touch_layout
+from bench import ROOT, build, build_name, touch_layout
 
 VIOLATION = re.compile(r"^fuzz-\d+ violates (\S+) at (.*?), (\d+) ms: (.*)$", re.M)
 
@@ -93,6 +94,7 @@ def main():
     parser.add_argument("--ignore", default=os.environ.get("SIM_FUZZ_IGNORE", ""),
                         help="comma-separated invariants to skip (default: SIM_FUZZ_IGNORE)")
     parser.add_argument("--shrink", action="store_true", help="minimize the first repro of each finding")
+    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_SLEEP")
     args = parser.parse_args()
 
     out = Path(args.out).resolve()
@@ -100,7 +102,7 @@ def main():
         shutil.rmtree(out)
     (out / "seeds").mkdir(parents=True)
     sketch = ROOT / "climb-buddy"
-    sim = build(sketch, "fuzz", touch_layout(sketch))
+    sim = build(sketch, build_name("fuzz", args.defs), touch_layout(sketch), args.defs)
     env = dict(os.environ, SIM_FUZZ_IGNORE=args.ignore)
 
     seeds = list(seed_range(args.seeds))
