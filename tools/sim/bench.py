@@ -156,6 +156,8 @@ def run(args):
         cmd = [str(sim), "--out", str(out)]
         if args.video:
             cmd += ["--video", str(args.video)]
+        if args.tick_per_read:
+            cmd += ["--tick-per-read"]
         subprocess.run(cmd, check=True)
         frames = read_csv(out / "frames.csv")
         segments = read_csv(out / "segments.csv")
@@ -273,6 +275,8 @@ def main():
     parser.add_argument("--ui", type=int, help="touch layout table in sim.cpp (default: detect)")
     parser.add_argument("--cpu", action="store_true", help="count instructions with callgrind")
     parser.add_argument("--video", type=int, help="also write GIFs at this frame rate")
+    parser.add_argument("--tick-per-read", action="store_true",
+                        help="advance the clock 1 ms on every millis() call, to expose stale time stamps")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"))
     parser.add_argument("--parity", action="store_true", help="check that --a and --b show identical screens")
     parser.add_argument("--a", help="parity: first git commit (default: working tree)")
