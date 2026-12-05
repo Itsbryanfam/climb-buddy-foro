@@ -8,6 +8,8 @@
 //                                                stamps time after it read `now` shows its bug
 //   tools/sim/build/sim --layout                 print the sketch's boxes, labels, and touch areas as JSON
 //                                                for tools/check_text_layout.py (built with -DSIM_LAYOUT)
+//   tools/sim/qa.py                              build with -DSIM_QA and run the acceptance cases in qa_cases.h,
+//                                                which replace the scenarios in that build
 //
 // Output, per scenario, in --out:
 //   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
@@ -19,6 +21,7 @@
 // blocks for the SPI transfer at the Core2's 40 MHz write clock. CPU time
 // spent composing is not charged, so frame times are a lower bound.
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +32,7 @@
 #include <vector>
 
 #include <sys/stat.h>
+#include <unistd.h>
 #include <valgrind/callgrind.h>
 
 #define M5UNIFIED_IMPLEMENTATION
@@ -222,7 +226,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Label, Shot };
+  enum class Op { Wait, Tap, Hold, Slide, Label, Shot, ExpectText, ExpectNoText, ExpectNvs, ExpectPixel, Reboot, SetRtc };
 
   struct Action
   {
@@ -230,6 +234,7 @@ namespace sim
     int ms;
     const char *arg;
     const char *to = nullptr;
+    int n[5] = {};
   };
 
   const int kFirstBoot = -1;
@@ -240,6 +245,7 @@ namespace sim
     int happy;
     bool rtcSet;
     int gained = 0;
+    uint32_t bootMs = 0;
   };
 
   struct Scenario
@@ -257,6 +263,12 @@ namespace sim
   Action slide(const char *from, const char *to) { return {Op::Slide, 300, from, to}; }
   Action label(const char *what) { return {Op::Label, 0, what}; }
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
+  Action expectText(const char *text) { return {Op::ExpectText, 0, text}; }
+  Action expectNoText(const char *text) { return {Op::ExpectNoText, 0, text}; }
+  Action expectNvs(const char *key, int value) { return {Op::ExpectNvs, 0, key, nullptr, {value}}; }
+  Action expectPixel(int x, int y, int r, int g, int b) { return {Op::ExpectPixel, 0, nullptr, nullptr, {x, y, r, g, b}}; }
+  Action reboot(void) { return {Op::Reboot, 0, nullptr}; }
+  Action setRtc(int year, int month, int day, int hour, int minute) { return {Op::SetRtc, 0, nullptr, nullptr, {year, month, day, hour, minute}}; }
 
   const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
   const char *kSelectTargets[] = {"select.dusty", "select.kip", "select.craggy", "select.momo"};
@@ -350,6 +362,10 @@ namespace sim
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
     return all;
   }
+
+#ifdef SIM_QA
+#include "qa_cases.h"
+#endif
 
   struct Recorder
   {
@@ -448,12 +464,32 @@ namespace sim
       memcpy(previous, now, sizeof(previous));
     }
 
+#ifdef SIM_QA
+    std::vector<Printed> screen;
+    std::vector<Printed> painting;
+    void watchPaint(void)
+    {
+      painting.clear();
+      printed = &painting;
+    }
+    void keepPaint(void)
+    {
+      printed = nullptr;
+      if (!painting.empty()) { screen.swap(painting); }
+    }
+#else
+    void watchPaint(void) {}
+    void keepPaint(void) {}
+#endif
+
     void boot(void)
     {
       PanelCounters before = M5.Display.panel.count;
+      watchPaint();
       CALLGRIND_TOGGLE_COLLECT;
       setup();
       CALLGRIND_TOGGLE_COLLECT;
+      keepPaint();
       PanelCounters after = M5.Display.panel.count;
       if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
     }
@@ -461,9 +497,11 @@ namespace sim
     void step(void)
     {
       PanelCounters before = M5.Display.panel.count;
+      watchPaint();
       CALLGRIND_TOGGLE_COLLECT;
       loop();
       CALLGRIND_TOGGLE_COLLECT;
+      keepPaint();
       PanelCounters after = M5.Display.panel.count;
       clockMs += 1;
       if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
@@ -788,20 +826,208 @@ namespace layout
 }
 #endif
 
+#ifdef SIM_QA
+namespace qa
+{
+  using sim::Action;
+  using sim::Op;
+  using sim::Printed;
+
+  bool inkShows(const Printed &run)
+  {
+    const lgfx::GFXfont &font = sim::layoutFont;
+    int cursor = run.x;
+    int ink = 0;
+    int shown = 0;
+    for (char c : run.text)
+    {
+      const lgfx::GFXglyph &g = font.glyph[(uint8_t)c - font.first];
+      for (int bit = 0; bit < g.width * g.height; ++bit)
+      {
+        if (!(font.bitmap[g.bitmapOffset + bit / 8] & (0x80 >> (bit % 8)))) { continue; }
+        int x = cursor + (g.xOffset + bit % g.width) * run.scale;
+        int y = run.y + (8 + g.yOffset + bit / g.width) * run.scale;
+        ink += 1;
+        shown += x >= 0 && y >= 0 && x < sim::Panel::kW && y < sim::Panel::kH && M5.Display.panel.rgb565At(x, y) == run.color;
+      }
+      cursor += g.xAdvance * run.scale;
+    }
+    return shown * 2 > ink;
+  }
+
+  std::vector<std::string> rows(const std::vector<Printed> &runs)
+  {
+    std::vector<Printed> labels;
+    for (const Printed &run : layout::withoutShadows(runs))
+    {
+      if (inkShows(run)) { labels.push_back(run); }
+    }
+    std::stable_sort(labels.begin(), labels.end(), [](const Printed &a, const Printed &b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+    std::vector<std::string> out;
+    for (size_t i = 0; i < labels.size(); ++i)
+    {
+      if (i > 0 && labels[i].y == labels[i - 1].y) { out.back() += " " + labels[i].text; }
+      else { out.push_back(labels[i].text); }
+    }
+    return out;
+  }
+
+  bool shows(const std::vector<Printed> &screen, const std::string &text)
+  {
+    for (const std::string &row : rows(screen))
+    {
+      for (size_t at = row.find(text); at != std::string::npos; at = row.find(text, at + 1))
+      {
+        size_t end = at + text.size();
+        if ((at == 0 || row[at - 1] == ' ') && (end == row.size() || row[end] == ' ')) { return true; }
+      }
+    }
+    return false;
+  }
+
+  std::string nvsValue(const char *key)
+  {
+    auto ns = sim::nvs().find("climb-buddy");
+    if (ns == sim::nvs().end() || !ns->second.count(key)) { return "no value"; }
+    const std::vector<uint8_t> &bytes = ns->second.at(key);
+    int32_t value = 0;
+    if (bytes.size() == 1) { value = bytes[0]; }
+    else if (bytes.size() == 4) { memcpy(&value, bytes.data(), 4); }
+    else { return std::to_string(bytes.size()) + " bytes"; }
+    return std::to_string(value);
+  }
+
+  void expect(sim::Recorder &rec, const Action &a, size_t step)
+  {
+    char want[160];
+    std::string saw;
+    bool ok = false;
+    if (a.op == Op::ExpectText || a.op == Op::ExpectNoText)
+    {
+      snprintf(want, sizeof(want), "%s(\"%s\")", a.op == Op::ExpectText ? "expectText" : "expectNoText", a.arg);
+      ok = shows(rec.screen, a.arg) == (a.op == Op::ExpectText);
+    }
+    else if (a.op == Op::ExpectNvs)
+    {
+      snprintf(want, sizeof(want), "expectNvs(\"%s\", %d)", a.arg, a.n[0]);
+      saw = nvsValue(a.arg);
+      ok = saw == std::to_string(a.n[0]);
+    }
+    else if (a.op == Op::ExpectPixel)
+    {
+      snprintf(want, sizeof(want), "expectPixel(%d, %d, %d, %d, %d)", a.n[0], a.n[1], a.n[2], a.n[3], a.n[4]);
+      uint16_t got = M5.Display.panel.rgb565At(a.n[0], a.n[1]);
+      uint16_t wanted = (uint16_t)(((a.n[2] & 0xF8) << 8) | ((a.n[3] & 0xFC) << 3) | (a.n[4] >> 3));
+      char rgb[32];
+      snprintf(rgb, sizeof(rgb), "(%d, %d, %d)", (got >> 11) << 3, ((got >> 5) & 63) << 2, (got & 31) << 3);
+      saw = rgb;
+      ok = got == wanted;
+    }
+    if (ok) { return; }
+    rec.shot("fail");
+    printf("%s step %zu: %s\n", rec.scenario.c_str(), step + 1, want);
+    if (!saw.empty()) { printf("  saw %s\n", saw.c_str()); }
+    printf("  on screen at %u ms:\n", sim::clockMs);
+    for (const std::string &row : rows(rec.screen)) { printf("    %s\n", row.c_str()); }
+    printf("  nvs");
+    for (const auto &entry : sim::nvs()["climb-buddy"]) { printf(" %s=%s", entry.first.c_str(), nvsValue(entry.first.c_str()).c_str()); }
+    printf("\n  screenshot %s/shots/%s-fail.ppm\n", rec.dir.c_str(), rec.scenario.c_str());
+    exit(1);
+  }
+
+  void setRtc(const Action &a)
+  {
+    m5::rtc_date_t date(a.n[0], a.n[1], a.n[2], -1);
+    m5::rtc_time_t time(a.n[3], a.n[4], 0);
+    M5.Rtc.setDateTime(&date, &time);
+  }
+
+  void saveState(const std::string &path)
+  {
+    FILE *f = fopen(path.c_str(), "w");
+    if (!f) { perror(path.c_str()); exit(1); }
+    fprintf(f, "rtc %lld\n", (long long)M5.Rtc.now());
+    for (const auto &ns : sim::nvs())
+    {
+      for (const auto &entry : ns.second)
+      {
+        fprintf(f, "%s %s ", ns.first.c_str(), entry.first.c_str());
+        for (uint8_t b : entry.second) { fprintf(f, "%02x", b); }
+        fprintf(f, "\n");
+      }
+    }
+    fclose(f);
+  }
+
+  void loadState(const std::string &path)
+  {
+    FILE *f = fopen(path.c_str(), "r");
+    long long rtc = 0;
+    if (!f || fscanf(f, "rtc %lld", &rtc) != 1) { fprintf(stderr, "cannot read %s\n", path.c_str()); exit(2); }
+    M5.Rtc.base = (time_t)rtc;
+    M5.Rtc.baseMs = millis();
+    char ns[64], key[64], hex[512];
+    while (fscanf(f, "%63s %63s %511s", ns, key, hex) == 3)
+    {
+      std::vector<uint8_t> bytes;
+      for (size_t i = 0; hex[i] && hex[i + 1]; i += 2)
+      {
+        unsigned b = 0;
+        sscanf(hex + i, "%2x", &b);
+        bytes.push_back((uint8_t)b);
+      }
+      sim::nvs()[ns][key] = bytes;
+    }
+    fclose(f);
+  }
+
+  void reboot(sim::Recorder &rec, const std::string &out, size_t next, bool fixedStep)
+  {
+    std::string state = out + "/" + rec.scenario + ".state";
+    saveState(state);
+    rec.setLabel("reboot");
+    fclose(rec.frames);
+    fclose(rec.taps);
+    fclose(rec.segments);
+    fflush(stdout);
+    std::string from = std::to_string(next);
+    std::vector<const char *> args = {"sim", "--out", out.c_str(), "--resume", state.c_str(), from.c_str()};
+    if (fixedStep) { args.push_back("--fixed-step"); }
+    args.push_back(rec.scenario.c_str());
+    args.push_back(nullptr);
+    execv("/proc/self/exe", (char *const *)args.data());
+    perror("reboot");
+    exit(1);
+  }
+}
+#endif
+
 int main(int argc, char **argv)
 {
   using sim::Scenario;
   using sim::Recorder;
   using sim::Op;
+#ifdef SIM_QA
+  const std::vector<Scenario> list = sim::qaCases();
+#else
+  const std::vector<Scenario> list = sim::scenarios();
+#endif
   std::string out = "sim-out";
   std::vector<std::string> only;
   int videoFps = 0;
   bool fixedStep = false;
   bool everything = false;
+  std::string resume;
+  size_t from = 0;
   for (int i = 1; i < argc; ++i)
   {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) { out = argv[++i]; }
+    else if (a == "--resume" && i + 2 < argc)
+    {
+      resume = argv[++i];
+      from = (size_t)atoi(argv[++i]);
+    }
     else if (a == "--video" && i + 1 < argc) { videoFps = atoi(argv[++i]); }
     else if (a == "--fixed-step") { fixedStep = true; }
     else if (a == "--all") { everything = true; }
@@ -815,7 +1041,7 @@ int main(int argc, char **argv)
 #endif
     else if (a == "--list")
     {
-      for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.measuredByBench ? "" : " (preview)"); }
+      for (auto &s : list) { printf("%s%s\n", s.name.c_str(), s.measuredByBench ? "" : " (preview)"); }
       return 0;
     }
     else { only.push_back(a); }
@@ -829,7 +1055,6 @@ int main(int argc, char **argv)
   mkdir((out + "/shots").c_str(), 0755);
   if (videoFps > 0) { mkdir((out + "/video").c_str(), 0755); }
 
-  std::vector<Scenario> list = sim::scenarios();
   if (only.empty())
   {
     std::string frames = out + "/frames.csv";
@@ -873,11 +1098,19 @@ int main(int argc, char **argv)
   rec.segments = fopen((out + "/segments.csv").c_str(), "a");
   if (!rec.frames || !rec.taps || !rec.segments) { perror("open csv"); return 1; }
 
-  sim::seed(pick->seed);
+  if (resume.empty())
+  {
+    sim::clockMs = pick->seed.bootMs;
+    sim::seed(pick->seed);
+  }
+#ifdef SIM_QA
+  else { qa::loadState(resume); }
+#endif
   M5.begin();
   rec.boot();
-  for (const sim::Action &s : pick->steps)
+  for (size_t i = from; i < pick->steps.size(); ++i)
   {
+    const sim::Action &s = pick->steps[i];
     switch (s.op)
     {
     case Op::Wait: rec.run(s.ms); break;
@@ -886,6 +1119,13 @@ int main(int argc, char **argv)
     case Op::Slide: rec.slide(sim::target(s.arg), sim::target(s.to), s.ms); break;
     case Op::Label: rec.setLabel(s.arg); break;
     case Op::Shot: rec.shot(s.arg); break;
+#ifdef SIM_QA
+    case Op::SetRtc: qa::setRtc(s); break;
+    case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
+    default: qa::expect(rec, s, i); break;
+#else
+    default: break;
+#endif
     }
     rec.closeTaps();
   }
