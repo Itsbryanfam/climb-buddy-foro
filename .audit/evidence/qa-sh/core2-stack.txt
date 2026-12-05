@@ -3,7 +3,7 @@ Loop task stack: 8192 bytes (CONFIG_ARDUINO_LOOP_STACK_SIZE in /home/ubuntu/.ard
 setup(): 2800 bytes worst case, 5392 bytes headroom
    bytes  total  function
       32     32  void loopTask(void*)  main.cpp:52:6
-      96    128  void setup()  climb-buddy.ino:579:6
+      96    128  void setup()  climb-buddy.ino:597:6
       48    176  void m5::M5Unified::begin(config_t)  M5Unified.hpp:344:10
       32    208  virtual bool m5gfx::M5GFX::init_impl(bool, bool)  M5GFX.cpp:895:8
     1648   1856  virtual bool m5gfx::M5GFX::init_impl(bool, bool) [part.0.constprop.0]  M5GFX.cpp:895:8
@@ -23,22 +23,22 @@ setup(): 2800 bytes worst case, 5392 bytes headroom
 loop(): 1392 bytes worst case, 6800 bytes headroom
    bytes  total  function
       32     32  void loopTask(void*)  main.cpp:52:6
-      32     64  void loop()  climb-buddy.ino:684:6
-     320    384  void paint(uint32_t)  climb-buddy.ino:558:6
+      32     64  void loop()  climb-buddy.ino:704:6
+     320    384  void paint(uint32_t)  climb-buddy.ino:576:6
       32    416  void sceneDamage(const Scene&, const Scene&, Damage&)  play.h:1861:6
      464    880  void addPlayDamage(Damage&, const PlayScene&, const PlayScene&)  play.h:1790:6
      432   1312  void confettiRects(const Confetti&, const Confetti&, Rect*)  play.h:383:6
       48   1360  Rect unionRect(const Rect&, const Rect&)  play.h:69:6
       32   1392  bool rectEmpty(const Rect&)  play.h:54:6
 
-Headroom: 8192 - 2800 = 5392 bytes (34% of the stack used)
+Headroom: 8192 - 2800 = 5392 bytes (34.2% of the stack used)
 
 Ten largest frames reachable from setup() or loop():
     1648  virtual bool m5gfx::M5GFX::init_impl(bool, bool) [part.0.constprop.0]  M5GFX.cpp:895:8  [static]
      464  void addPlayDamage(Damage&, const PlayScene&, const PlayScene&)  play.h:1790:6  [static]
      432  void confettiRects(const Confetti&, const Confetti&, Rect*)  play.h:383:6  [static]
-     336  void startPop(int, int, int)  climb-buddy.ino:199:6  [static]
-     320  void paint(uint32_t)  climb-buddy.ino:558:6  [static]
+     336  void startPop(int, int, int)  climb-buddy.ino:208:6  [static]
+     320  void paint(uint32_t)  climb-buddy.ino:576:6  [static]
      256  void m5::M5Unified::_begin_audio(config_t&)  M5Unified.inl:2112:8  [static]
      240  void drawConfetti(M5Canvas&, int, int, int)  play.h:370:6  [static]
      240  void stageClimber(PlayScene&, int, int, uint32_t)  play.h:1328:6  [static]
@@ -47,7 +47,7 @@ Ten largest frames reachable from setup() or loop():
 
 Why the bound may be low (bytes already in use at that point, deepest first):
 
-  Indirect calls (function pointers, virtual methods); targets not followed: 125
+  Indirect calls (function pointers, virtual methods); targets not followed: 126
     2624  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::i2c_wait(int, bool) at common.inl:1992:39
     2464  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::readBytes(int, uint8_t*, size_t, bool) at...
     2432  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::writeBytes(int, const uint8_t*, size_t) a...
@@ -58,7 +58,7 @@ Why the bound may be low (bytes already in use at that point, deepest first):
     2064  m5gfx::board_detect::board_result_t m5gfx::board_detect::detect_board(const board_detector_t* const*, board...
     2064  m5gfx::board_detect::board_result_t m5gfx::board_detect::detect_board(const board_detector_t* const*, board...
     2000  bool m5gfx::board_detect::prepare_reset(const board_desc_t&, board_result_t&, const prepare_ctx_t&, int, ui...
-          ... 115 more (--all lists them)
+          ... 116 more (--all lists them)
 
   Recursion; each cycle counted once: 0
 

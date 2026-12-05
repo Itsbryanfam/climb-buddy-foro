@@ -1,0 +1,5 @@
+Power-cut mutants on the merged branch (100 seeds x 120 s, /tmp/mutants-merged.py, adapted from the worker's /tmp/pc/mutants3.py):
+ten-key-save               caught  59/100  cut-keeps-a-whole-save 59  fastest 0.6 s  median 42.7 s
+session-key-after-blob     caught  44/100  cut-keeps-a-whole-save 44  fastest 3.9 s  median 63.6 s
+happiness-key-before-blob  caught  36/100  cut-keeps-a-whole-save 36  fastest 3.9 s  median 59.4 s
+unread-second-key          caught   0/100  (control)

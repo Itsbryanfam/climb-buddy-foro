@@ -1,4 +1,4 @@
-In file included from /workspace/tools/sim/sim.cpp:381:
+In file included from /workspace/tools/sim/sim.cpp:402:
 /workspace/tools/sim/qa_cases.h: In function ‘std::vector<sim::Scenario> sim::qaCases()’:
 /workspace/tools/sim/qa_cases.h:24:23: note: variable tracking size limit exceeded with ‘-fvar-tracking-assignments’, retrying without
    24 | std::vector<Scenario> qaCases(void)
@@ -58,10 +58,18 @@ PASS clock-has-no-feb-29-in-a-non-leap-year
 PASS holding-a-clock-button-keeps-stepping
 PASS clock-cancel-leaves-the-old-time
 PASS cancel-does-nothing-on-a-clock-never-set
-PASS a-drained-clock-battery-asks-for-the-clock-again
+PASS a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day
+PASS a-clock-flagged-while-running-changes-nothing
+PASS undo-ends-at-midnight
+PASS a-save-writes-one-blob-and-no-separate-keys
+PASS an-old-save-loads-every-field-and-moves-to-the-blob
+PASS saving-a-later-date-moves-today-there-without-decay
+PASS an-rtc-behind-the-saved-day-relabels-it-then-rolls-on
 PASS clock-save-stores-the-time
 PASS turning-off-keeps-climber-happiness-day-and-session-counts
 PASS bezel-circles-act-as-attempt-log-and-send
+PASS a-boot-near-the-millis-wrap-paints-and-reads-the-clock
+PASS paints-keep-working-after-a-stall-across-the-millis-wrap
 PASS logs-keep-working-across-the-millis-wrap
 PASS animations-keep-working-across-the-millis-wrap
 PASS holding-opens-the-cave-across-the-millis-wrap
@@ -84,4 +92,4 @@ PASS a-thumb-resting-on-the-bezel-presses-nothing
 PASS a-thumb-resting-on-the-bezel-presses-nothing-newer-finger-first
 PASS a-hold-opens-the-cave-only-for-the-second-finger
 PASS a-hold-opens-the-cave-only-for-the-second-finger-newer-finger-first
-81 cases: 81 passed, 0 failed
+89 cases: 89 passed, 0 failed
