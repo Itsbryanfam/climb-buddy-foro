@@ -404,24 +404,12 @@ namespace fuzz
       int saved = prefs.getInt("character", -1);
       check("nvs-matches-memory", saved == characterIndex, [&] { return str("NVS character %d, memory %d", saved, characterIndex); });
     }
-    if (!prefs.isKey("happy")) { return; }
-    struct Pair
-    {
-      const char *key;
-      int saved;
-      int memory;
-    };
-    std::vector<Pair> pairs = {
-      {"happy", prefs.getInt("happy"), happiness},
-      {"ymd", prefs.getInt("ymd"), progress.ymd},
-      {"gained", prefs.getInt("gained"), progress.gained},
-      {"prot", prefs.getUChar("prot"), progress.protectedDay ? 1 : 0},
-    };
-    for (const Count &c : kCounts) { pairs.push_back({c.key, prefs.getInt(c.key), progress.*c.day}); }
-    for (const Pair &p : pairs)
-    {
-      check("nvs-matches-memory", p.saved == p.memory, [&] { return str("NVS %s %d, memory %d", p.key, p.saved, p.memory); });
-    }
+    prefs.end();
+    Snapshot memory = {happiness, progress, session};
+    Snapshot saved = memory;
+    loadProgress(saved.happiness, saved.progress, saved.session);
+    check("nvs-matches-memory", same(saved, memory),
+          [&] { return str("the next boot loads %s, memory holds %s", describe(saved).c_str(), describe(memory).c_str()); });
   }
 
   void checkState(const Snapshot &now)
