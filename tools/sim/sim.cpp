@@ -12,6 +12,7 @@
 //                                                for tools/eval/record.py
 //   tools/sim/qa.py                              build with -DSIM_QA and run the acceptance cases in qa_cases.h,
 //                                                which replace the scenarios in that build
+//   SIM_DEFS=-DSIM_LIFE tools/sim/build.sh       the days in life.h replace the scenarios, for tools/eval/ab.py
 //   tools/sim/build/sim fuzz-17                  random touches from seed 17 with invariant checks (see fuzz.h)
 //
 // Output, per scenario, in --out:
@@ -27,6 +28,14 @@
 // at the Core2's 40 MHz write clock. CPU time spent composing is not
 // charged, so frame times are a lower bound. M5.Power.lightSleep() stops the
 // board, mid-loop, until its timer runs out or a finger lands.
+
+// The days in life.h jump the clock, tilt and restart the board like the
+// acceptance cases, and find labels on screen, but keep the sketch's own
+// partial redraws.
+#ifdef SIM_LIFE
+#define SIM_QA
+#define SIM_LAYOUT
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -246,7 +255,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -266,6 +275,9 @@ namespace sim
     bool rtcSet;
     int gained = 0;
     uint32_t bootMs = 0;
+    // With rtcSet, the year, month, day, hour and minute the RTC starts at,
+    // which is also the day the seeded progress was saved.
+    int clock[5] = {2026, 12, 4, 15, 5};
   };
 
   struct Scenario
@@ -324,6 +336,9 @@ namespace sim
   // The backlight's level now, 0 to 255. It reads 0 while the panel sleeps.
   Action expectBacklight(int level) { return {Op::ExpectBacklight, 0, nullptr, nullptr, {level}}; }
   Action expectAsleep(bool asleep) { return {Op::ExpectAsleep, 0, nullptr, nullptr, {asleep}}; }
+  // Taps the middle of the words text wherever they show on screen. Where
+  // they do not, it only waits as long as the tap would have taken.
+  Action tapLabel(const char *text) { return {Op::TapLabel, 90, text}; }
 
   const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
   const char *kSelectTargets[] = {"select.dusty", "select.kip", "select.craggy", "select.momo"};
@@ -424,6 +439,9 @@ namespace sim
 
 #ifdef SIM_QA
 #include "qa_cases.h"
+#endif
+#ifdef SIM_LIFE
+#include "life.h"
 #endif
 
   struct Recorder
@@ -546,6 +564,10 @@ namespace sim
 #ifdef SIM_QA
     std::vector<Printed> screen;
     std::vector<Printed> painting;
+    // Every run printed since boot, less those a later run printed over. A
+    // sketch that redraws only what changed leaves earlier labels on screen,
+    // so tapLabel() looks here and keeps the runs whose ink still shows.
+    std::vector<Printed> seen;
     void watchPaint(void)
     {
       painting.clear();
@@ -554,7 +576,15 @@ namespace sim
     void keepPaint(void)
     {
       printed = nullptr;
-      if (!painting.empty()) { screen.swap(painting); }
+      if (painting.empty()) { return; }
+      for (const Printed &run : painting)
+      {
+        seen.erase(std::remove_if(seen.begin(), seen.end(), [&](const Printed &old) {
+          return old.x < run.end && run.x < old.end && old.y < run.y + 8 * run.scale && run.y < old.y + 8 * old.scale;
+        }), seen.end());
+      }
+      seen.insert(seen.end(), painting.begin(), painting.end());
+      screen.swap(painting);
     }
 #else
     void watchPaint(void) {}
@@ -845,14 +875,14 @@ namespace sim
       prefs.begin("climb-buddy", false);
       prefs.putInt("character", s.character);
       prefs.putInt("happy", s.happy);
-      prefs.putInt("ymd", 20261204);
+      prefs.putInt("ymd", s.clock[0] * 10000 + s.clock[1] * 100 + s.clock[2]);
       prefs.putInt("gained", s.gained);
       prefs.end();
     }
     if (s.rtcSet)
     {
-      m5::rtc_date_t date(2026, 12, 4, -1);
-      m5::rtc_time_t time(15, 5, 0);
+      m5::rtc_date_t date(s.clock[0], s.clock[1], s.clock[2], -1);
+      m5::rtc_time_t time(s.clock[3], s.clock[4], 0);
       M5.Rtc.setDateTime(&date, &time);
     }
   }
@@ -1408,6 +1438,27 @@ namespace qa
     sim::event("tilt", "%d %d %d", a.n[0], a.n[1], a.n[2]);
   }
 
+  void tapLabel(sim::Recorder &rec, const Action &a)
+  {
+    const std::string text = a.arg;
+    const std::vector<Printed> runs = layout::withoutShadows(rec.seen);
+    for (auto run = runs.rbegin(); run != runs.rend(); ++run)
+    {
+      for (size_t at = run->text.find(text); at != std::string::npos; at = run->text.find(text, at + 1))
+      {
+        size_t end = at + text.size();
+        bool word = (at == 0 || run->text[at - 1] == ' ') && (end == run->text.size() || run->text[end] == ' ');
+        if (!word || !inkShows(*run)) { continue; }
+        int advance = (run->end - run->x) / (int)run->text.size();
+        sim::Target where = {a.arg, run->x + (int)((at + text.size() / 2.0) * advance), run->y + 4 * run->scale, sim::kUntimed};
+        rec.press(where, a.ms);
+        return;
+      }
+    }
+    sim::event("label-missing", "%s", a.arg);
+    rec.run(a.ms);
+  }
+
   void reboot(sim::Recorder &rec, const std::string &out, size_t next, bool fixedStep)
   {
     std::string state = out + "/" + rec.scenario + ".state";
@@ -1443,7 +1494,9 @@ int main(int argc, char **argv)
   using sim::Scenario;
   using sim::Recorder;
   using sim::Op;
-#ifdef SIM_QA
+#if defined(SIM_LIFE)
+  const std::vector<Scenario> list = sim::lifeScenarios();
+#elif defined(SIM_QA)
   const std::vector<Scenario> list = sim::qaCases();
 #else
   const std::vector<Scenario> list = sim::scenarios();
@@ -1596,6 +1649,7 @@ int main(int argc, char **argv)
 #ifdef SIM_QA
     case Op::SetRtc: qa::setRtc(rec, s); break;
     case Op::Tilt: qa::tilt(s); break;
+    case Op::TapLabel: qa::tapLabel(rec, s); break;
     case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
     case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
     case Op::Store:
