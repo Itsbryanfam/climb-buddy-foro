@@ -6,13 +6,18 @@ usage: tools/eval/record.py --sim SIM --out DIR [--work DIR] [--fps N] SCENARIO 
 SIM is a simulator built with tools/sim/build.sh. Each scenario runs twice.
 The first run writes events.csv and frames.csv, and from them the recorder
 picks what is worth watching: touches, tones, buzzes, the backlight
-changing, sleep and waking, tilts, skipped time, the board starting, and
-frames that change a tenth of the screen or more. The screen dimming, going
-dark and the board falling asleep show the first two times each; after that
-they happen inside a card, which says so. Moments play at the board's own
-speed. Any other stretch longer than 5 s becomes a 1.2 s card that says how
-much time passed. The second run captures the screen at exactly the times
-the video shows, and both runs must agree.
+changing, the board falling asleep, tilts, skipped time, the board
+starting, and lit frames that change a tenth of the screen or more.
+Moments play at the board's own speed. Any other stretch longer than 5 s
+becomes a 1.2 s card that says how much time passed. The second run
+captures the screen at exactly the times the video shows, and both runs
+must agree.
+
+What the board does on its own with its light and sleep (lighting up,
+dimming, going dark, sleeping, waking) shows the first time each way.
+After that it happens inside a card, which counts it, so a board that
+sleeps every few minutes does not stretch the video. Within 2 s of a touch
+everything shows. A wake shows only through the light it turns on.
 
 Each frame is the 320x240 screen at twice its size, dimmed as the backlight
 dims it, with a ring where a finger touches, over a caption strip with the
@@ -47,16 +52,16 @@ PLAYED_GAP_MS = 5000
 CARD_S = 1.2
 CAPTION_S = 1.5
 RING_AFTER_MS = 600
-QUIET_SHOWN = 2
+QUIET_SHOWN = 1
+PROMPTED_MS = 2000
 # Board time each kind of moment shows before and after it, in ms.
 AROUND = {
-    "touch": (200, 1500),
+    "touch": (200, 1200),
     "tone": (300, 1500),
     "vibration": (300, 1500),
     "backlight": (300, 1500),
     "display-sleep": (300, 1500),
     "sleep": (500, 1500),
-    "wake": (300, 1500),
     "tilt": (300, 1500),
     "boot": (0, 2500),
     "jump": (0, 1500),
@@ -138,24 +143,29 @@ class Run:
                 values.append(k == "sleep")
         return times, values
 
-    def quiet(self, t, kind, args):
-        """How the board went quiet at this event: dimmed, dark or slept, or None."""
+    def way(self, t, kind, args):
+        """How this event changed the board's light or sleep: lit, dimmed, dark, slept or woke, or None."""
         if kind == "backlight":
-            level = int(args[0])
-            if level < self.at(self.levels, t - 1):
-                return "dark" if level == 0 else "dimmed"
-        if kind == "display-sleep" and args[0] == "1":
-            return "dark"
+            level, before = int(args[0]), self.at(self.levels, t - 1)
+            if level != before:
+                return "lit" if level > before else "dark" if level == 0 else "dimmed"
+        if kind == "display-sleep":
+            return "dark" if args[0] == "1" else "lit"
         if kind == "sleep":
             return "slept"
+        if kind == "wake":
+            return "woke"
         return None
 
+    def prompted(self, t):
+        return any(down <= t <= (self.end if up is None else up) + PROMPTED_MS for down, up, _ in self.fingers)
+
     def _folded(self):
-        """Indexes of the events that go quiet in a way already shown QUIET_SHOWN times."""
+        """Indexes of the events the board did on its own in a way it had already shown QUIET_SHOWN times."""
         shown, folded = {}, set()
         for i, (t, kind, args) in enumerate(self.events):
-            way = self.quiet(t, kind, args)
-            if way is None:
+            way = self.way(t, kind, args)
+            if way is None or self.prompted(t):
                 continue
             shown[(way, kind)] = shown.get((way, kind), 0) + 1
             if shown[(way, kind)] > QUIET_SHOWN:
@@ -204,19 +214,21 @@ class Run:
 
         def add(kind, t, until=None):
             before, after = AROUND[kind]
-            spans.append((max(0, t - before), min(self.end, (t if until is None else until) + after)))
+            jumped = bisect.bisect_right(self.jumps, t) - 1
+            start = max(0, t - before, self.jumps[jumped] if jumped >= 0 else 0)
+            spans.append((start, min(self.end, (t if until is None else until) + after)))
 
         for down, up, _ in self.fingers:
             add("touch", down, up if up is not None else self.end)
         for i, (t, k, args) in enumerate(self.events):
             if i in self.folded:
                 continue
-            if k in ("tone", "backlight", "display-sleep", "sleep", "wake", "tilt", "boot", "jump"):
+            if k in ("tone", "backlight", "display-sleep", "sleep", "tilt", "boot", "jump"):
                 add(k, t)
             elif k == "vibration" and args[0] != "0":
                 add(k, t)
         for t, changed in self.frames:
-            if changed >= BIG_CHANGE:
+            if changed >= BIG_CHANGE and self.at(self.levels, t) > 0:
                 add("big", t)
         add("end", self.end)
         return sorted(spans)
@@ -281,20 +293,38 @@ def span_text(seconds):
 
 
 def tilt_text(args):
+    """Which way gravity pulls, from the accelerometer's x, y and z in thousandths of g."""
     x, y, z = (int(a) / 1000.0 for a in args)
-    if z <= -0.7:
-        return "face down"
-    if z >= 0.7:
+    if z >= 0.9:
         return "flat, face up"
-    if abs(x) >= abs(y):
-        return "on its %s edge" % ("left" if x < 0 else "right")
-    return "upright" if y < 0 else "upside down"
+    if z <= -0.9:
+        return "face down"
+    side = ("left" if x < 0 else "right") if abs(x) >= abs(y) else ("top" if y < 0 else "bottom")
+    return ("onto its %s edge" if abs(z) < 0.3 else "towards its %s edge") % side
 
 
-def quiet_text(ways):
-    words = {"dimmed": "the screen dimmed", "dark": "the screen went dark", "slept": "the board slept"}
-    text = ", then ".join(words[way] for way in ways)
-    return text[0].upper() + text[1:]
+def quiet_text(counts):
+    """What the board did on its own inside a card, from (way, times) in the order it first did each."""
+    words = {"lit": "lit up", "dimmed": "dimmed", "dark": "went dark", "slept": "slept", "woke": "woke"}
+    times = {n for _, n in counts}
+    if times == {1}:
+        return "The board " + ", then ".join(words[way] for way, _ in counts)
+    if len(times) == 1 and len(counts) > 1:
+        parts, each = [words[way] for way, _ in counts], ", %d times each" % times.pop()
+    else:
+        parts, each = [words[way] + (" once" if n == 1 else " %d times" % n) for way, n in counts], ""
+    return "The board " + (parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]) + each
+
+
+def wrap(draw, text, face, width):
+    lines = [""]
+    for word in text.split():
+        joined = (lines[-1] + " " + word) if lines[-1] else word
+        if draw.textlength(joined, font=face) <= width or not lines[-1]:
+            lines[-1] = joined
+        else:
+            lines.append(word)
+    return lines
 
 
 def say(kind, args):
@@ -388,13 +418,13 @@ class Composer:
         draw = ImageDraw.Draw(image)
         lines = [(span_text(after - before) + " later", self.big, (255, 255, 255)),
                  ("%s  to  %s" % (clock_text(before, False), clock_text(after, False)), self.mid, (220, 220, 220))]
-        ways = []
+        ways = {}
         for i, (t, kind, args) in enumerate(run.events):
-            way = run.quiet(t, kind, args) if i in run.folded and start <= t <= end else None
-            if way and way not in ways:
-                ways.append(way)
+            if i in run.folded and start <= t <= end:
+                ways.setdefault(run.way(t, kind, args), set()).add(t)
         if ways:
-            lines.append((quiet_text(ways), self.small, (190, 190, 190)))
+            text = quiet_text([(way, len(times)) for way, times in ways.items()])
+            lines += [(line, self.small, (190, 190, 190)) for line in wrap(draw, text, self.small, W * SCALE - 40)]
         asleep = run.at(run.asleep, end)
         level = run.at(run.levels, end)
         state = "Board asleep" if asleep else "Screen light off" if level == 0 else "Screen light %d%%" % round(level * 100 / 255)
@@ -403,7 +433,7 @@ class Composer:
         for text, face, color in lines:
             width = draw.textlength(text, font=face)
             draw.text(((W * SCALE - width) / 2, y), text, font=face, fill=color)
-            y += 48 if face is self.big else 36
+            y += 48 if face is self.big else 36 if face is self.mid else 26
         return image
 
 
@@ -506,7 +536,7 @@ def record(sim, scenario, video, log, work, fps=30):
             jumped = any(start <= j <= end for j in run.jumps)
             log_rows.append((lo / fps, before, "%s pass%s, shown as a %.1f s card" % (
                 span_text(after - before), " (the clock skipped ahead)" if jumped else "", CARD_S)))
-    log_rows.sort(key=lambda row: (row[0], row[2] not in ("Board starts", "Board restarts")))
+    log_rows.sort(key=lambda row: (row[0], row[2] not in ("Board starts", "Board restarts"), row[1]))
 
     video.parent.mkdir(parents=True, exist_ok=True)
     encoder = subprocess.Popen(

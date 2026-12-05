@@ -96,12 +96,14 @@ def facts(scenarios, results):
         "the screen.",
         "- The screen is drawn as bright as its backlight makes it: dimmer when the board dims it, black when "
         "the light is off. Light level 127 of 255 is drawn at full brightness.",
-        "- Moments play at the board's own speed: touches, sounds, vibration, light changes, sleep and waking, "
-        "tilts, restarts, and big changes on screen. Any other stretch longer than %d s becomes a %.1f s card "
-        "that says how much time passed, and so does every jump the script makes in the clock."
-        % (record.PLAYED_GAP_MS // 1000, record.CARD_S),
-        "- The screen dimming, going dark and the board falling asleep play in full the first %d times each. "
-        "After that they happen inside a card, which says so." % record.QUIET_SHOWN,
+        "- Moments play at the board's own speed: touches, sounds, vibration, changes of the screen light, the "
+        "board falling asleep, tilts, restarts, and big changes on screen. Any other stretch longer than %d s "
+        "becomes a %.1f s card that says how much time passed, and so does every jump the script makes in the "
+        "clock." % (record.PLAYED_GAP_MS // 1000, record.CARD_S),
+        "- What a board does on its own with its screen light and sleep (lighting up, dimming, going dark, "
+        "sleeping, waking) plays in full the first %s each way. After that it happens inside a card, which "
+        "counts it. Within %d s of a touch, everything plays." % (
+            "time" if record.QUIET_SHOWN == 1 else "%d times" % record.QUIET_SHOWN, record.PROMPTED_MS // 1000),
         "- The videos are silent. The caption names each tone with its pitch and length.",
         "- Next to each video, a log lists the same events with the time in the video and on the board's clock. "
         "Taps give the screen position in the board's own pixels: x from 0 to 319 left to right, y from 0 to "
