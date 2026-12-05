@@ -11219,7 +11219,7 @@ const uint16_t dusty_px_happy_0[6400] = {
 };
 
 const ArtFrame dusty_fr_happy[] = {
-  { dusty_px_happy_0, 22 },
+  { dusty_px_happy_0, 22, 79 },
 };
 const uint8_t dusty_n_happy = 1;
 
@@ -11627,7 +11627,7 @@ const uint16_t dusty_px_happy_hop_0[6400] = {
 };
 
 const ArtFrame dusty_fr_happy_hop[] = {
-  { dusty_px_happy_hop_0, 22 },
+  { dusty_px_happy_hop_0, 22, 79 },
 };
 const uint8_t dusty_n_happy_hop = 1;
 
@@ -12035,7 +12035,7 @@ const uint16_t dusty_px_okay_0[6400] = {
 };
 
 const ArtFrame dusty_fr_okay[] = {
-  { dusty_px_okay_0, 22 },
+  { dusty_px_okay_0, 22, 79 },
 };
 const uint8_t dusty_n_okay = 1;
 
@@ -12443,7 +12443,7 @@ const uint16_t dusty_px_okay_alt_0[6400] = {
 };
 
 const ArtFrame dusty_fr_okay_alt[] = {
-  { dusty_px_okay_alt_0, 22 },
+  { dusty_px_okay_alt_0, 22, 79 },
 };
 const uint8_t dusty_n_okay_alt = 1;
 
@@ -12851,7 +12851,7 @@ const uint16_t dusty_px_sad_0[6400] = {
 };
 
 const ArtFrame dusty_fr_sad[] = {
-  { dusty_px_sad_0, 27 },
+  { dusty_px_sad_0, 27, 79 },
 };
 const uint8_t dusty_n_sad = 1;
 
@@ -13259,7 +13259,7 @@ const uint16_t dusty_px_sad_alt_0[6400] = {
 };
 
 const ArtFrame dusty_fr_sad_alt[] = {
-  { dusty_px_sad_alt_0, 26 },
+  { dusty_px_sad_alt_0, 26, 79 },
 };
 const uint8_t dusty_n_sad_alt = 1;
 
@@ -13667,7 +13667,7 @@ const uint16_t dusty_px_send_climb_0[6400] = {
 };
 
 const ArtFrame dusty_fr_send_climb[] = {
-  { dusty_px_send_climb_0, 20 },
+  { dusty_px_send_climb_0, 20, 79 },
 };
 const uint8_t dusty_n_send_climb = 1;
 
@@ -14075,7 +14075,7 @@ const uint16_t dusty_px_send_cheer_0[6400] = {
 };
 
 const ArtFrame dusty_fr_send_cheer[] = {
-  { dusty_px_send_cheer_0, 21 },
+  { dusty_px_send_cheer_0, 21, 79 },
 };
 const uint8_t dusty_n_send_cheer = 1;
 
@@ -14483,7 +14483,7 @@ const uint16_t dusty_px_cling_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling[] = {
-  { dusty_px_cling_0, 16 },
+  { dusty_px_cling_0, 16, 79 },
 };
 const uint8_t dusty_n_cling = 1;
 
@@ -14891,7 +14891,7 @@ const uint16_t dusty_px_cling_reach_r_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling_reach_r[] = {
-  { dusty_px_cling_reach_r_0, 14 },
+  { dusty_px_cling_reach_r_0, 14, 79 },
 };
 const uint8_t dusty_n_cling_reach_r = 1;
 
@@ -15299,7 +15299,7 @@ const uint16_t dusty_px_cling_reach_l_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling_reach_l[] = {
-  { dusty_px_cling_reach_l_0, 17 },
+  { dusty_px_cling_reach_l_0, 17, 79 },
 };
 const uint8_t dusty_n_cling_reach_l = 1;
 
@@ -15707,7 +15707,7 @@ const uint16_t dusty_px_cling_jam_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling_jam[] = {
-  { dusty_px_cling_jam_0, 16 },
+  { dusty_px_cling_jam_0, 16, 79 },
 };
 const uint8_t dusty_n_cling_jam = 1;
 
@@ -16115,7 +16115,7 @@ const uint16_t dusty_px_cling_sad_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling_sad[] = {
-  { dusty_px_cling_sad_0, 17 },
+  { dusty_px_cling_sad_0, 17, 79 },
 };
 const uint8_t dusty_n_cling_sad = 1;
 
@@ -16523,7 +16523,7 @@ const uint16_t dusty_px_cling_slip_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling_slip[] = {
-  { dusty_px_cling_slip_0, 18 },
+  { dusty_px_cling_slip_0, 18, 79 },
 };
 const uint8_t dusty_n_cling_slip = 1;
 
@@ -16931,7 +16931,7 @@ const uint16_t dusty_px_cling_topout_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling_topout[] = {
-  { dusty_px_cling_topout_0, 12 },
+  { dusty_px_cling_topout_0, 12, 79 },
 };
 const uint8_t dusty_n_cling_topout = 1;
 
@@ -17339,7 +17339,7 @@ const uint16_t dusty_px_cling_wave_0[6400] = {
 };
 
 const ArtFrame dusty_fr_cling_wave[] = {
-  { dusty_px_cling_wave_0, 11 },
+  { dusty_px_cling_wave_0, 11, 79 },
 };
 const uint8_t dusty_n_cling_wave = 1;
 

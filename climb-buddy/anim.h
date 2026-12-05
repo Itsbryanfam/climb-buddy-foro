@@ -21,7 +21,8 @@ const uint16_t kClear = 0x1FF8;
 
 struct ArtFrame {
   const uint16_t *pixels;
-  uint8_t top; // first row that is not transparent, used when hanging from a branch
+  uint8_t top;    // first row that is not transparent, used when hanging from a branch
+  uint8_t bottom; // last row that is not transparent, the soles of the feet
 };
 
 struct ArtClip {

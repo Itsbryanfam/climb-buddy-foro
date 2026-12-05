@@ -96,7 +96,8 @@ struct Step {
   int y;
   bool flip;
   bool hang;
-  int cheer; // ticks into the cheer on top, -1 before it
+  int cheer;  // ticks into the cheer on top, -1 before it
+  int ground; // feet row of the ground or ledge under the climber, -1 off it
   const ArtClip *clip;
 };
 
@@ -135,6 +136,7 @@ void goatHop(const Character &who, int step, int steps, int arc, int ax, int ay,
   out.flip = bx < ax;
   out.hang = false;
   out.cheer = -1;
+  out.ground = step == 0 ? ay : (step == last ? by : -1);
   out.clip = goatHopClip(who, step, steps);
 }
 
@@ -143,6 +145,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
   out.flip = false;
   out.hang = false;
   out.cheer = -1;
+  out.ground = -1;
   int sx = who.homeX;
   int sy = who.homeFeet;
 
@@ -150,6 +153,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 8) {
       out.x = mix(sx, climbX(who, 0), frame, 7);
       out.y = sy;
+      out.ground = sy;
       out.clip = (frame % 2) ? &who.happy : &who.okay;
       return true;
     }
@@ -168,6 +172,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 8) {
       out.x = mix(climbX(who, 0), sx, frame, 7);
       out.y = sy;
+      out.ground = sy;
       out.flip = true;
       out.clip = frame < 3 ? &who.sad : &who.okay;
       return true;
@@ -179,6 +184,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 6) {
       out.x = sx;
       out.y = sy;
+      out.ground = sy;
       out.clip = frame < 4 ? &who.okay : &who.happy;
       return true;
     }
@@ -198,6 +204,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 6) {
       out.x = sx;
       out.y = sy;
+      out.ground = sy;
       out.clip = frame < 3 ? &who.sadAlt : &who.okay;
       return true;
     }
@@ -208,6 +215,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 8) {
       out.x = mix(sx, climbX(who, 0) - 24, frame, 7);
       out.y = sy;
+      out.ground = sy;
       out.clip = &who.okay;
       return true;
     }
@@ -217,6 +225,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       const int dy[] = {0, -8, -14, -14, -6, 0};
       out.x = climbX(who, 1) - 16 + dx[frame];
       out.y = climbY(who, 1) + dy[frame] + 2;
+      out.ground = dy[frame] == 0 ? climbY(who, 1) + 2 : -1;
       out.clip = frame == 5 ? &who.okayAlt : &who.sendClimb;
       return true;
     }
@@ -224,6 +233,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 9) {
       out.x = mix(climbX(who, 1) - 12, sx, frame, 8);
       out.y = sy;
+      out.ground = sy;
       out.clip = frame < 3 ? &who.sad : &who.okay;
       return true;
     }
@@ -240,6 +250,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 5) {
       out.x = mix(sx, bx, frame, 4);
       out.y = sy;
+      out.ground = sy;
       out.flip = true;
       out.clip = (frame % 2) ? &who.okayAlt : &who.okay;
       return true;
@@ -253,6 +264,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame == 0) {
       out.x = l4x;
       out.y = l4y;
+      out.ground = l4y;
       out.clip = &who.happy;
       return true;
     }
@@ -265,6 +277,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 2) {
       out.x = n1x + 1;
       out.y = n1y - 1;
+      out.ground = n1y - 1;
       out.flip = true;
       out.clip = frame == 0 ? &who.land : &who.scramble;
       return true;
@@ -283,6 +296,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame == 0) {
       out.x = l4x + 2;
       out.y = l4y;
+      out.ground = l4y;
       out.clip = &who.land;
       return true;
     }
@@ -290,6 +304,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 6) {
       out.x = l4x;
       out.y = l4y;
+      out.ground = l4y;
       out.flip = (frame % 2) == 0;
       out.clip = &who.dazed;
       return true;
@@ -303,6 +318,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 3) {
       out.x = sx;
       out.y = sy;
+      out.ground = sy;
       out.flip = true;
       out.clip = &who.okay;
       return true;
@@ -314,6 +330,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 5) {
       out.x = mix(sx, climbX(who, 0), frame, 4);
       out.y = sy - ((frame % 2) ? 3 : 0);
+      out.ground = sy;
       out.clip = (frame % 2) ? &who.happyHop : &who.happy;
       return true;
     }
@@ -353,6 +370,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       float hop = fabsf(sinf(3.1415926f * frame / 6.0f)) * 5.0f;
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
+      out.ground = who.topFeet;
       out.clip = &who.sendCheer;
       out.cheer = frame;
       return true;
@@ -364,12 +382,14 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame == 0) {
       out.x = sx;
       out.y = sy;
+      out.ground = sy;
       out.clip = &who.happy;
       return true;
     }
     if (frame == 1) {
       out.x = sx;
       out.y = sy - 8;
+      out.ground = sy;
       out.clip = &who.happyHop;
       return true;
     }
@@ -412,6 +432,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       float hop = fabsf(sinf(3.1415926f * frame / 6.0f)) * 4.0f;
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
+      out.ground = who.topFeet;
       out.clip = &who.sendCheer;
       out.cheer = frame;
       return true;
@@ -423,6 +444,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
     if (frame < 4) {
       out.x = mix(sx, climbX(who, 0), frame, 3);
       out.y = sy;
+      out.ground = sy;
       out.flip = true;
       out.clip = (frame % 2) ? &who.okayAlt : &who.okay;
       return true;
@@ -441,6 +463,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       } else {
         out.x = bx;
         out.y = by;
+        out.ground = by;
         out.flip = bx < ax;
         out.clip = &who.happy;
       }
@@ -451,6 +474,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       float hop = fabsf(sinf(3.1415926f * frame / 6.0f)) * 4.0f;
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
+      out.ground = who.topFeet;
       out.clip = &who.cheer2;
       out.cheer = frame;
       return true;
@@ -461,7 +485,8 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
   if (whoIndex == 2 && act == kActClimb) {
     if (frame < 6) {
       out.x = mix(sx, climbX(who, 0), frame, 6);
-      out.y = mix(sy, climbY(who, 0), frame, 6) - ((frame % 2) ? 3 : 0);
+      out.ground = mix(sy, climbY(who, 0), frame, 6);
+      out.y = out.ground - ((frame % 2) ? 3 : 0);
       out.clip = (frame % 2) ? &who.happyHop : &who.happy;
       return true;
     }
@@ -484,6 +509,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       float hop = fabsf(sinf(3.1415926f * frame / 6.0f)) * 6.0f;
       out.x = who.topX;
       out.y = who.topFeet - (int)hop;
+      out.ground = who.topFeet;
       out.clip = &who.sendCheer;
       out.cheer = frame;
       return true;

@@ -94,6 +94,7 @@ def load_sprite(path):
         sys.exit("%s is %s, expected 80x80" % (path, image.size))
     pixels = []
     top = SPRITE_H
+    bottom = SPRITE_H - 1
     raw = list(image.getdata())
     for i, (r, g, b, a) in enumerate(raw):
         if a < 16:
@@ -106,9 +107,12 @@ def load_sprite(path):
         row = i // SPRITE_W
         if row < top:
             top = row
+        last = row
     if top == SPRITE_H:
         top = 0
-    return pixels, top
+    else:
+        bottom = last
+    return pixels, top, bottom
 
 
 def load_background(path):
@@ -145,15 +149,15 @@ def convert_animal(animal):
             frames = sprite_frames(animal, pose)
             names = []
             for index, src in enumerate(frames):
-                pixels, top = load_sprite(src)
+                pixels, top, bottom = load_sprite(src)
                 name = "%s_px_%s_%d" % (prefix, pose, index)
-                names.append((name, top))
+                names.append((name, top, bottom))
                 out.write("const uint16_t %s[%d] = {\n" % (name, SPRITE_W * SPRITE_H))
                 write_words(out, pixels)
                 out.write("};\n\n")
             out.write("const ArtFrame %s_fr_%s[] = {\n" % (prefix, pose))
-            for name, top in names:
-                out.write("  { %s, %d },\n" % (name, top))
+            for name, top, bottom in names:
+                out.write("  { %s, %d, %d },\n" % (name, top, bottom))
             out.write("};\n")
             out.write("const uint8_t %s_n_%s = %d;\n\n" % (prefix, pose, len(names)))
     print("wrote %s (%d bytes)" % (path.relative_to(ROOT), path.stat().st_size))
@@ -168,8 +172,8 @@ def convert_select():
     if image.size != (320, 240):
         sys.exit("%s is %s, expected 320x240" % (bg_path, image.size))
     background = [rgb565(r, g, b) for r, g, b in image.getdata()]
-    happy, _top = load_sprite(select / "kip_happy.png")
-    hop, _top = load_sprite(select / "kip_happy_hop.png")
+    happy = load_sprite(select / "kip_happy.png")[0]
+    hop = load_sprite(select / "kip_happy_hop.png")[0]
     blurbs = json.loads((select / "blurbs.json").read_text())
     order = ("dusty", "kip", "craggy", "momo")
     path = OUT_DIR / "select_art.h"

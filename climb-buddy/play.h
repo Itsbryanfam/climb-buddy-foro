@@ -128,10 +128,10 @@ void blitSprite(M5Canvas &canvas, const uint16_t *pixels, int x, int y, bool fli
   }
 }
 
-// A climber frame and the screen spot of its top-left corner. pixels is
+// A climber frame and the screen spot of its top-left corner. frame is
 // null when there is no climber.
 struct Actor {
-  const uint16_t *pixels;
+  const ArtFrame *frame;
   int x;
   int y;
   bool flip;
@@ -139,7 +139,7 @@ struct Actor {
 
 Actor placeActor(const ArtFrame &frame, int centerX, int anchorY, bool flip, bool hang) {
   int top = hang ? anchorY - frame.top : anchorY - kSpriteH;
-  return {frame.pixels, centerX - (kSpriteW / 2), kSceneTop + top, flip};
+  return {&frame, centerX - (kSpriteW / 2), kSceneTop + top, flip};
 }
 
 Actor stepActor(const Step &step, uint32_t now) {
@@ -147,35 +147,122 @@ Actor stepActor(const Step &step, uint32_t now) {
 }
 
 // Poses change on the tick. The spot slides from this step's spot to the
-// next one's over the tick, and holds on the last step of a script.
-Actor scriptActor(const Character &who, int whoIndex, const Step &step, uint32_t elapsed, uint32_t now) {
+// next one's over the tick, `part` ms in.
+Actor scriptActor(const Step &step, const Step &next, int part, uint32_t now) {
   Actor from = stepActor(step, now);
-  Step next;
-  if (!actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs) + 1, next)) {
-    return from;
-  }
   Actor to = stepActor(next, now);
-  int part = (int)(elapsed % kTickMs);
-  return {from.pixels, mix(from.x, to.x, part, kTickMs), mix(from.y, to.y, part, kTickMs), from.flip};
+  return {from.frame, mix(from.x, to.x, part, kTickMs), mix(from.y, to.y, part, kTickMs), from.flip};
 }
 
 Rect actorRect(const Actor &actor) {
-  if (!actor.pixels) {
+  if (!actor.frame) {
     return kNoRect;
   }
   return {actor.x, actor.y, kSpriteW, kSpriteH};
 }
 
-// A heart, confetti, rain, or a zzz, in screen coordinates. t is the ms
-// since the cheer began for confetti, the ms into the rain loop, or the zzz
-// bob. An effect that is off is all zero, so it compares equal to any other
-// effect that is off.
+// A heart, confetti, rain, a zzz, or the shadow, in screen coordinates. t
+// is the ms since the cheer began for confetti, the ms into the rain loop,
+// the zzz bob, or how high the shadow's feet are. An effect that is off is
+// all zero, so it compares equal to any other effect that is off.
 struct Effect {
   bool on;
   int x;
   int y;
   int t;
 };
+
+// Feet this far above the ground cast no shadow.
+const int kShadowRise = 24;
+
+// Half the width of a shadow under feet `lift` px up: halfW on the ground,
+// shrinking to half that as the shadow fades out.
+int shadowHalf(int halfW, int lift) {
+  return halfW * (2 * kShadowRise - lift) / (2 * kShadowRise);
+}
+
+Rect shadowRect(const Effect &shadow, int halfW) {
+  if (!shadow.on) {
+    return kNoRect;
+  }
+  int half = shadowHalf(halfW, shadow.t);
+  return {shadow.x - half, shadow.y - 1, 2 * half, 6};
+}
+
+// A soft dark ellipse from the row above y, the soles' row, to four rows
+// below it, centered on x: a lighter rim round a darker core, both smaller
+// and lighter the higher the feet. Each pixel is blended once, and only
+// when the shadow reaches into the clip.
+void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
+  int32_t cx, cy, cw, ch;
+  canvas.getClipRect(&cx, &cy, &cw, &ch);
+  if (rectEmpty(clipRect(shadowRect(shadow, halfW), {cx, cy, cw, ch}))) {
+    return;
+  }
+  const uint8_t rim[] = {9, 14, 16, 16, 14, 9};
+  const uint8_t core[] = {0, 8, 11, 11, 8, 0};
+  uint16_t shade = rgb565(28, 18, 8);
+  int half = shadowHalf(halfW, shadow.t);
+  int fade = kShadowRise - shadow.t;
+  int light = 120 * fade / kShadowRise;
+  int dark = light + (72 * fade / kShadowRise) * (255 - light) / 255;
+  for (int row = 0; row < 6; row++) {
+    int outer = half * rim[row] / 16;
+    int inner = half * core[row] / 16;
+    int y = shadow.y - 1 + row;
+    canvas.fillRectAlpha(shadow.x - outer, y, outer - inner, 1, light, shade);
+    canvas.fillRectAlpha(shadow.x + inner, y, outer - inner, 1, light, shade);
+    if (inner > 0) {
+      canvas.fillRectAlpha(shadow.x - inner, y, 2 * inner, 1, dark, shade);
+    }
+  }
+}
+
+// The shadow under feet `lift` px above `ground`, a screen row, with
+// `shown` of kTickMs of it faded in. Fading counts as rising, so the
+// shadow shrinks as it goes. Off when it would not show.
+Effect shadowAt(int x, int ground, int lift, int shown) {
+  int rise = (lift > 0 ? lift : 0) + kShadowRise * (kTickMs - shown) / kTickMs;
+  if (rise >= kShadowRise) {
+    return {};
+  }
+  return {true, x, ground, rise};
+}
+
+// The screen row of the soles of a step standing on its ground.
+int groundRow(const Step &step, uint32_t now) {
+  return kSceneTop + step.ground - kSpriteH + clipFrame(*step.clip, now).bottom;
+}
+
+// The shadow under a script `part` ms into the tick from `step` to `next`.
+// Over level ground it slides along. It fades out as the feet leave the
+// ground and in as they land, and a step onto another ledge does both, so
+// it never slides up a wall.
+Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int part, uint32_t now) {
+  bool from = step.ground >= 0;
+  bool to = next.ground >= 0;
+  int x = actor.x + kSpriteW / 2;
+  int feet = actor.y + actor.frame->bottom;
+  if (from && to && abs(step.ground - next.ground) <= 4) {
+    int ground = mix(groundRow(step, now), groundRow(next, now), part, kTickMs);
+    return shadowAt(x, ground, ground - feet, kTickMs);
+  }
+  if (from && to) {
+    if (part < kTickMs / 2) {
+      return shadowAt(x, groundRow(step, now), 0, kTickMs - 2 * part);
+    }
+    return shadowAt(x, groundRow(next, now), 0, 2 * part - kTickMs);
+  }
+  if (from) {
+    int ground = groundRow(step, now);
+    return shadowAt(x, ground, ground - feet, kTickMs - part);
+  }
+  if (to) {
+    int ground = groundRow(next, now);
+    return shadowAt(x, ground, ground - feet, part);
+  }
+  return {};
+}
 
 void drawHeart(M5Canvas &canvas, int x, int y) {
   const char *rows[] = {".##.##.", "#######", ".#####.", "..###..", "...#..."};
@@ -920,6 +1007,7 @@ struct Scene {
   Effect heart;
   Effect confetti;
   Effect zzz;
+  Effect shadow;
   StatusBar status;
   ButtonBar buttons;
   Overlay overlay;
@@ -940,6 +1028,12 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   Step step = {};
   step.clip = &who.happy;
   bool acting = (gAct == kActTry || gAct == kActClimb) && actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs), step);
+  Step next = step;
+  Step later;
+  if (acting && actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs) + 1, later)) {
+    next = later;
+  }
+  int part = (int)(elapsed % kTickMs);
 
   bool sending = gAct != kActIdle;
   scene.backdrop = who.backgrounds[sending ? kMoodHappy : mood];
@@ -963,12 +1057,19 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
     }
   }
 
-  scene.actor = acting ? scriptActor(who, whoIndex, step, elapsed, now) : placeActor(clipFrame(*clip, now), x, anchor, flip, false);
+  if (acting) {
+    scene.actor = scriptActor(step, next, part, now);
+    scene.shadow = scriptShadow(step, next, scene.actor, part, now);
+  } else {
+    const ArtFrame &frame = clipFrame(*clip, now);
+    scene.actor = placeActor(frame, x, anchor, flip, false);
+    scene.shadow = shadowAt(x, kSceneTop + who.homeFeet - kSpriteH + frame.bottom, who.homeFeet - anchor, kTickMs);
+  }
   if (gAct == kActIdle && mood == kMoodSad) {
     scene.rain = {true, 0, 0, (int)(now % kRainLoopMs)};
   }
   if (acting && step.cheer >= 0) {
-    scene.confetti = {true, who.topX, who.topFeet, step.cheer * kTickMs + (int)(elapsed % kTickMs)};
+    scene.confetti = {true, who.topX, who.topFeet, step.cheer * kTickMs + part};
   }
   if (gAct == kActRest) {
     scene.zzz = {true, x + 18, kSceneTop + who.homeFeet - 70, (int)((now / 120) % 6)};
@@ -1165,8 +1266,11 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
     return;
   }
   canvas.pushImage(0, kSceneTop, kBgW, kBgH, scene.backdrop);
-  if (scene.actor.pixels) {
-    blitSprite(canvas, scene.actor.pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
+  if (scene.shadow.on) {
+    drawShadow(canvas, scene.shadow, kCharacters[scene.who].shadowHalf);
+  }
+  if (scene.actor.frame) {
+    blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
   if (scene.rain.on) {
     drawRain(canvas, scene.rain.t);
@@ -1255,7 +1359,7 @@ void addMoved(Damage &damage, const Scene &scene, const Rect &was, const Rect &n
 }
 
 bool sameActor(const Actor &a, const Actor &b) {
-  return a.pixels == b.pixels && a.x == b.x && a.y == b.y && a.flip == b.flip;
+  return a.frame == b.frame && a.x == b.x && a.y == b.y && a.flip == b.flip;
 }
 
 bool sameEffect(const Effect &a, const Effect &b) {
@@ -1341,6 +1445,10 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
     }
     if (!sameActor(was.actor, now.actor)) {
       addMoved(damage, now, actorRect(was.actor), actorRect(now.actor));
+    }
+    if (!sameEffect(was.shadow, now.shadow)) {
+      int halfW = kCharacters[now.who].shadowHalf;
+      addMoved(damage, now, shadowRect(was.shadow, halfW), shadowRect(now.shadow, halfW));
     }
     if (!sameEffect(was.rain, now.rain)) {
       for (int i = 0; i < kRainDrops; i++) {
