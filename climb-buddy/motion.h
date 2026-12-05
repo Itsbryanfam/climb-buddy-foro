@@ -21,6 +21,8 @@ const int kActClimb = 2;
 const int kActCheer = 3;
 const int kActRest = 4;
 const int kActBoost = 5;
+const int kActPet = 6;
+const uint32_t kPetMs = 480;
 
 int gAct = kActIdle;
 uint32_t gActStart = 0;
@@ -545,14 +547,15 @@ int lastLanding(const Character &who, int whoIndex, int frame, int part, int wit
   return -1;
 }
 
-// Ends an attempt or send whose script ran out, and a rest or boost after
-// 1.2 s. Idle then counts from `now`.
+// Ends an attempt or send whose script ran out, a rest or boost after
+// 1.2 s, and a pat after kPetMs. Idle then counts from `now`.
 void settleAction(int whoIndex, uint32_t now) {
   Step step;
   int frame = (int)((now - gActStart) / kTickMs);
   bool scriptOver = (gAct == kActTry || gAct == kActClimb) && !actionStep(kCharacters[whoIndex], whoIndex, gAct, frame, step);
   bool restOver = (gAct == kActRest || gAct == kActBoost) && now - gActStart > 1200;
-  if (scriptOver || restOver) {
+  bool petOver = gAct == kActPet && now - gActStart > kPetMs;
+  if (scriptOver || restOver || petOver) {
     gAct = kActIdle;
     gActStart = now;
   }
@@ -573,6 +576,11 @@ void beginBoost() {
 
 void beginRest() {
   gAct = kActRest;
+  gActStart = millis();
+}
+
+void beginPet() {
+  gAct = kActPet;
   gActStart = millis();
 }
 
