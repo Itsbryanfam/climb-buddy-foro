@@ -615,6 +615,11 @@ namespace fuzz
       return str("day %d, the RTC says %d since %u ms, and the play screen pulls every 500 ms", now.progress.ymd, today, current.behindSince);
     });
 
+    // A pop left set would show again when millis() wraps back to within kPopMs of popAt.
+    check("pop-expires", paintedAt() - popAt < kPopMs || popStart.kind == kPopNone, [&] {
+      return str("pop kind %d from %u ms still set at the frame painted at %u ms", popStart.kind, popAt, paintedAt());
+    });
+
     if (shown.screen != Screen::Play) { return; }
     check("cancel-dimmed", shown.play.overlay.kind != kOverlayClock || shown.play.overlay.clock.neverSet == needClock,
           [&] { return str("the clock sheet shows CANCEL %s while the clock %s", shown.play.overlay.clock.neverSet ? "dimmed" : "live",
