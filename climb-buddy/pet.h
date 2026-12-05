@@ -83,6 +83,9 @@ inline Pet &pet() {
 
 enum class LogKind { Attempt, Send, WarmUp, Training, Endurance, Rest };
 
+#include "growth.h"
+#include "stats.h"
+
 inline int logGain(LogKind kind) {
   switch (kind) {
     case LogKind::Attempt:
@@ -146,10 +149,13 @@ inline int applyLog(Pet &p, LogKind kind, int today) {
   if (got > room) {
     got = room;
   }
+  bool firstToday = !p.progress.protectedDay;
   p.happiness += got;
   p.progress.gained += got;
   p.progress.protectedDay = true;
   countLog(p, kind);
+  growOnLog(p.growth, firstToday);
+  statsOnLog(p.stats, kind, got, firstToday);
   return got;
 }
 
@@ -160,6 +166,7 @@ inline void relabel(Pet &p, int ymd) {
     p.growth.bornYmd = ymd;
   }
   p.progress.ymd = ymd;
+  statsOnRelabel(p.stats, ymd);
 }
 
 // How the days since a pet's saved day went. The pet of a climber who is
@@ -190,6 +197,7 @@ inline void rollToToday(Pet &p, int today, Gap gap = Gap::Lived) {
     }
   }
   traceLine("day from=%d to=%d decay_days=%d happy=%d", day.ymd, today, decayDays, p.happiness);
+  statsOnRoll(p.stats, day, today, gap == Gap::Lived);
   day = {};
   relabel(p, today);
 }
