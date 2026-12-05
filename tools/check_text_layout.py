@@ -309,6 +309,72 @@ def check_sheets(sheets, panel, slices):
         check_strays(where, [t for t in shown if t is not title], [inset(back, slices["button"])])
 
 
+def check_game(sheet, panel, slices):
+    """The PLAY sheet's game: a field under the title line, the score before BACK while a round runs,
+    the hint and the results centered in their boxes, and AGAIN beside BACK once a round ends."""
+    game = sheet["game"]
+    inner = inset(panel, slices["panel"])
+    back = tuple(sheet["back"])
+    field = tuple(game["field"])
+    fx, fy, fw, fh = field
+    gaps = {"left": fx - inner[0], "right": inner[0] + inner[2] - (fx + fw), "bottom": inner[1] + inner[3] - (fy + fh),
+            "top": fy - (back[1] + back[3])}
+    for side, px in gaps.items():
+        if px != MIN_TILE_GAP:
+            fail("PLAY field is %dpx from the sheet's %s, not %dpx" % (px, "title line" if side == "top" else side + " border", MIN_TILE_GAP))
+    for key in ("bar", "hint", "results"):
+        bx, by, bw, bh = game[key]
+        if bx < fx or by < fy or bx + bw > fx + fw or by + bh > fy + fh:
+            fail("PLAY %s %s is not inside the field %s" % (key, game[key], field))
+    back_face = inset(back, slices["button"])
+
+    shown = texts(game["playing_texts"])
+    above = [t for t in shown if t.y < fy]
+    title = check_title_line("PLAY sheet", above, inner, back, slices, fy - 1)
+    scores = [t for t in above if t.scale == 1 and t not in texts_in(above, back_face)]
+    if not title or [t.text for t in scores] != ["SCORE 999"]:
+        fail("PLAY title line shows %s beside its title and BACK, not the score" % [t.text for t in scores])
+    else:
+        score = scores[0]
+        if score.x - ink(title)[2] < TOTAL_GAP:
+            fail("PLAY score is closer than %dpx to the title" % TOTAL_GAP)
+        if back[0] - (score.x + advance(score)) != TOTAL_GAP:
+            fail("PLAY score ends %dpx before BACK, not %dpx" % (back[0] - (score.x + advance(score)), TOTAL_GAP))
+        if abs((2 * score.y + CAP) - (ink(title)[1] + ink(title)[3])) > 2:
+            fail("PLAY score is not centered on the title")
+    hint_box = tuple(game["hint"])
+    hints = texts_in(shown, hint_box)
+    if [t.text for t in hints] != ["< TILT TO RUN >"]:
+        fail("PLAY hint shows %s" % [t.text for t in hints])
+    else:
+        check_line("PLAY hint", hint_box, hints[0])
+    check_strays("PLAY sheet", [t for t in shown if t is not title], [back_face, hint_box] + [cap_box_rect(t) for t in scores[:1]])
+
+    again = tuple(game["again"])
+    again_face = inset(again, slices["button"])
+    if again[1] != back[1] or again[3] != back[3] or back[0] - (again[0] + again[2]) != MIN_TILE_GAP:
+        fail("AGAIN chip %s is not %dpx before BACK %s on its line" % (again, MIN_TILE_GAP, back))
+    results = tuple(game["results"])
+    for key, last in (("over_texts", "BEST 999"), ("best_texts", "NEW BEST!")):
+        ended = texts(game[key])
+        top = [t for t in ended if t.y < fy]
+        title = check_title_line("PLAY sheet after a round", top, inner, again, slices, fy - 1)
+        if title and again[0] - ink(title)[2] < TOTAL_GAP:
+            fail("AGAIN chip is closer than %dpx to the PLAY title" % TOTAL_GAP)
+        if [t.text for t in texts_in(top, again_face)] != ["AGAIN"]:
+            fail("AGAIN chip shows %s" % [t.text for t in texts_in(top, again_face)])
+        lines = sorted(texts_in(ended, results), key=lambda t: t.y)
+        if [t.text for t in lines] != ["TIME!", "SCORE 999", last]:
+            fail("PLAY results show %s, not TIME!, the score, and %s" % ([t.text for t in lines], last))
+        check_stack("PLAY results", results, lines)
+        check_strays("PLAY sheet after a round", [t for t in ended if t is not title], [back_face, again_face, results])
+
+
+def cap_box_rect(t):
+    x0, y0, x1, y1 = cap_box(t)
+    return (x0, y0, x1 - x0, y1 - y0)
+
+
 def check_undo(undo, scene, slices):
     chip = tuple(undo["chip"])
     inner = inset(chip, slices["button"])
@@ -500,6 +566,9 @@ def main():
     check_cave(layout["cave"], slices)
     check_note(layout["note"], slices)
     check_sheets(layout["sheets"], panel, slices)
+    for sheet in layout["sheets"]:
+        if "game" in sheet:
+            check_game(sheet, panel, slices)
     check_touch(layout["touch"])
     if failures:
         print("text layout: %d problem(s)" % len(failures))

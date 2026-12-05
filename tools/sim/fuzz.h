@@ -26,7 +26,7 @@ namespace fuzz
   uint32_t seconds = 60;
   std::string replayPath;
 
-  enum class Kind { Wait, Touch, Slide, Rtc, Cut };
+  enum class Kind { Wait, Touch, Slide, Rtc, Cut, Tilt };
 
   struct Step
   {
@@ -37,6 +37,11 @@ namespace fuzz
     uint32_t aim = 0, aim2 = 0;
     bool again = false;
     int writes = 0, bootWrites = -1;
+    // A tilt's accelerometer x, y and z, in thousandths of g. A planned tilt
+    // may hold for ms, which it keeps only if the PLAY sheet is open, so
+    // rounds of the game get played to the end.
+    int mg[3] = {0, 0, 1000};
+    bool holdInGame = false;
   };
 
   struct Count
@@ -369,6 +374,29 @@ namespace fuzz
       }
       add({Kind::Wait, rng.in(1, 400)});
     }
+    // Tilts, for the PLAY sheet's game, come from their own stream, so they
+    // move no other step. The board stays face up.
+    Rng tilts{seed ^ 0x7117u};
+    std::vector<Step> steps;
+    for (const Step &s : p.steps)
+    {
+      steps.push_back(s);
+      if (tilts.in(0, 99) >= 15) { continue; }
+      Step tilt = {Kind::Tilt, 0};
+      if (tilts.in(0, 3) > 0)
+      {
+        tilt.mg[0] = tilts.in(-1500, 1500);
+        tilt.mg[1] = tilts.in(-500, 500);
+        tilt.mg[2] = tilts.in(200, 1000);
+      }
+      if (tilts.in(0, 1) == 0)
+      {
+        tilt.ms = tilts.in(3000, 30000);
+        tilt.holdInGame = true;
+      }
+      steps.push_back(tilt);
+    }
+    p.steps = steps;
     return p;
   }
 
@@ -394,7 +422,11 @@ namespace fuzz
       all.push_back(buttonRect(BarButton::Log));
     }
     else if (overlay == kOverlaySummary) { all.push_back(kPanelRect); }
-    else if (overlay == kOverlayStats || overlay == kOverlayGame) { all.push_back(backChipRect()); }
+    else if (overlay == kOverlayStats || overlay == kOverlayGame)
+    {
+      all.push_back(backChipRect());
+      if (overlay == kOverlayGame && game.over) { all.push_back(againChipRect()); }
+    }
     else if (overlay == kOverlayClock)
     {
       for (int c = (int)ClockControl::HourMinus; c <= (int)ClockControl::Cancel; ++c) { all.push_back(clockControlRect((ClockControl)c)); }
@@ -421,6 +453,8 @@ namespace fuzz
   Step resolve(const Step &planned, int &lastX, int &lastY)
   {
     Step s = planned;
+    if (s.holdInGame && (screen != Screen::Play || overlay != kOverlayGame)) { s.ms = 0; }
+    s.holdInGame = false;
     if (s.kind != Kind::Touch && s.kind != Kind::Slide) { return s; }
     if (s.aim) { aimAt(s.aim, s.x, s.y); }
     if (s.aim2) { aimAt(s.aim2, s.x2, s.y2); }
@@ -448,6 +482,7 @@ namespace fuzz
     case Kind::Slide: snprintf(buf, sizeof(buf), "slide %d %d %d %d %d", s.x, s.y, s.x2, s.y2, s.ms); break;
     case Kind::Rtc: snprintf(buf, sizeof(buf), "rtc %ld", s.seconds); break;
     case Kind::Cut: snprintf(buf, sizeof(buf), "cut %d %d", s.writes, s.bootWrites); break;
+    case Kind::Tilt: snprintf(buf, sizeof(buf), "tilt %d %d %d %d", s.mg[0], s.mg[1], s.mg[2], s.ms); break;
     }
     return buf;
   }
@@ -540,6 +575,7 @@ namespace fuzz
       else if (op == "slide") { s.kind = Kind::Slide; words >> s.x >> s.y >> s.x2 >> s.y2 >> s.ms; }
       else if (op == "rtc") { s.kind = Kind::Rtc; words >> s.seconds; }
       else if (op == "cut") { s.kind = Kind::Cut; words >> s.writes >> s.bootWrites; }
+      else if (op == "tilt") { s.kind = Kind::Tilt; words >> s.mg[0] >> s.mg[1] >> s.mg[2] >> s.ms; }
       else
       {
         fprintf(stderr, "%s: unknown step: %s\n", path.c_str(), line.c_str());
@@ -634,6 +670,7 @@ namespace fuzz
     uint64_t writesAtLoop = 0;
     // While a cut is armed: the last state NVS read back exactly as memory held it.
     Board whole = {};
+    bool gameOver = false;
   };
   Run current;
 
@@ -668,6 +705,7 @@ namespace fuzz
     case HeldPart::Pet: return play && overlay == kOverlayNone;
     case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
     case HeldPart::Back: return play && (overlay == kOverlayStats || overlay == kOverlayGame);
+    case HeldPart::Again: return play && overlay == kOverlayGame && game.over;
     case HeldPart::Cave:
       if (screen == Screen::CaveNote) { return h.cave == CaveButton::NoteBack || h.cave == CaveButton::NoteConfirm; }
       return screen == Screen::CaveGrid && (h.cave <= CaveButton::MomoPlate || (h.cave == CaveButton::GridBack && selectCanReturn));
@@ -967,6 +1005,42 @@ namespace fuzz
     reboot(booting ? -1 : current.bootWrites);
   }
 
+  // The PLAY sheet's game saves nothing: a loop that starts and ends on the
+  // sheet writes NVS only when a documented rule, such as the sheet's pull
+  // rolling the day, changed the board. The round keeps the climber in the
+  // field, its time within the round, and its scores whole.
+  void checkGame(const Board &before, const Board &now)
+  {
+    if (screen != Screen::Play || overlay != kOverlayGame) { return; }
+    if (strcmp(current.view, "game") == 0 && !sim::nvsCut)
+    {
+      uint64_t writes = sim::nvsWrites - current.writesAtLoop;
+      check("game-saves-nothing", writes == 0 || !same(before, now),
+            [&] { return str("%llu NVS writes while the game played, and the board did not change", (unsigned long long)writes); });
+    }
+    int x = climberX(game);
+    check("game-in-field", x >= kClimberHalf && x <= kFieldW - kClimberHalf,
+          [&] { return str("climber at %d, want %d..%d", x, kClimberHalf, kFieldW - kClimberHalf); });
+    check("game-round", game.ms <= kRoundMs && game.over == (game.ms >= kRoundMs),
+          [&] { return str("round at %u ms of %u, over %d", game.ms, kRoundMs, game.over); });
+    check("game-score", game.score >= 0 && (!game.over || game.best >= game.score),
+          [&] { return str("score %d, best %d, over %d", game.score, game.best, game.over); });
+    const GameSheet &drawn = shown.play.overlay.game;
+    if (shown.screen == Screen::Play && shown.play.overlay.kind == kOverlayGame && drawn.on)
+    {
+      Rect climber = gameClimberRect(drawn);
+      check("game-in-field", inside(climber, kFieldRect),
+            [&] { return str("climber drawn at %s, field %s", rectText(climber).c_str(), rectText(kFieldRect).c_str()); });
+      for (const GameHold &h : drawn.holds)
+      {
+        check("game-in-field", !h.on || (h.x >= kFieldRect.x && h.x + kHoldSize <= kFieldRect.x + kFieldRect.w),
+              [&] { return str("hold drawn at x %d, field %s", h.x, rectText(kFieldRect).c_str()); });
+      }
+    }
+    if (game.over && !current.gameOver) { current.tally["rounds-played"] += 1; }
+    current.gameOver = game.over;
+  }
+
   void afterLoop(uint32_t startMs)
   {
     Board now = memory();
@@ -977,6 +1051,7 @@ namespace fuzz
     {
       if (const char *change = checkChange(current.before, now, startMs)) { current.tally[change] += 1; }
     }
+    checkGame(current.before, now);
     const char *seen = view();
     if (strcmp(seen, current.view) != 0) { current.tally[std::string("views-") + seen] += 1; }
     current.view = seen;
@@ -1003,6 +1078,11 @@ namespace fuzz
       current.tally[s.seconds < 0 ? "rtc-jumps-back" : "rtc-jumps"] += 1;
       break;
     case Kind::Cut: arm(s.writes, s.bootWrites); break;
+    case Kind::Tilt:
+      for (int axis = 0; axis < 3; ++axis) { M5.Imu.accel[axis] = s.mg[axis] / 1000.0f; }
+      current.tally[s.ms > 0 ? "tilts-held-in-the-game" : "tilts"] += 1;
+      if (s.ms > 0) { rec.run(s.ms); }
+      break;
     }
   }
 
