@@ -227,7 +227,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Label, Shot, ExpectText, ExpectNoText, ExpectNvs, ExpectPixel, Reboot, SetRtc };
+  enum class Op { Wait, Tap, Hold, Slide, Label, Shot, ExpectText, ExpectNoText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery };
 
   struct Action
   {
@@ -235,7 +235,7 @@ namespace sim
     int ms;
     const char *arg;
     const char *to = nullptr;
-    int n[5] = {};
+    int n[7] = {};
   };
 
   const int kFirstBoot = -1;
@@ -269,8 +269,13 @@ namespace sim
   Action expectNoText(const char *text) { return {Op::ExpectNoText, 0, text}; }
   Action expectNvs(const char *key, int value) { return {Op::ExpectNvs, 0, key, nullptr, {value}}; }
   Action expectPixel(int x, int y, int r, int g, int b) { return {Op::ExpectPixel, 0, nullptr, nullptr, {x, y, r, g, b}}; }
+  // Some pixel in the box has the color. Moving things are checked this way,
+  // because the last paint before the check lands anywhere in a 33 ms frame.
+  Action expectColorIn(int x, int y, int w, int h, int r, int g, int b) { return {Op::ExpectColorIn, 0, nullptr, nullptr, {x, y, w, h, r, g, b}}; }
   Action reboot(void) { return {Op::Reboot, 0, nullptr}; }
   Action setRtc(int year, int month, int day, int hour, int minute) { return {Op::SetRtc, 0, nullptr, nullptr, {year, month, day, hour, minute}}; }
+  // The RTC's backup supply dropped, so it raises its voltage-low flag until the time is written.
+  Action drainClockBattery(void) { return {Op::DrainClockBattery, 0, nullptr}; }
 
   const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
   const char *kSelectTargets[] = {"select.dusty", "select.kip", "select.craggy", "select.momo"};
@@ -896,7 +901,23 @@ namespace qa
     return false;
   }
 
-  std::string nvsValue(const char *key)
+  // Saves keep happiness, the day, and the session in one blob, so their fields
+  // go by the names of the separate keys older firmware wrote, read back the
+  // way the next boot reads them.
+  std::vector<std::pair<std::string, int>> savedFields(void)
+  {
+    int happy = -1;
+    Progress p = {};
+    Session s = {};
+    loadProgress(happy, p, s);
+    return {
+      {"happy", happy}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
+      {"dA", p.attempts}, {"dS", p.sends}, {"dW", p.warm}, {"dT", p.train}, {"dE", p.endure}, {"dR", p.rest},
+      {"sA", s.attempts}, {"sS", s.sends}, {"sW", s.warm}, {"sT", s.train}, {"sE", s.endure}, {"sR", s.rest},
+    };
+  }
+
+  std::string storedValue(const char *key)
   {
     auto ns = sim::nvs().find("climb-buddy");
     if (ns == sim::nvs().end() || !ns->second.count(key)) { return "no value"; }
@@ -906,6 +927,15 @@ namespace qa
     else if (bytes.size() == 4) { memcpy(&value, bytes.data(), 4); }
     else { return std::to_string(bytes.size()) + " bytes"; }
     return std::to_string(value);
+  }
+
+  std::string nvsValue(const char *key)
+  {
+    for (const auto &field : savedFields())
+    {
+      if (field.first == key) { return std::to_string(field.second); }
+    }
+    return storedValue(key);
   }
 
   void expect(sim::Recorder &rec, const Action &a, size_t step)
@@ -934,6 +964,15 @@ namespace qa
       saw = rgb;
       ok = got == wanted;
     }
+    else if (a.op == Op::ExpectColorIn)
+    {
+      snprintf(want, sizeof(want), "expectColorIn(%d, %d, %d, %d, %d, %d, %d)", a.n[0], a.n[1], a.n[2], a.n[3], a.n[4], a.n[5], a.n[6]);
+      uint16_t wanted = (uint16_t)(((a.n[4] & 0xF8) << 8) | ((a.n[5] & 0xFC) << 3) | (a.n[6] >> 3));
+      for (int y = a.n[1]; y < a.n[1] + a.n[3] && !ok; ++y)
+      {
+        for (int x = a.n[0]; x < a.n[0] + a.n[2] && !ok; ++x) { ok = M5.Display.panel.rgb565At(x, y) == wanted; }
+      }
+    }
     if (ok) { return; }
     rec.shot("fail");
     printf("%s step %zu: %s\n", rec.scenario.c_str(), step + 1, want);
@@ -941,7 +980,9 @@ namespace qa
     printf("  on screen at %u ms:\n", sim::clockMs);
     for (const std::string &row : rows(rec.screen)) { printf("    %s\n", row.c_str()); }
     printf("  nvs");
-    for (const auto &entry : sim::nvs()["climb-buddy"]) { printf(" %s=%s", entry.first.c_str(), nvsValue(entry.first.c_str()).c_str()); }
+    for (const auto &entry : sim::nvs()["climb-buddy"]) { printf(" %s=%s", entry.first.c_str(), storedValue(entry.first.c_str()).c_str()); }
+    printf("\n  saved");
+    for (const auto &field : savedFields()) { printf(" %s=%d", field.first.c_str(), field.second); }
     printf("\n  screenshot %s/shots/%s-fail.ppm\n", rec.dir.c_str(), rec.scenario.c_str());
     exit(1);
   }
@@ -957,7 +998,7 @@ namespace qa
   {
     FILE *f = fopen(path.c_str(), "w");
     if (!f) { perror(path.c_str()); exit(1); }
-    fprintf(f, "rtc %lld\n", (long long)M5.Rtc.now());
+    fprintf(f, "rtc %lld %d\n", (long long)M5.Rtc.now(), M5.Rtc.voltLow ? 1 : 0);
     for (const auto &ns : sim::nvs())
     {
       for (const auto &entry : ns.second)
@@ -974,9 +1015,11 @@ namespace qa
   {
     FILE *f = fopen(path.c_str(), "r");
     long long rtc = 0;
-    if (!f || fscanf(f, "rtc %lld", &rtc) != 1) { fprintf(stderr, "cannot read %s\n", path.c_str()); exit(2); }
+    int voltLow = 0;
+    if (!f || fscanf(f, "rtc %lld %d", &rtc, &voltLow) != 2) { fprintf(stderr, "cannot read %s\n", path.c_str()); exit(2); }
     M5.Rtc.base = (time_t)rtc;
     M5.Rtc.baseMs = millis();
+    M5.Rtc.voltLow = voltLow != 0;
     char ns[64], key[64], hex[512];
     while (fscanf(f, "%63s %63s %511s", ns, key, hex) == 3)
     {
@@ -1135,6 +1178,7 @@ int main(int argc, char **argv)
     case Op::Shot: rec.shot(s.arg); break;
 #ifdef SIM_QA
     case Op::SetRtc: qa::setRtc(s); break;
+    case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
     case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
     default: qa::expect(rec, s, i); break;
 #else
