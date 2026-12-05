@@ -12,7 +12,7 @@
 # Exits non-zero when any check fails.
 set -uo pipefail
 
-case "${1:-}" in
+case "$*" in
 "") quick="" ;;
 --quick) quick=1 ;;
 *)
