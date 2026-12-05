@@ -57,9 +57,13 @@ namespace fuzz
     {"rests", "dR", &Progress::rest, &Session::rest, kGainRest},
   };
 
-  // The Pet fields beyond the day's. Only born has a rule yet, in relabeled().
-  // A feature that changes another adds its rule to logged() or rolledTo(),
-  // and every check sees it.
+  // What each kind of log does to energy, in kCounts order.
+  const int kEnergyChanges[] = {-kSpendAttempt, -kSpendSend, -kSpendWarmup, -kSpendTraining, -kSpendEndurance, kEnergyRest};
+  static_assert(std::size(kEnergyChanges) == std::size(kCounts), "one energy change per kind of log");
+
+  // The Pet fields beyond the day's. Born has its rule in relabeled(), and
+  // energy in logged() and rolledTo(). A feature that changes another adds
+  // its rule to logged() or rolledTo(), and every check sees it.
   struct Extra
   {
     const char *name;
@@ -565,6 +569,7 @@ namespace fuzz
     m.progress.protectedDay = true;
     m.progress.*c.day += 1;
     m.session.*c.run += 1;
+    if (kEnergy) { m.energy.level = std::clamp(b.energy.level + kEnergyChanges[&c - kCounts], 0, kEnergyFull); }
     return m;
   }
 
@@ -586,7 +591,7 @@ namespace fuzz
 
   bool relabels(const Pet &b, int today) { return b.progress.ymd == 0 || today <= b.progress.ymd; }
 
-  // A paused pet's days away decay nothing.
+  // A paused pet's days away decay nothing and restore no energy.
   Pet rolledTo(const Pet &b, int today, Gap gap = Gap::Lived)
   {
     if (today == 0) { return b; }
@@ -594,6 +599,10 @@ namespace fuzz
     Pet m = b;
     int idle = gap == Gap::Lived ? dayNumber(today) - dayNumber(b.progress.ymd) - (b.progress.protectedDay ? 1 : 0) : 0;
     m.happiness = std::max(0, b.happiness - std::max(0, idle) * kDailyDecay);
+    if (kEnergy && gap == Gap::Lived)
+    {
+      m.energy.level = std::clamp(b.energy.level + (dayNumber(today) - dayNumber(b.progress.ymd)) * kEnergyPerDay, 0, kEnergyFull);
+    }
     m.progress = {};
     return relabeled(m, today);
   }
@@ -715,6 +724,8 @@ namespace fuzz
   void checkSaved(const Pet &now, const char *whose)
   {
     check("happiness-range", now.happiness >= 0 && now.happiness <= 100, [&] { return str("%s happiness %d, want 0..100", whose, now.happiness); });
+    check("energy-range", now.energy.level >= 0 && now.energy.level <= kEnergyFull,
+          [&] { return str("%s energy %d, want 0..%d", whose, now.energy.level, kEnergyFull); });
     check("gained-range", now.progress.gained >= 0 && now.progress.gained <= kDailyCap,
           [&] { return str("%s gained %d, want 0..%d", whose, now.progress.gained, kDailyCap); });
     int points = 0;
