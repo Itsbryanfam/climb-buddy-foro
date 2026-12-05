@@ -157,10 +157,12 @@ namespace sim
   };
 
   // The Core2's BM8563 keeps time across resets. A cleared chip reads 2000-01-01.
+  // Its voltage-low flag stays set until the time is written.
   struct Rtc
   {
     time_t base = 946684800;
     uint32_t baseMs = 0;
+    bool voltLow = false;
 
     time_t now(void) const { return base + (time_t)((millis() - baseMs) / 1000); }
 
@@ -174,6 +176,7 @@ namespace sim
     }
     m5::rtc_date_t getDate(void) const { return getDateTime().date; }
     m5::rtc_time_t getTime(void) const { return getDateTime().time; }
+    bool getVoltLow(void) const { return voltLow; }
 
     void setDateTime(const m5::rtc_date_t *date, const m5::rtc_time_t *time)
     {
@@ -186,6 +189,7 @@ namespace sim
       v.tm_sec = time->seconds;
       base = timegm(&v);
       baseMs = millis();
+      voltLow = false;
     }
   };
 
