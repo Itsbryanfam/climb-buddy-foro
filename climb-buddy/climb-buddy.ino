@@ -553,6 +553,9 @@ void paint(uint32_t now) {
   if (overlay != kOverlayNone || screen != Screen::Play || now - undoSince >= kUndoMs) {
     undoSaved = false;
   }
+  if (now - popAt >= kPopMs) {
+    popStart = {};
+  }
   // Static: a Damage is 2 KB, and the ESP32 Arduino loop task has an 8 KB stack.
   static Damage damage;
   Scene next = buildScene(now);
@@ -647,7 +650,7 @@ void loop() {
   M5.update();
   bool changed = handleTouch(millis());
   uint32_t now = millis();
-  if (!changed && now < nextFrameAt) {
+  if (!changed && (int32_t)(now - nextFrameAt) < 0) {
     return;
   }
   nextFrameAt = now + 33;
