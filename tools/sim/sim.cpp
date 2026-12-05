@@ -1,0 +1,471 @@
+// Host simulator for climb-buddy.
+//
+// Compiles the real sketch against the real M5GFX drawing code (see
+// shim/M5Unified.h) and drives it with a touch script on a virtual clock.
+// Each scenario starts from a fresh boot with a seeded NVS and RTC.
+//
+//   tools/sim/build.sh
+//   tools/sim/build/sim --out /tmp/run              all scenarios
+//   tools/sim/build/sim --out /tmp/run play-kip     one scenario
+//   tools/sim/build/sim --list
+//   tools/sim/build/sim --fixed-step ...         no SPI time charged, so two builds sample the same instants
+//
+// Output, per scenario, in --out:
+//   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
+//   taps.csv     one row per tap: ms from touch-down until the touched control changed on screen
+//   segments.csv how long each labeled phase of a scenario lasted
+//   shots/*.ppm  named screenshots, and with --video FPS a steady frame sequence
+//
+// Time model: every loop() costs 1 ms. A loop that pushes pixels also
+// blocks for the SPI transfer at the Core2's 40 MHz write clock. CPU time
+// spent composing is not charged, so frame times are a lower bound.
+
+#include <cerrno>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <sys/stat.h>
+#include <valgrind/callgrind.h>
+
+#define M5UNIFIED_IMPLEMENTATION
+#include <M5Unified.h>
+#include <Preferences.h>
+#include <utility/Touch_Class.inl>
+
+namespace sim
+{
+  uint32_t clockMs = 0;
+  uint64_t nvsWrites = 0;
+  std::map<std::string, Namespace> &nvs(void)
+  {
+    static std::map<std::string, Namespace> store;
+    return store;
+  }
+}
+
+uint32_t millis(void) { return sim::clockMs; }
+void delay(uint32_t ms) { sim::clockMs += ms; }
+SimM5 M5;
+
+#include "sketch.cpp"
+
+#ifndef CLIMB_BUDDY_UI
+#define CLIMB_BUDDY_UI 1
+#endif
+
+namespace sim
+{
+  constexpr double kSpiHz = 40e6;
+  // CASET + RASET with 4 bytes each, then RAMWR.
+  constexpr int kWindowBytes = 11;
+
+  struct Rect
+  {
+    int x, y, w, h;
+  };
+
+  struct Target
+  {
+    const char *name;
+    int x, y;
+    Rect area; // where a response must show up; w == 0 means do not time it
+  };
+
+#if CLIMB_BUDDY_UI == 1
+  // Baseline layout (main at 6e17512).
+  const Target kTargets[] = {
+    {"attempt", 52, 220, {4, 204, 100, 32}},
+    {"log", 160, 220, {110, 204, 100, 32}},
+    {"send", 266, 220, {216, 204, 100, 32}},
+    {"scene-left", 60, 110, {0, 0, 0, 0}},
+    {"scene-right", 260, 110, {0, 0, 0, 0}},
+    {"log.warmup", 100, 59, {16, 51, 288, 17}},
+    {"log.training", 100, 76, {16, 68, 288, 17}},
+    {"log.endurance", 100, 93, {16, 85, 288, 17}},
+    {"log.rest", 100, 110, {16, 102, 288, 17}},
+    {"log.end", 100, 127, {16, 119, 288, 17}},
+    {"log.change", 100, 144, {16, 136, 288, 17}},
+    {"log.clock", 100, 161, {16, 153, 288, 17}},
+    {"log.done", 100, 178, {16, 170, 288, 17}},
+    {"summary.close", 160, 120, {16, 20, 288, 180}},
+    {"select.dusty", 40, 150, {0, 100, 80, 115}},
+    {"select.kip", 120, 150, {80, 100, 80, 115}},
+    {"select.craggy", 200, 150, {160, 100, 80, 115}},
+    {"select.momo", 280, 150, {240, 100, 80, 115}},
+    {"select.back", 34, 17, {4, 6, 60, 23}},
+    {"info.back", 96, 193, {44, 181, 104, 24}},
+    {"info.confirm", 224, 193, {172, 181, 104, 24}},
+    {"clock.hour+", 270, 50, {254, 30, 40, 40}},
+    {"clock.min+", 270, 90, {254, 70, 40, 40}},
+    {"clock.ampm+", 270, 130, {254, 110, 40, 40}},
+    {"clock.save", 229, 170, {164, 150, 130, 40}},
+  };
+#endif
+
+  const Target &target(const char *name)
+  {
+    for (const Target &t : kTargets)
+    {
+      if (strcmp(t.name, name) == 0) { return t; }
+    }
+    fprintf(stderr, "unknown target %s\n", name);
+    exit(2);
+  }
+
+  enum class Op { Wait, Tap, Hold, Label, Shot };
+
+  struct Action
+  {
+    Op op;
+    int ms;
+    const char *arg;
+  };
+
+  struct Seed
+  {
+    int character; // -1 means nothing saved: first boot
+    int happy;
+    bool rtcSet;
+  };
+
+  struct Scenario
+  {
+    std::string name;
+    Seed seed;
+    std::vector<Action> steps;
+  };
+
+  Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
+  Action tap(const char *what) { return {Op::Tap, 90, what}; }
+  Action hold(const char *what, int ms) { return {Op::Hold, ms, what}; }
+  Action label(const char *what) { return {Op::Label, 0, what}; }
+  Action shot(const char *what) { return {Op::Shot, 0, what}; }
+
+  const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
+
+  std::vector<Scenario> scenarios(void)
+  {
+    std::vector<Scenario> all;
+    all.push_back({"first-boot", {-1, 50, false}, {
+      label("select"), wait(2500), shot("select"),
+      tap("select.kip"), label("select-info"), wait(1500), shot("select-info"),
+      tap("info.confirm"), label("clock"), wait(800), shot("clock"),
+      tap("clock.hour+"), wait(300), tap("clock.hour+"), wait(300),
+      hold("clock.min+", 1500), wait(300), tap("clock.ampm+"), wait(300),
+      tap("clock.save"), label("idle-okay"), wait(4000), shot("play"),
+    }});
+    for (int c = 0; c < 4; ++c)
+    {
+      std::string n = kNames[c];
+      all.push_back({"play-" + n, {c, 50, true}, {
+        label("idle-okay"), wait(6000), shot("okay"),
+        tap("attempt"), label("attempt"), wait(5000),
+        tap("send"), label("send"), wait(1500), shot("send"), wait(4500),
+        label("idle-happy"), wait(6000), shot("happy"),
+        tap("scene-left"), label("attempt"), wait(4000),
+        tap("log"), label("log"), wait(800), shot("log"),
+        tap("log.warmup"), label("boost"), wait(2000),
+        tap("log"), label("log"), wait(500),
+        tap("log.rest"), label("rest"), wait(2000),
+        tap("log"), label("log"), wait(500),
+        tap("log.end"), label("summary"), wait(1500), shot("summary"),
+        tap("summary.close"), label("idle-happy"), wait(1000),
+        hold("scene-right", 700), label("select"), wait(1500),
+        tap("select.back"), label("idle-happy"), wait(1500),
+      }});
+    }
+    for (int c = 0; c < 4; ++c)
+    {
+      std::string n = kNames[c];
+      all.push_back({"sad-" + n, {c, 20, true}, {
+        label("idle-sad"), wait(6000), shot("sad"),
+        tap("send"), label("send"), wait(6000),
+        label("idle-sad"), wait(3000),
+      }});
+    }
+    return all;
+  }
+
+  struct Recorder
+  {
+    std::string dir;
+    std::string scenario;
+    FILE *frames = nullptr;
+    FILE *taps = nullptr;
+    FILE *segments = nullptr;
+    std::string labelNow = "boot";
+    uint32_t labelSince = 0;
+    uint8_t previous[Panel::kW * Panel::kH * 2] = {};
+    int videoFps = 0;
+    bool fixedStep = false;
+    uint32_t nextVideoMs = 0;
+    int videoIndex = 0;
+
+    struct PendingTap
+    {
+      std::string name;
+      uint32_t downMs;
+      Rect area;
+      bool open;
+    };
+    std::vector<PendingTap> pending;
+
+    void writePpm(const std::string &path)
+    {
+      FILE *f = fopen(path.c_str(), "wb");
+      if (!f) { perror(path.c_str()); exit(1); }
+      fprintf(f, "P6\n%d %d\n255\n", Panel::kW, Panel::kH);
+      for (int y = 0; y < Panel::kH; ++y)
+      {
+        for (int x = 0; x < Panel::kW; ++x)
+        {
+          uint16_t c = M5.Display.panel.rgb565At(x, y);
+          uint8_t rgb[3] = {
+            (uint8_t)(((c >> 11) & 31) * 255 / 31),
+            (uint8_t)(((c >> 5) & 63) * 255 / 63),
+            (uint8_t)((c & 31) * 255 / 31),
+          };
+          fwrite(rgb, 1, 3, f);
+        }
+      }
+      fclose(f);
+    }
+
+    void shot(const char *name) { writePpm(dir + "/shots/" + scenario + "-" + name + ".ppm"); }
+
+    void video(void)
+    {
+      if (videoFps <= 0) { return; }
+      while (clockMs >= nextVideoMs)
+      {
+        char name[64];
+        snprintf(name, sizeof(name), "/video/%s-%05d.ppm", scenario.c_str(), videoIndex++);
+        writePpm(dir + name);
+        nextVideoMs += 1000 / videoFps;
+      }
+    }
+
+    bool changedIn(const Rect &r) const
+    {
+      for (int y = r.y; y < r.y + r.h; ++y)
+      {
+        const uint8_t *a = &M5.Display.panel.pixels[(y * Panel::kW + r.x) * 2];
+        const uint8_t *b = &previous[(y * Panel::kW + r.x) * 2];
+        if (memcmp(a, b, r.w * 2) != 0) { return true; }
+      }
+      return false;
+    }
+
+    // Charge a push to the clock and log it.
+    void pushed(uint64_t pixels, uint64_t windows)
+    {
+      uint64_t bytes = pixels * 2 + windows * kWindowBytes;
+      double spiUs = bytes * 8.0 / kSpiHz * 1e6;
+      if (!fixedStep) { clockMs += (uint32_t)std::ceil(spiUs / 1000.0); }
+      uint64_t hash = 1469598103934665603ull;
+      for (uint8_t b : M5.Display.panel.pixels) { hash = (hash ^ b) * 1099511628211ull; }
+      int changed = 0;
+      const uint8_t *now = M5.Display.panel.pixels;
+      for (int p = 0; p < Panel::kW * Panel::kH; ++p)
+      {
+        changed += (now[p * 2] != previous[p * 2]) || (now[p * 2 + 1] != previous[p * 2 + 1]);
+      }
+      for (PendingTap &t : pending)
+      {
+        if (t.open && changedIn(t.area))
+        {
+          fprintf(taps, "%s,%s,%u,%u\n", scenario.c_str(), t.name.c_str(), t.downMs, clockMs - t.downMs);
+          t.open = false;
+        }
+      }
+      fprintf(frames, "%s,%s,%u,%llu,%llu,%llu,%.1f,%d,%016llx\n", scenario.c_str(), labelNow.c_str(), clockMs,
+              (unsigned long long)pixels, (unsigned long long)windows, (unsigned long long)bytes, spiUs, changed,
+              (unsigned long long)hash);
+      memcpy(previous, now, sizeof(previous));
+    }
+
+    void boot(void)
+    {
+      PanelCounters before = M5.Display.panel.count;
+      CALLGRIND_TOGGLE_COLLECT;
+      setup();
+      CALLGRIND_TOGGLE_COLLECT;
+      PanelCounters after = M5.Display.panel.count;
+      if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
+    }
+
+    // One loop() of the sketch, with its cost charged to the clock.
+    void step(void)
+    {
+      PanelCounters before = M5.Display.panel.count;
+      CALLGRIND_TOGGLE_COLLECT;
+      loop();
+      CALLGRIND_TOGGLE_COLLECT;
+      PanelCounters after = M5.Display.panel.count;
+      clockMs += 1;
+      if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
+      video();
+    }
+
+    void run(uint32_t ms)
+    {
+      uint32_t end = clockMs + ms;
+      while ((int32_t)(clockMs - end) < 0) { step(); }
+    }
+
+    void setLabel(const char *next)
+    {
+      CALLGRIND_DUMP_STATS_AT(labelNow.c_str());
+      if (clockMs > labelSince) { fprintf(segments, "%s,%s,%u,%u\n", scenario.c_str(), labelNow.c_str(), labelSince, clockMs); }
+      labelNow = next;
+      labelSince = clockMs;
+    }
+
+    void closeTaps(void)
+    {
+      for (PendingTap &t : pending)
+      {
+        if (t.open && clockMs - t.downMs > 1000)
+        {
+          fprintf(taps, "%s,%s,%u,-1\n", scenario.c_str(), t.name.c_str(), t.downMs);
+          t.open = false;
+        }
+      }
+    }
+
+    void press(const Target &t, int ms)
+    {
+      M5.Display.touch.down = true;
+      M5.Display.touch.x = t.x;
+      M5.Display.touch.y = t.y;
+      if (t.area.w > 0) { pending.push_back({t.name, clockMs, t.area, true}); }
+      run(ms);
+      M5.Display.touch.down = false;
+    }
+  };
+
+  void seed(const Seed &s)
+  {
+    nvs().clear();
+    if (s.character >= 0)
+    {
+      Preferences prefs;
+      prefs.begin("climb-buddy", false);
+      prefs.putInt("character", s.character);
+      prefs.putInt("happy", s.happy);
+      prefs.putInt("ymd", 20261204);
+      prefs.end();
+    }
+    if (s.rtcSet)
+    {
+      m5::rtc_date_t date(2026, 12, 4, -1);
+      m5::rtc_time_t time(15, 5, 0);
+      M5.Rtc.setDateTime(&date, &time);
+    }
+  }
+}
+
+int main(int argc, char **argv)
+{
+  using sim::Scenario;
+  using sim::Recorder;
+  using sim::Op;
+  std::string out = "sim-out";
+  std::vector<std::string> only;
+  int videoFps = 0;
+  bool fixedStep = false;
+  for (int i = 1; i < argc; ++i)
+  {
+    std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) { out = argv[++i]; }
+    else if (a == "--video" && i + 1 < argc) { videoFps = atoi(argv[++i]); }
+    else if (a == "--fixed-step") { fixedStep = true; }
+    else if (a == "--list")
+    {
+      for (auto &s : sim::scenarios()) { printf("%s\n", s.name.c_str()); }
+      return 0;
+    }
+    else { only.push_back(a); }
+  }
+  if (only.size() > 1)
+  {
+    fprintf(stderr, "run one scenario per process, so every boot starts clean\n");
+    return 2;
+  }
+  mkdir(out.c_str(), 0755);
+  mkdir((out + "/shots").c_str(), 0755);
+  if (videoFps > 0) { mkdir((out + "/video").c_str(), 0755); }
+
+  std::vector<Scenario> list = sim::scenarios();
+  if (only.empty())
+  {
+    // Each scenario needs fresh globals, so run each in its own process.
+    std::string frames = out + "/frames.csv";
+    std::string taps = out + "/taps.csv";
+    FILE *f = fopen(frames.c_str(), "w");
+    fprintf(f, "scenario,label,t_ms,pixels,windows,spi_bytes,spi_us,changed,hash\n");
+    fclose(f);
+    f = fopen(taps.c_str(), "w");
+    fprintf(f, "scenario,target,down_ms,response_ms\n");
+    fclose(f);
+    f = fopen((out + "/segments.csv").c_str(), "w");
+    fprintf(f, "scenario,label,start_ms,end_ms\n");
+    fclose(f);
+    for (auto &s : list)
+    {
+      std::string cmd = std::string(argv[0]) + " --out " + out + (videoFps ? " --video " + std::to_string(videoFps) : "") + (fixedStep ? " --fixed-step" : "") + " " + s.name;
+      if (system(cmd.c_str()) != 0) { return 1; }
+    }
+    return 0;
+  }
+
+  const Scenario *pick = nullptr;
+  for (auto &s : list)
+  {
+    if (s.name == only[0]) { pick = &s; }
+  }
+  if (!pick)
+  {
+    fprintf(stderr, "no scenario %s (try --list)\n", only[0].c_str());
+    return 2;
+  }
+
+  static Recorder rec;
+  rec.dir = out;
+  rec.scenario = pick->name;
+  rec.videoFps = videoFps;
+  rec.fixedStep = fixedStep;
+  rec.frames = fopen((out + "/frames.csv").c_str(), "a");
+  rec.taps = fopen((out + "/taps.csv").c_str(), "a");
+  rec.segments = fopen((out + "/segments.csv").c_str(), "a");
+  if (!rec.frames || !rec.taps || !rec.segments) { perror("open csv"); return 1; }
+
+  sim::seed(pick->seed);
+  M5.begin();
+  rec.boot();
+  for (const sim::Action &s : pick->steps)
+  {
+    switch (s.op)
+    {
+    case Op::Wait: rec.run(s.ms); break;
+    case Op::Tap:
+    case Op::Hold: rec.press(sim::target(s.arg), s.ms); break;
+    case Op::Label: rec.setLabel(s.arg); break;
+    case Op::Shot: rec.shot(s.arg); break;
+    }
+    rec.closeTaps();
+  }
+  for (auto &t : rec.pending)
+  {
+    if (t.open) { fprintf(rec.taps, "%s,%s,%u,-1\n", rec.scenario.c_str(), t.name.c_str(), t.downMs); }
+  }
+  rec.setLabel("end");
+  fclose(rec.frames);
+  fclose(rec.taps);
+  fclose(rec.segments);
+  return 0;
+}
