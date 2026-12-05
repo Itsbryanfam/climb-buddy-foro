@@ -2,9 +2,6 @@
 """Render sprites/previews from the real sketch in the host simulator.
 
   python3 tools/sim/previews.py
-
-Every picture is a frame the firmware drew: the same M5GFX code, fonts,
-and RGB565 colors as the Core2. GIFs play at 25 frames per second.
 """
 
 import csv
@@ -24,7 +21,6 @@ OUT = ROOT / "sprites" / "previews"
 FPS = 25
 NAMES = ("dusty", "kip", "craggy", "momo")
 TITLES = ("Dusty", "Kip", "Craggy", "Momo")
-# label in the scenario -> seconds of GIF taken from the start of that phase
 CLIPS = {"okay": 4.0, "attempt": 4.5, "send": 6.0, "happy": 4.0}
 INK = (40, 32, 28)
 PAPER = (255, 252, 248)
@@ -61,7 +57,6 @@ def gif(out, scenario, segments, label, seconds, path):
 
 
 def sheet(rows, cols, tiles, path, title=None):
-    """tiles[r][c] are 320x240 screens, drawn at half size with row and column labels."""
     tw, th, pad, gutter = 160, 120, 8, 56
     top = 36 if title else 0
     width = pad + gutter + len(cols) * (tw + pad)

@@ -1,10 +1,5 @@
 #pragma once
 
-// Draws the climber on the painted background, the bars, the panels,
-// and the select screen. Where the climber stands comes from motion.h.
-// Each paint describes the screen as a Scene, compares it with the Scene
-// already on the panel, and redraws and sends only the rects that differ.
-
 #include <math.h>
 #include <M5Unified.h>
 #include "characters.h"
@@ -24,15 +19,10 @@ const int kOverlayLog = 1;
 const int kOverlaySummary = 2;
 const int kOverlayClock = 3;
 
-// One panel size for the log, the summary, and the clock. play.h and the
-// sketch both use these numbers.
 const int kPanelX = 16;
 const int kPanelY = 20;
 const int kPanelW = 288;
 const int kPanelH = 180;
-// The log sheet: "LOG" and the day's total on top, then four activity
-// tiles in two rows and SESSION, CLIMBER, CLOCK under them. Tiles sit 4px
-// apart and 4px inside the border, and every one is at least 36px tall.
 const int kTileGap = 4;
 const int kTileTop = kPanelY + kPanelSlice + 22;
 const int kWorkTileW = 128;
@@ -95,7 +85,6 @@ Rect unionRect(const Rect &a, const Rect &b) {
   return {x0, y0, x1 - x0, y1 - y0};
 }
 
-// True when r reaches into the canvas clip, so drawing there can change a pixel.
 bool meetsClip(M5Canvas &canvas, const Rect &r) {
   int32_t x, y, w, h;
   canvas.getClipRect(&x, &y, &w, &h);
@@ -135,8 +124,6 @@ void blitSprite(M5Canvas &canvas, const uint16_t *pixels, int x, int y, bool fli
   }
 }
 
-// A climber frame and the screen spot of its top-left corner. frame is
-// null when there is no climber.
 struct Actor {
   const ArtFrame *frame;
   int x;
@@ -153,15 +140,12 @@ Actor stepActor(const Step &step, uint32_t now) {
   return placeActor(clipFrame(*step.clip, now), step.x, step.y, step.flip, step.hang);
 }
 
-// Poses change on the tick. The spot slides from this step's spot to the
-// next one's over the tick, `part` ms in.
 Actor scriptActor(const Step &step, const Step &next, int part, uint32_t now) {
   Actor from = stepActor(step, now);
   Actor to = stepActor(next, now);
   return {from.frame, mix(from.x, to.x, part, kTickMs), mix(from.y, to.y, part, kTickMs), from.flip};
 }
 
-// The box round the frame's opaque pixels on screen, mirrored when flipped.
 Rect actorRect(const Actor &actor) {
   if (!actor.frame) {
     return kNoRect;
@@ -171,8 +155,6 @@ Rect actorRect(const Actor &actor) {
   return {actor.x + left, actor.y + f.top, f.right - f.left + 1, f.bottom - f.top + 1};
 }
 
-// Where a tap pets the climber: its drawn pixels, grown around their center
-// to at least a fingertip, since Kip's goat is only 25x28.
 const int kPetMinPx = 48;
 
 Rect petRect(const Actor &actor) {
@@ -185,12 +167,6 @@ Rect petRect(const Actor &actor) {
   return {r.x + r.w / 2 - w / 2, r.y + r.h / 2 - h / 2, w, h};
 }
 
-// A heart, confetti, rain, a zzz, the shadow, landing dust, or a place's
-// ambience, in screen coordinates. t is the ms since the cheer began for
-// confetti, the ms into the rain loop, the zzz bob, how high the shadow's
-// feet are, the ms since the dust's feet landed, or the ms into the place's
-// ambience loop. An effect that is off is all zero, so it compares equal to
-// any other effect that is off.
 struct Effect {
   bool on;
   int x;
@@ -198,11 +174,8 @@ struct Effect {
   int t;
 };
 
-// Feet this far above the ground cast no shadow.
 const int kShadowRise = 24;
 
-// Half the width of a shadow under feet `lift` px up: halfW on the ground,
-// shrinking to half that as the shadow fades out.
 int shadowHalf(int halfW, int lift) {
   return halfW * (2 * kShadowRise - lift) / (2 * kShadowRise);
 }
@@ -215,10 +188,6 @@ Rect shadowRect(const Effect &shadow, int halfW) {
   return {shadow.x - half, shadow.y - 1, 2 * half, 6};
 }
 
-// A soft dark ellipse from the row above y, the soles' row, to four rows
-// below it, centered on x: a lighter rim round a darker core, both smaller
-// and lighter the higher the feet. Each pixel is blended once, and only
-// when the shadow reaches into the clip.
 void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
   int32_t cx, cy, cw, ch;
   canvas.getClipRect(&cx, &cy, &cw, &ch);
@@ -244,9 +213,6 @@ void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
   }
 }
 
-// The shadow under feet `lift` px above `ground`, a screen row, with
-// `shown` of kTickMs of it faded in. Fading counts as rising, so the
-// shadow shrinks as it goes. Off when it would not show.
 Effect shadowAt(int x, int ground, int lift, int shown) {
   int rise = (lift > 0 ? lift : 0) + kShadowRise * (kTickMs - shown) / kTickMs;
   if (rise >= kShadowRise) {
@@ -255,15 +221,10 @@ Effect shadowAt(int x, int ground, int lift, int shown) {
   return {true, x, ground, rise};
 }
 
-// The screen row of the soles of a step standing on its ground.
 int groundRow(const Step &step, uint32_t now) {
   return kSceneTop + step.ground - kSpriteH + clipFrame(*step.clip, now).bottom;
 }
 
-// The shadow under a script `part` ms into the tick from `step` to `next`.
-// Over level ground it slides along. It fades out as the feet leave the
-// ground and in as they land, and a step onto another ledge does both, so
-// it never slides up a wall.
 Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int part, uint32_t now) {
   bool from = step.ground >= 0;
   bool to = next.ground >= 0;
@@ -293,9 +254,6 @@ Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int 
 const int kDustMs = 300;
 const int kDustMotes = 6;
 
-// Mote i of a puff t ms after feet landed at x on screen row y: three
-// motes each side flung out from the feet, up, and back down, 2 px across
-// until they settle to 1 px for the last third.
 Rect dustMote(const Effect &dust, int i, int halfW) {
   const int reach[] = {6, 10, 14};
   const int height[] = {4, 2, 5};
@@ -318,7 +276,6 @@ void drawDust(M5Canvas &canvas, const Effect &dust, int halfW) {
   }
 }
 
-// Each mote gets its own rect: where it was and where it is now.
 void dustRects(const Effect &was, const Effect &now, int halfW, Rect rects[]) {
   for (int i = 0; i < kDustMotes; i++) {
     Rect before = was.on ? dustMote(was, i, halfW) : kNoRect;
@@ -348,7 +305,6 @@ Rect heartRect(const Effect &heart) {
 
 const int kConfettiDots = 22;
 
-// Top-left corner of each 2x2 dot, in screen coordinates, t ms into the cheer.
 void confettiDots(int centerX, int feetY, int t, int xs[], int ys[]) {
   uint32_t rng = 3;
   for (int i = 0; i < kConfettiDots; i++) {
@@ -374,8 +330,6 @@ void drawConfetti(M5Canvas &canvas, int centerX, int feetY, int t) {
   }
 }
 
-// Every dot moves each paint, so each dot gets its own rect: where it was
-// and where it is now.
 void confettiRects(const Effect &was, const Effect &now, Rect rects[]) {
   int wasX[kConfettiDots];
   int wasY[kConfettiDots];
@@ -391,11 +345,8 @@ void confettiRects(const Effect &was, const Effect &now, Rect rects[]) {
 }
 
 const int kRainDrops = 36;
-// Each drop falls a whole number of rows per tick and wraps every 190 rows,
-// so after 190 ticks every drop is back where it started.
 const uint32_t kRainLoopMs = 190 * kTickMs;
 
-// Top of drop i's shade line, t ms into the rain loop.
 void rainDrop(int i, int t, int &x, int &y) {
   x = (i * 37 + 11) % 340 - 10;
   y = kSceneTop + (i * 53 + t * (9 + (i % 4)) / kTickMs) % 190 - 6;
@@ -410,8 +361,6 @@ Rect dropRect(const Effect &rain, int i) {
   return {x - 2, y, 4, 7};
 }
 
-// Each paint redraws one small rect per drop, so only the drops that reach
-// into the clip are drawn.
 void drawRain(M5Canvas &canvas, int t) {
   uint16_t drop = rgb565(214, 226, 242);
   uint16_t shade = rgb565(70, 80, 96);
@@ -429,17 +378,12 @@ void drawRain(M5Canvas &canvas, int t) {
   }
 }
 
-// A little life painted into each place's okay and happy scenes. Each moving
-// piece is a Mark: a mask written like drawHeart's rows, at a screen spot, in
-// that scene's own colors. Where it is follows from the ms into its place's
-// loop alone.
 struct Mask {
   int w;
   int h;
   const char *rows[3];
 };
 
-// '#' pixels take ink and '+' pixels take soft. Off when mask is null.
 struct Mark {
   const Mask *mask;
   int x;
@@ -463,8 +407,6 @@ int roundToInt(float v) {
   return (int)floorf(v + 0.5f);
 }
 
-// Dusty's hawk circles high in the purple, wings flat across the sky and
-// banked into each turn.
 const uint32_t kDustyLoopMs = 12000;
 const Mask kHawkFlat = {7, 2, {"##...##", "..###.."}};
 const Mask kHawkBankLeft = {7, 3, {".....##", "..###..", "##....."}};
@@ -477,8 +419,6 @@ Mark dustyHawk(int i, int t) {
   return {mask, 64 + roundToInt(20.0f * across) - 3, kSceneTop + 15 + roundToInt(5.0f * sinf(turn)), rgb565(29, 22, 26), 0};
 }
 
-// Two birds cross Kip's sky now and then, from the left edge to behind Half
-// Dome, flapping in bursts between short glides.
 const uint32_t kKipLoopMs = 20000;
 const int kKipFlightMs = 6500;
 const Mask kWingsUp = {5, 2, {"#...#", ".#.#."}};
@@ -498,7 +438,6 @@ Mark kipBird(int i, int t) {
   return {mask, x, kSceneTop + 62 + i * 3 + (gliding ? 1 : 0), rgb565(63, 60, 66), 0};
 }
 
-// Motes drift down Craggy's brightest light ray and now and then catch the light.
 const uint32_t kCraggyLoopMs = 18000;
 const int kMotes = 5;
 const Mask kMote = {1, 1, {"#"}};
@@ -519,8 +458,6 @@ Mark craggyMote(int i, int t) {
   return {&kMote, x, kSceneTop + y, since >= 0 && since < 300 ? white : pale, 0};
 }
 
-// Two gulls wheel over Momo's bay, gliding on held wings with a slow flap
-// now and then.
 const uint32_t kMomoLoopMs = 24000;
 const Mask kGullGlide = {7, 2, {".##.##.", "#..#..#"}};
 const Mask kGullUp = {7, 3, {"#.....#", ".##.##.", "...#..."}};
@@ -541,8 +478,6 @@ Mark momoGull(int i, int t) {
   return {&kGullGlide, x, y, rgb565(45, 95, 94), 0};
 }
 
-// A place's moving pieces. behindRock marks show only over open sky, so
-// they pass behind the rock.
 struct Ambience {
   uint32_t loopMs;
   int marks;
@@ -550,7 +485,6 @@ struct Ambience {
   bool behindRock;
 };
 
-// In kCharacters order.
 const Ambience kAmbience[] = {
   {kDustyLoopMs, 1, dustyHawk, false},
   {kKipLoopMs, 2, kipBird, true},
@@ -558,7 +492,6 @@ const Ambience kAmbience[] = {
   {kMomoLoopMs, 2, momoGull, false},
 };
 
-// Sky is clearly bluer than it is red. Half Dome's bluish shadows are not.
 bool overSky(const uint16_t *backdrop, int x, int y) {
   if (x < 0 || x >= kBgW) {
     return false;
@@ -665,7 +598,6 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   const int barX = 48;
   const int barW = 46;
   canvas.fillRect(barX, 6, barW, 8, kTrack);
-  // Sad, okay, happy: the meter changes color when the climber's mood does.
   const uint16_t fills[] = {rgb565(110, 140, 200), rgb565(240, 180, 60), rgb565(232, 72, 96)};
   uint16_t fill = fills[moodFromHappiness(happiness)];
   int width = ((barW - 2) * happiness) / 100;
@@ -688,8 +620,6 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
   drawPx(canvas, nameX, textY, who.name, 1, kName);
 }
 
-// Where the status bar's clock can sit, sized for the longest time
-// formatWhen writes, "SEP 30 12:59 PM". Every glyph advances 8px.
 Rect statusWhenRect(const Character &who) {
   int nameX = kScreenW - 4 - (int)strlen(who.name) * 8;
   return {nameX - 6 - 15 * 8, 0, 15 * 8 + 6, kSceneTop};
@@ -814,7 +744,6 @@ void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, con
   drawCenteredText(canvas, x + kBtnSlice, y + kBtnSlice + nudge, w - 2 * kBtnSlice, h - 2 * kBtnSlice, label, 1, pressed ? kName : kPaper);
 }
 
-// 1 ATTEMPT, 2 LOG, 3 SEND. 0 is none.
 Rect buttonRect(int button) {
   if (button == 0) {
     return kNoRect;
@@ -824,8 +753,6 @@ Rect buttonRect(int button) {
   return {x, kButtonY + 4, w, 32};
 }
 
-// While the log sheet is open the middle button reads CLOSE, and ATTEMPT
-// and SEND are dimmed because they do nothing.
 void drawButtons(M5Canvas &canvas, int theme, bool sheetOpen, int pressed) {
   const char *labels[] = {"ATTEMPT", sheetOpen ? "CLOSE" : "LOG", "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
@@ -847,8 +774,6 @@ bool inRect(const Rect &r, int x, int y) {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
-// Tiles 1..4 are warm-up, training, endurance, and rest. 5..7 are SESSION,
-// CLIMBER, and CLOCK.
 Rect logTileRect(int tile) {
   int left = kPanelX + kPanelSlice + kTileGap;
   if (tile <= 4) {
@@ -859,7 +784,6 @@ Rect logTileRect(int tile) {
   return {left + (tile - 5) * (kToolTileW + kTileGap), kTileTop + 2 * (kWorkTileH + kTileGap), kToolTileW, kToolTileH};
 }
 
-// 0 is a miss, including the gaps between tiles.
 int logTileAt(int x, int y) {
   for (int tile = 1; tile <= kLogTiles; tile++) {
     if (inRect(logTileRect(tile), x, y)) {
@@ -869,7 +793,6 @@ int logTileAt(int x, int y) {
   return 0;
 }
 
-// An activity tile: its name, and the points it is worth in gold under it.
 void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, const char *points, bool pressed) {
   drawFill(canvas, theme, r.x, r.y, r.w, r.h, kBtnSlice, pressed);
   drawFrame(canvas, theme, false, r.x, r.y, r.w, r.h);
@@ -880,7 +803,6 @@ void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, con
   drawCenteredText(canvas, innerX, top + kCapPx + 5, innerW, kCapPx, points, 1, kName);
 }
 
-// The day's total turns gold once the daily cap is reached.
 void drawLogMenu(M5Canvas &canvas, int theme, int down, int gained) {
   const char *labels[] = {"WARM-UP", "TRAINING", "ENDURANCE", "REST", "SESSION", "CLIMBER", "CLOCK"};
   const int points[] = {kGainWarmup, kGainTraining, kGainEndurance, kGainRest};
@@ -901,14 +823,10 @@ void drawLogMenu(M5Canvas &canvas, int theme, int down, int gained) {
   }
 }
 
-// "Tap to close" across the inner panel. Its cap top leaves 12px under it,
-// so a descender and 4px of clear panel still fit. The p's descender inks
-// the whole 8px cell, then the shadow and the 1px press add a row each.
 Rect summaryFootRect() {
   return {kPanelX + kPanelSlice, kPanelY + kPanelH - kPanelSlice - 12, kPanelW - 2 * kPanelSlice, 8 + 2};
 }
 
-// The date line, from its left margin to the inner border.
 Rect summaryDateRect() {
   int x = kPanelX + kPanelSlice + 8;
   return {x, summaryFootRect().y - 20, kPanelX + kPanelW - kPanelSlice - x, kCapPx + 1};
@@ -990,7 +908,6 @@ int clockControlAt(int x, int y) {
   return 0;
 }
 
-// The drawn button for a control, numbered as clockControlAt. 0 is none.
 Rect clockControlRect(int control) {
   Rect r = kNoRect;
   if (control == kClockCancel || control == kClockSave) {
@@ -1006,14 +923,12 @@ Rect clockControlRect(int control) {
   return r;
 }
 
-// The label and value stack between a field's - and +.
 int clockStackTop(int field) {
   int cx, cy;
   clockCell(field, cx, cy);
   return cy + (kClockBtn - (kCapPx + 4 + kCapPx)) / 2;
 }
 
-// A field's value, under its label, with drawPx's 1px shadow.
 Rect clockValueRect(int field) {
   Rect minus = clockControlRect(field + 1);
   return {minus.x + kClockBtn, clockStackTop(field) + kCapPx + 4, kClockColW - 2 * kClockBtn, kCapPx + 1};
@@ -1025,7 +940,6 @@ void drawZzz(M5Canvas &canvas, int x, int y, int bob) {
   drawPx(canvas, x + 20, y - 20 - bob, "Z", 1, kPaper);
 }
 
-// Each glyph inks inside its 8px cell, and drawPx's shadow adds 1px right and down.
 Rect zzzRect(const Effect &zzz) {
   if (!zzz.on) {
     return kNoRect;
@@ -1087,8 +1001,6 @@ struct ButtonBar {
   int pressed;
 };
 
-// Fields the open panel does not show stay zero, so they never mark it changed.
-// gained is today's happiness from logging, on the log sheet and the summary.
 struct Overlay {
   int kind;
   Summary summary;
@@ -1101,15 +1013,11 @@ struct Overlay {
   int down;
 };
 
-// The control under the finger, from touch-down until release. part is the
-// group and index the control in it, counted from 1; index 0 is nothing.
-// Every screen draws it pressed and acts on release only if the finger is
-// still on it. repeating marks a clock + or - that has stepped on its own.
-const int kHeldBar = 1;    // 1 ATTEMPT, 2 LOG, 3 SEND
-const int kHeldPanel = 2;  // the open panel's control, numbered as Overlay.down
-const int kHeldCave = 3;   // grid: 1..4 a climber, 5 BACK. Note: 1 BACK, 2 CONFIRM
-const int kHeldPet = 4;    // 1 the climber
-const int kHeldUndo = 5;   // 1 the UNDO chip
+const int kHeldBar = 1;
+const int kHeldPanel = 2;
+const int kHeldCave = 3;
+const int kHeldPet = 4;
+const int kHeldUndo = 5;
 const int kCaveBack = 5;
 
 struct Held {
@@ -1124,9 +1032,6 @@ const int kPopMax = 2;
 const int kPopUndone = 3;
 const int kPopHearts = 4;
 
-// A note floating up from above the climber: the points a log earned, MAX
-// when the daily cap left none, UNDONE, or two hearts for a pat. x is the
-// center and y the top. Off is all zero, so it equals any other pop that is off.
 struct Pop {
   int kind;
   int value;
@@ -1147,8 +1052,6 @@ int popLeft(const Pop &pop, const char *text) {
   return pop.x - (int)strlen(text) * 8 * pop.scale / 2;
 }
 
-// Each glyph inks inside its 8px cell at any scale, and the outline adds
-// 1px all around.
 Rect popRect(const Pop &pop) {
   if (pop.kind == kPopNone) {
     return kNoRect;
@@ -1161,7 +1064,6 @@ Rect popRect(const Pop &pop) {
   return {popLeft(pop, text) - 1, pop.y - 1, (int)strlen(text) * 8 * pop.scale + 2, 8 * pop.scale + 2};
 }
 
-// Text is outlined, not just shadowed, so it reads on the bright skies and the pale rock.
 void drawPop(M5Canvas &canvas, const Pop &pop) {
   if (pop.kind == kPopHearts) {
     drawHeart(canvas, pop.x - 9, pop.y + 2);
@@ -1186,8 +1088,6 @@ void drawPop(M5Canvas &canvas, const Pop &pop) {
   canvas.print(text);
 }
 
-// The UNDO chip at the top right of the scene. left is how much of its
-// draining line remains, in pixels. Off is all zero.
 const Rect kUndoRect = {252, 24, 64, 36};
 const int kUndoLineW = 36;
 const int kUndoLabelY = kUndoRect.y + kBtnSlice + 4;
@@ -1199,7 +1099,6 @@ struct Chip {
   bool pressed;
 };
 
-// The stretch of the draining line between two lengths.
 Rect undoLineRect(int a, int b) {
   int lo = a < b ? a : b;
   int hi = a < b ? b : a;
@@ -1217,13 +1116,8 @@ void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
   canvas.fillRect(track.x, track.y, chip.left, track.h, kName);
 }
 
-// screen is kSelectOff for play, kSelectGrid or kSelectInfo for the cave,
-// or kScreenNone before the first paint.
 const int kScreenNone = -1;
 
-// Everything one paint shows. drawScene reads nothing else, so wherever
-// two scenes match they draw the same pixels. The cave uses only screen,
-// infoIndex, hop, canReturn, and caveDown; the play screen uses the rest.
 struct Scene {
   int screen;
   int who;
@@ -1247,8 +1141,6 @@ struct Scene {
   Chip undo;
 };
 
-// The play screen's backdrop, climber, and effects at `now`. Call
-// settleAction first, so an attempt or send that ran out is already idle.
 void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   const Character &who = kCharacters[whoIndex];
   int mood = moodFromHappiness(happiness);
@@ -1401,8 +1293,6 @@ int selectAt(int x, int y) {
   return x / 80;
 }
 
-// The cave BACK and the note's buttons are drawn 23 and 24px tall. Their
-// touch areas reach into the empty stone around them to be 40px tall.
 bool selectBackAt(int x, int y) {
   return x >= 0 && x < kSelectBackX + kSelectBackW + 4 && y >= 0 && y < 40;
 }
@@ -1431,15 +1321,12 @@ Rect infoClimberRect(bool hop) {
   return {120, feet - kSpriteH, kSpriteW, kSpriteH};
 }
 
-// A cave button. Pressed, the stone darkens and the label turns gold and drops 1px.
 void drawLimeButton(M5Canvas &canvas, const Rect &r, uint16_t fill, const char *label, uint16_t ink, bool pressed) {
   drawLimeBox(canvas, r.x, r.y, r.w, r.h, pressed ? scale565(fill, 3, 4) : fill);
   int nudge = pressed ? 1 : 0;
   drawCenteredText(canvas, r.x + kLimeSlice, r.y + kLimeSlice + nudge, r.w - 2 * kLimeSlice, r.h - 2 * kLimeSlice, label, 1, pressed ? kName : ink);
 }
 
-// The cave button numbered as Scene.caveDown: on the grid 1..4 are the name
-// plates and kCaveBack is BACK, on the note 1 is BACK and 2 is CONFIRM.
 Rect caveButtonRect(bool info, int index) {
   if (info) {
     return {index == 1 ? 44 : 172, kInfoBtnY, kInfoBtnW, kInfoBtnH};
@@ -1487,8 +1374,6 @@ void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn, int d
   }
 }
 
-// True when the canvas clip sits between the bars and clear of an open
-// panel, so the bars and the panel would draw nothing in it.
 bool clipInPlayfield(M5Canvas &canvas, const Scene &scene) {
   int32_t x, y, w, h;
   canvas.getClipRect(&x, &y, &w, &h);
@@ -1510,7 +1395,6 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.shadow.on) {
     drawShadow(canvas, scene.shadow, kCharacters[scene.who].shadowHalf);
   }
-  // A mirrored climber is 80 one-row blits, so skip rects it cannot reach.
   if (scene.actor.frame && meetsClip(canvas, actorRect(scene.actor))) {
     blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
@@ -1552,9 +1436,6 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   drawButtons(canvas, scene.who, scene.buttons.sheetOpen, scene.buttons.pressed);
 }
 
-// The screen area one paint redraws. Overlapping rects merge, and past
-// kDamageCap they all collapse into their bounding box. Every rain drop and
-// confetti dot has its own rect, so the cap leaves room for all of them.
 const int kDamageCap = 64;
 
 struct Damage {
@@ -1585,7 +1466,6 @@ void addDamage(Damage &damage, Rect r) {
   damage.rects[damage.count++] = r;
 }
 
-// Scene pixels show only between the bars, and an open panel hides the ones under it.
 void addSceneDamage(Damage &damage, const Scene &scene, const Rect &r) {
   Rect seen = clipRect(r, kSceneRect);
   if (scene.overlay.kind == kOverlayNone) {
@@ -1619,7 +1499,6 @@ bool sameStatus(const StatusBar &a, const StatusBar &b) {
   return a.happiness == b.happiness && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute;
 }
 
-// The control `down` names on a panel of this kind, numbered as Overlay.down.
 Rect panelControlRect(int kind, int down) {
   if (down == 0) {
     return kNoRect;
@@ -1633,8 +1512,6 @@ Rect panelControlRect(int kind, int down) {
   return clockControlRect(down);
 }
 
-// A panel that stays open redraws only the controls whose press changed and
-// the values that changed. Opening, closing, or new counts redraw all of it.
 void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   const Summary &s = was.summary;
   const Summary &t = now.summary;
@@ -1648,8 +1525,6 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
     addDamage(damage, panelControlRect(now.kind, was.down));
     addDamage(damage, panelControlRect(now.kind, now.down));
   }
-  // Numbered as the clock's fields: hour, minute, AM/PM, month, day, year.
-  // The summary shows them all on its date line; the log sheet shows none.
   const bool changed[] = {was.hour != now.hour, was.minute != now.minute, was.hour != now.hour,
                           was.month != now.month, was.day != now.day, was.year != now.year};
   for (int i = 0; i < 6; i++) {
@@ -1659,7 +1534,6 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   }
 }
 
-// Every screen pixel that can differ between the scene on the panel and the next one.
 Damage sceneDamage(const Scene &was, const Scene &now) {
   Damage damage = {};
   if (was.screen != now.screen || was.who != now.who || was.infoIndex != now.infoIndex || was.canReturn != now.canReturn) {
@@ -1760,8 +1634,6 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
   return damage;
 }
 
-// Redraws the scene inside each damaged rect, then sends only those rects
-// to the panel.
 void showScene(M5Canvas &canvas, const Scene &scene, const Damage &damage) {
   for (int i = 0; i < damage.count; i++) {
     const Rect &r = damage.rects[i];

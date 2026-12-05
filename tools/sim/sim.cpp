@@ -1,9 +1,3 @@
-// Host simulator for climb-buddy.
-//
-// Compiles the real sketch against the real M5GFX drawing code (see
-// shim/M5Unified.h) and drives it with a touch script on a virtual clock.
-// Each scenario starts from a fresh boot with a seeded NVS and RTC.
-//
 //   tools/sim/build.sh
 //   tools/sim/build/sim --out /tmp/run              all scenarios
 //   tools/sim/build/sim --out /tmp/run play-kip     one scenario
@@ -73,11 +67,10 @@ namespace sim
   {
     const char *name;
     int x, y;
-    Rect area; // where a response must show up; w == 0 means do not time it
+    Rect area;
   };
 
 #if CLIMB_BUDDY_UI == 1
-  // Baseline layout (main at 6e17512).
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
@@ -107,9 +100,6 @@ namespace sim
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
   };
 #elif CLIMB_BUDDY_UI == 2
-  // Log sheet tiles, UNDO, and petting the climber. log.done is CLOSE in the
-  // bottom bar. pet is Kip's box at every step of the okay walk, and its
-  // response is the hearts above the head.
   const Target kTargets[] = {
     {"attempt", 52, 220, {4, 204, 100, 32}},
     {"log", 160, 220, {110, 204, 100, 32}},
@@ -163,7 +153,7 @@ namespace sim
 
   struct Seed
   {
-    int character; // -1 means nothing saved: first boot
+    int character;
     int happy;
     bool rtcSet;
   };
@@ -173,8 +163,8 @@ namespace sim
     std::string name;
     Seed seed;
     std::vector<Action> steps;
-    bool tour = true; // false: only for previews.py and parity, not measured by bench.py
-    int ui = 1;       // the first touch layout whose kTargets has every target it taps
+    bool tour = true;
+    int ui = 1;
   };
 
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
@@ -243,7 +233,6 @@ namespace sim
         tap(kSelectTargets[c]), label("select-info"), wait(1200), shot("select-info"),
       }, false});
     }
-    // A shot right after a hold shows the last frame drawn with the finger down.
     all.push_back({"ux-kip", {1, 50, true}, {
       label("idle"), wait(3000),
       tap("send"), label("send"), wait(300), shot("send"), wait(1500), shot("undo-chip"),
@@ -326,7 +315,6 @@ namespace sim
       return false;
     }
 
-    // Charge a push to the clock and log it.
     void pushed(uint64_t pixels, uint64_t windows)
     {
       uint64_t bytes = pixels * 2 + windows * kWindowBytes;
@@ -364,7 +352,6 @@ namespace sim
       if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
     }
 
-    // One loop() of the sketch, with its cost charged to the clock.
     void step(void)
     {
       PanelCounters before = M5.Display.panel.count;
@@ -471,7 +458,6 @@ int main(int argc, char **argv)
   std::vector<Scenario> list = sim::scenarios();
   if (only.empty())
   {
-    // Each scenario needs fresh globals, so run each in its own process.
     std::string frames = out + "/frames.csv";
     std::string taps = out + "/taps.csv";
     FILE *f = fopen(frames.c_str(), "w");

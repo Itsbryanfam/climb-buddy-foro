@@ -53,7 +53,6 @@ const int kPopRise = 28;
 Pop popStart = {};
 uint32_t popAt = 0;
 
-// One level of undo: the numbers just before the last log, for kUndoMs.
 const uint32_t kUndoMs = 5000;
 struct Snapshot {
   int happiness;
@@ -98,8 +97,6 @@ void remember() {
   saveProgress(happiness, progress);
 }
 
-// A pop just above the climber's head, moved in so it stays on the screen
-// and its whole rise stays in the scene.
 Pop popOver(const Actor &actor, int kind, int value, int scale) {
   Pop pop = {kind, value, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - 8 * scale - 4};
   Rect r = popRect(pop);
@@ -115,7 +112,6 @@ Pop popOver(const Actor &actor, int kind, int value, int scale) {
   return pop;
 }
 
-// Starts a pop over the climber where the action that just began puts it.
 void startPop(int kind, int value, int scale) {
   Scene staged = {};
   stageClimber(staged, characterIndex, happiness, millis());
@@ -123,14 +119,11 @@ void startPop(int kind, int value, int scale) {
   popAt = millis();
 }
 
-// Eases out: quick at first, then settling by kPopMs.
 int popRise(uint32_t age) {
   float left = 1.0f - (float)age / kPopMs;
   return (int)(kPopRise * (1.0f - left * left * left));
 }
 
-// Every log earns its points here, after its motion has begun, so every
-// log shows what it earned above the climber and can be undone.
 void gain(int amount, int scale) {
   undoTo = {happiness, progress, session};
   canUndo = true;
@@ -139,7 +132,6 @@ void gain(int amount, int scale) {
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
 }
 
-// Puts back the numbers from just before the last log and stops its motion.
 void undo() {
   happiness = undoTo.happiness;
   progress = undoTo.progress;
@@ -150,8 +142,6 @@ void undo() {
   startPop(kPopUndone, 0, 1);
 }
 
-// A pat: the climber hops in place, unless it is busy, and two hearts float
-// up. No numbers change, and the scene keeps its mood.
 void pet() {
   if (gAct == kActIdle) {
     beginPet();
@@ -175,7 +165,6 @@ void logSend() {
   remember();
 }
 
-// A tile on the log sheet, numbered as logTileRect.
 void logTile(int tile) {
   if (tile == 1) {
     beginBoost();
@@ -346,7 +335,6 @@ int buttonAt(int x, int y) {
   return 3;
 }
 
-// The control under (x, y) on the screen showing now.
 Held heldAt(int x, int y) {
   if (selectMode == kSelectInfo) {
     return {kHeldCave, selectInfoAt(x, y)};
@@ -365,7 +353,6 @@ Held heldAt(int x, int y) {
   }
   if (y >= kButtonY) {
     int button = buttonAt(x, y);
-    // While the log sheet is open only CLOSE, in the middle, works.
     if (overlay == kOverlayLog && button != 2) {
       button = 0;
     }
@@ -387,7 +374,6 @@ bool isStepper(const Held &h) {
   return h.part == kHeldPanel && overlay == kOverlayClock && h.index >= 1 && h.index <= 12;
 }
 
-// A tap that ended on the control it started on.
 void release(const Held &h) {
   if (h.part == kHeldBar) {
     if (h.index == 1) {
@@ -409,7 +395,6 @@ void release(const Held &h) {
       logTile(h.index);
     }
   } else if (h.part == kHeldUndo) {
-    // The chip can run out between the last paint and the release.
     if (canUndo) {
       undo();
     }
@@ -503,8 +488,6 @@ void paint(uint32_t now) {
     }
     settleAction(characterIndex, now);
   }
-  // A panel or the cave can change what the snapshot would put back, so
-  // opening one drops it, as running out of time does.
   if (overlay != kOverlayNone || selectMode != kSelectOff || now - undoSince >= kUndoMs) {
     canUndo = false;
   }
@@ -568,14 +551,11 @@ void loop() {
       held = {};
     }
   }
-  // A hold on the play screen opens the cave and does not also press the
-  // control under the finger.
   if (t.wasHold() && selectMode == kSelectOff && overlay == kOverlayNone) {
     held = {};
     openCave();
     acted = true;
   }
-  // A + or - held past 380 ms steps every 80 ms, and its release adds no step.
   if (t.isPressed() && isStepper(held) && (int32_t)(now - clockRepeatAt) >= 0) {
     applyClock(held.index);
     held.repeating = true;
@@ -591,7 +571,6 @@ void loop() {
     }
   }
 
-  // A press, a slide off, or an action paints now instead of on the next frame.
   bool changed = acted || held.part != before.part || held.index != before.index;
   if (!changed && now < nextFrameAt) {
     return;

@@ -1,9 +1,4 @@
 // Host stand-in for <M5Unified.h>, used only by tools/sim.
-//
-// Drawing is the real M5GFX library (sprites, fonts, pushImage, clipping).
-// Touch is M5Unified's own Touch_Class, so press, hold, and release fire
-// exactly as on the Core2. The panel, the clock, and the RTC are simulated,
-// so a run is deterministic: the same script draws the same frames.
 #pragma once
 
 #include <M5GFX.h>
@@ -51,16 +46,12 @@ namespace m5
 
 namespace sim
 {
-  // What the sketch sent to the screen. On the Core2 every pixel crosses a
-  // 40 MHz SPI bus as 2 bytes, and every window costs a CASET/RASET/RAMWR.
   struct PanelCounters
   {
     uint64_t pixels = 0;
     uint64_t windows = 0;
   };
 
-  // An in-memory 320x240 panel that counts every pixel written to it.
-  // Pixels are stored as the panel receives them: big-endian RGB565.
   struct Panel : public lgfx::Panel_FrameBufferBase
   {
     static constexpr int kW = 320;
@@ -138,7 +129,6 @@ namespace sim
     }
   };
 
-  // One finger, placed by the script. Raw coordinates are screen pixels.
   struct Touch : public lgfx::ITouch
   {
     bool down = false;

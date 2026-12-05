@@ -1,5 +1,4 @@
 // Host stand-in for the ESP32 Arduino Preferences (NVS) library, used only by tools/sim.
-// Values live in memory for the life of the process, so a simulated reboot keeps them.
 #pragma once
 
 #include <cstdint>
