@@ -7,6 +7,11 @@
 # M5GFX and M5Unified are fetched once at the pinned commits below into
 # tools/sim/build/deps. The binary is tools/sim/build/sim, or
 # tools/sim/build/<name>/sim when SIM_NAME=<name> is set.
+#
+# SIM_SANITIZE=1 builds M5GFX, the sketch, and the harness with AddressSanitizer
+# and UndefinedBehaviorSanitizer. The sim then stops with a report at the first
+# out-of-bounds access, use after free, or undefined operation, including reads
+# M5GFX makes from a sprite the sketch passed it.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -38,16 +43,26 @@ fetch M5Unified https://github.com/m5stack/M5Unified.git "$M5UNIFIED_REV"
 CXX="${CXX:-g++}"
 CC="${CC:-gcc}"
 flags=(-O2 -g -DLGFX_LINUX_FB -I"$here/shim" -I"$deps/M5GFX/src" -I"$deps/M5Unified/src" -w)
+lib_flags=()
+variant=""
+if [ -n "${SIM_SANITIZE:-}" ]; then
+	flags+=(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+	# M5GFX declares its rectangle and color types under #pragma pack(1) and
+	# binds references to their fields, so the alignment check fires inside the
+	# library on every frame. The sketch and harness keep the check.
+	lib_flags=(-fno-sanitize=alignment)
+	variant="-sanitized"
+fi
 
-lib="$build/libm5gfx.a"
+lib="$build/libm5gfx$variant.a"
 if [ ! -f "$lib" ]; then
-	objs="$build/obj"
+	objs="$build/obj$variant"
 	mkdir -p "$objs"
 	for src in "$deps"/M5GFX/src/lgfx/v1/*.cpp; do
-		"$CXX" -std=c++17 "${flags[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
+		"$CXX" -std=c++17 "${flags[@]}" "${lib_flags[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
 	done
 	for src in "$deps"/M5GFX/src/lgfx/utility/*.c "$deps"/M5GFX/src/lgfx/Fonts/*/*.c; do
-		"$CC" "${flags[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
+		"$CC" "${flags[@]}" "${lib_flags[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
 	done
 	wait
 	ar rcs "$lib" "$objs"/*.o
