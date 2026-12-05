@@ -89,18 +89,24 @@ inline void unpackYmd(int ymd, int &y, int &m, int &d) {
   d = ymd % 100;
 }
 
-// The RTC flags a voltage drop on its backup supply. Its date is garbage then.
+// A reading counts only as a real calendar date. isValid() allows days up to
+// 31 in every month, and after a voltage drop on its backup supply the RTC
+// flags its date as garbage.
+inline bool rtcTrusted(const m5::rtc_datetime_t &dt) {
+  return dt.date.isValid() && dt.time.isValid() && dt.date.year >= 2024 &&
+         dt.date.date <= daysInMonth(dt.date.year, dt.date.month) && !M5.Rtc.getVoltLow();
+}
+
 inline bool clockOk() {
-  m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
-  return dt.date.isValid() && dt.time.isValid() && dt.date.year >= 2024 && !M5.Rtc.getVoltLow();
+  return rtcTrusted(M5.Rtc.getDateTime());
 }
 
 inline int todayYmd() {
-  m5::rtc_date_t date = M5.Rtc.getDate();
-  if (!date.isValid() || date.year < 2024) {
+  m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
+  if (!rtcTrusted(dt)) {
     return 0;
   }
-  return packYmd(date.year, date.month, date.date);
+  return packYmd(dt.date.year, dt.date.month, dt.date.date);
 }
 
 // One blob, one commit: a power cut keeps either the whole old save or the
