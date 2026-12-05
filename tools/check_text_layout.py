@@ -6,18 +6,18 @@ cap (play.h inkTopIn / drawCenteredText), not the full 8px line box.
 Run from the repo root:
 
   python3 tools/check_text_layout.py
+
+The preview images, including text-audit.png, come from tools/sim/previews.py.
 """
 
+import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
-
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-import render_preview as rp  # noqa: E402
-
-FONT_PATH = ROOT / "fonts" / "PressStart2P-Regular.ttf"
+FONT_HEADER = ROOT / "climb-buddy" / "generated" / "press_start_2p.h"
+# M5GFX draws a glyph at cursor_y + (ascent + yOffset) * size. Ascent is 8.
+ASCENT = 8
 CAP = 7
 CELL = 8
 ADV = 8
@@ -47,9 +47,36 @@ def ink_top(box_y, box_h, scale=1):
     return box_y + (box_h - CAP * scale) // 2
 
 
+def load_glyphs():
+    text = FONT_HEADER.read_text()
+    table = text.split("PressStart2PGlyphs[] = {", 1)[1].split("};", 1)[0]
+    pattern = r"\{\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(-?\d+),\s*(-?\d+)\s*\}"
+    return [tuple(int(part) for part in m.groups()) for m in re.finditer(pattern, table)]
+
+
+GLYPHS = load_glyphs()
+
+
 def glyph_box(text, scale=1):
     """Ink rectangle relative to the M5GFX cursor the sketch draws at."""
-    return rp.gfx_ink_box(text, scale)
+    x0 = y0 = 10 ** 9
+    x1 = y1 = -10 ** 9
+    cursor = 0
+    for ch in text:
+        index = ord(ch) - 0x20
+        if index < 0 or index >= len(GLYPHS):
+            cursor += ADV * scale
+            continue
+        _, width, height, advance, xo, yo = GLYPHS[index]
+        if width and height:
+            x0 = min(x0, cursor + xo * scale)
+            y0 = min(y0, (ASCENT + yo) * scale)
+            x1 = max(x1, cursor + (xo + width) * scale)
+            y1 = max(y1, (ASCENT + yo + height) * scale)
+        cursor += advance * scale
+    if x1 < x0:
+        return (0, 0, 0, 0)
+    return (x0, y0, x1, y1)
 
 
 def inside(ink, box, pad, where):
@@ -272,52 +299,6 @@ def check_select():
         check_centered(label, box, label)
 
 
-def refresh_previews():
-    out = ROOT / "sprites" / "previews"
-    images = []
-    select = rp.paint_select(back=True)
-    select.save(out / "select.png")
-    for theme, name, animal in zip(THEMES, NAMES, ANIMALS):
-        base = Image.open(out / ("%s-happy.png" % theme)).convert("RGB")
-        rp.paint_log(base, theme).save(out / ("%s-log.png" % theme))
-        rp.paint_summary(base, theme).save(out / ("%s-summary.png" % theme))
-        rp.paint_clock(base, theme, name).save(out / ("%s-clock.png" % theme))
-        info = rp.paint_select(animal)
-        info.save(out / ("select-info-%s.png" % theme))
-        images.append((name, base, theme))
-    # Contact sheet: the shared select screen, then each climber's screens.
-    tile_w, tile_h = 160, 120
-    pad = 8
-    gutter = 56
-    cols = ("Play", "Log", "Summary", "Clock", "Note")
-    width = pad + gutter + 5 * (tile_w + pad)
-    height = 36 + tile_h + 28 + 4 * (tile_h + pad)
-    sheet = Image.new("RGB", (width, height), (255, 252, 248))
-    pen = ImageDraw.Draw(sheet)
-    pen.text((pad, 6), "Text audit", font=rp.FONT_BTN, fill=(40, 32, 28))
-    sheet.paste(select.resize((tile_w, tile_h), Image.NEAREST), (pad + gutter, 32))
-    pen.text((pad, 32 + tile_h // 2), "Select", font=rp.FONT, fill=(40, 32, 28))
-    header_y = 32 + tile_h + 10
-    for col, label in enumerate(cols):
-        pen.text((pad + gutter + col * (tile_w + pad), header_y), label, font=rp.FONT, fill=(40, 32, 28))
-    origin_y = header_y + 16
-    for row, (name, base, theme) in enumerate(images):
-        tiles = (
-            base,
-            rp.paint_log(base, theme),
-            rp.paint_summary(base, theme),
-            rp.paint_clock(base, theme, name),
-            rp.paint_select(ANIMALS[row]),
-        )
-        y = origin_y + row * (tile_h + pad)
-        pen.text((pad, y + 8), name, font=rp.FONT, fill=(40, 32, 28))
-        for col, image in enumerate(tiles):
-            sheet.paste(image.resize((tile_w, tile_h), Image.NEAREST), (pad + gutter + col * (tile_w + pad), y))
-    path = out / "text-audit.png"
-    sheet.save(path)
-    print("wrote", path)
-
-
 def main():
     for name in NAMES:
         check_character(name)
@@ -328,7 +309,6 @@ def main():
             print(" -", item)
         return 1
     print("text layout ok (%d climbers, caps centered, %dpx padding)" % (len(NAMES), PAD))
-    refresh_previews()
     return 0
 
 
