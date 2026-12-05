@@ -449,21 +449,13 @@ Scene buildScene(uint32_t now) {
   play.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
   play.buttons = {overlay == kOverlayLog, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
-  play.overlay.tileDown = held.part == HeldPart::Log ? held.tile : LogTile::None;
-  play.overlay.summaryDown = held.part == HeldPart::Summary;
-  play.overlay.clockDown = held.part == HeldPart::Clock ? held.clock : ClockControl::None;
-  if (overlay == kOverlaySummary) {
-    play.overlay.summary = currentSummary();
-  }
-  if (overlay == kOverlayLog || overlay == kOverlaySummary) {
-    play.overlay.gained = progress.gained;
-  }
-  if (overlay == kOverlaySummary || overlay == kOverlayClock) {
-    play.overlay.year = clockYear;
-    play.overlay.month = clockMonth;
-    play.overlay.day = clockDay;
-    play.overlay.hour = clockHour;
-    play.overlay.minute = clockMinute;
+  When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
+  if (overlay == kOverlayLog) {
+    play.overlay.log = {progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None};
+  } else if (overlay == kOverlaySummary) {
+    play.overlay.summary = {currentSummary(), progress.gained, when, held.part == HeldPart::Summary};
+  } else if (overlay == kOverlayClock) {
+    play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None};
   }
   return scene;
 }
