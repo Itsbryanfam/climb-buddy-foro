@@ -642,6 +642,26 @@ std::vector<Scenario> qaCases(void)
     {"energy-survives-a-reboot", kip, {
       wait(500), tap("send"), wait(300), reboot(), wait(500), expectNvs("energy", 80),
     }},
+    {"the-gauge-shows-the-energy-and-hides-under-a-sheet", kip, join({{
+      wait(500), expectText("ENERGY 100"), expectColorIn(61, 28, 20, 6, 90, 200, 120), tap("send"), wait(300), expectText("ENERGY 80"),
+    }, openLog, {
+      expectNoText("ENERGY"), tap("log.done"), wait(300), expectText("ENERGY 80"),
+    }})},
+    {"the-gauge-turns-yellow-below-60-and-orange-below-35", kipWithEnergy(59), {
+      wait(500), expectText("ENERGY 59"), expectColorIn(61, 28, 20, 6, 230, 210, 70), tap("attempt"), wait(300), tap("attempt"), wait(300),
+      expectText("ENERGY 39"), tap("attempt"), wait(300), expectText("ENERGY 29"), expectColorIn(61, 28, 20, 6, 255, 120, 40),
+    }},
+    {"a-tired-climber-sweats-and-asks-for-a-rest-now-and-then", kipWithEnergy(30), {
+      wait(500), expectText("REST?"), expectColorIn(0, 20, 320, 180, 130, 200, 255),
+      wait(3000), expectNoText("REST?"), expectColorIn(0, 20, 320, 180, 130, 200, 255),
+      wait(2000), expectText("REST?"),
+    }},
+    {"a-climber-at-35-energy-is-not-tired", kipWithEnergy(35), {
+      wait(500), expectText("ENERGY 35"), expectNoText("REST?"),
+    }},
+    {"a-logged-rest-ends-the-tired-look", kipWithEnergy(30), join({{wait(500), expectText("REST?")}, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("energy", 90), wait(3500), expectText("ENERGY 90"), expectNoText("REST?"),
+    }})},
   });
   std::vector<Scenario> energyPaused = requiring(kEnergy && kPetPerClimber, {
     {"a-paused-climber-keeps-its-energy-until-it-is-shown-again", kip, join({{
@@ -660,6 +680,9 @@ std::vector<Scenario> qaCases(void)
     }, nextDay, {
       expectNvs("energy", 20),
     }})},
+    {"without-energy-there-is-no-gauge-and-no-tired-look", kipWithEnergy(20), {
+      wait(500), expectText("HAPPY 50"), expectNoText("ENERGY"), expectNoText("REST?"),
+    }},
   });
   for (const std::vector<Scenario> *more : {&energy, &energyPaused, &noEnergy})
   {

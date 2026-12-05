@@ -193,7 +193,7 @@ Pop popOver(const Actor &actor, int kind, int points, int scale) {
 
 void startPop(int kind, int points, int scale) {
   PlayScene staged = {};
-  stageClimber(staged, characterIndex, pet().happiness, millis());
+  stageClimber(staged, characterIndex, pet().happiness, millis(), tired(pet().energy));
   popStart = popOver(staged.actor, kind, points, scale);
   popAt = millis();
 }
@@ -556,7 +556,15 @@ Scene buildScene(uint32_t now) {
   }
   PlayScene &play = scene.play;
   play.who = characterIndex;
-  stageClimber(play, characterIndex, pet().happiness, now);
+  stageClimber(play, characterIndex, pet().happiness, now, tired(pet().energy));
+  if (overlay == kOverlayNone) {
+    if (kEnergy) {
+      play.energy = {true, pet().energy.level};
+    }
+    if (tired(pet().energy)) {
+      stageTired(play, now);
+    }
+  }
   if (held.part == HeldPart::Pet) {
     play.pop = popOver(play.actor, kPopHearts, 0, 1);
   } else if (popStart.kind != kPopNone && now - popAt < kPopMs) {
