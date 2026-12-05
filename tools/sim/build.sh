@@ -43,14 +43,9 @@ fetch M5Unified https://github.com/m5stack/M5Unified.git "$M5UNIFIED_REV"
 CXX="${CXX:-g++}"
 CC="${CC:-gcc}"
 flags=(-O2 -g -DLGFX_LINUX_FB -I"$here/shim" -I"$deps/M5GFX/src" -I"$deps/M5Unified/src" -w)
-lib_flags=()
 variant=""
-if [ -n "${SIM_SANITIZE:-}" ]; then
+if [ -n "${SIM_SANITIZE:-}" ] && [ "$SIM_SANITIZE" != 0 ]; then
 	flags+=(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
-	# M5GFX declares its rectangle and color types under #pragma pack(1) and
-	# binds references to their fields, so the alignment check fires inside the
-	# library on every frame. The sketch and harness keep the check.
-	lib_flags=(-fno-sanitize=alignment)
 	variant="-sanitized"
 fi
 
@@ -59,10 +54,17 @@ if [ ! -f "$lib" ]; then
 	objs="$build/obj$variant"
 	mkdir -p "$objs"
 	for src in "$deps"/M5GFX/src/lgfx/v1/*.cpp; do
-		"$CXX" -std=c++17 "${flags[@]}" "${lib_flags[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
+		exempt=()
+		# This file compiles Panel_FrameBufferBase.inl, which binds references to
+		# fields of a #pragma pack(1) rectangle, so the alignment check fires on
+		# every frame. Every other file, the sketch, and the harness keep it.
+		if [ -n "$variant" ] && [ "$(basename "$src")" = lgfx_v1_platforms.cpp ]; then
+			exempt=(-fno-sanitize=alignment)
+		fi
+		"$CXX" -std=c++17 "${flags[@]}" "${exempt[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
 	done
 	for src in "$deps"/M5GFX/src/lgfx/utility/*.c "$deps"/M5GFX/src/lgfx/Fonts/*/*.c; do
-		"$CC" "${flags[@]}" "${lib_flags[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
+		"$CC" "${flags[@]}" -c "$src" -o "$objs/$(basename "$src").o" &
 	done
 	wait
 	ar rcs "$lib" "$objs"/*.o
