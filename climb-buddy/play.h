@@ -595,24 +595,25 @@ void formatWhenFull(char *buf, size_t n, int year, int month, int day, int hour,
   snprintf(buf, n, "%s %d %d  %d:%02d %s", monthName(month), day, year, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
 }
 
+// Narrower than before so the date and 12-hour clock fit before the name.
+const Rect kHappyTrack = {48, 6, 46, 8};
+
 void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month, int day, int hour, int minute) {
   canvas.fillRect(0, 0, kScreenW, kSceneTop, kInk);
   int textY = inkTopIn(0, kSceneTop, 1);
   drawPx(canvas, 4, textY, "HAPPY", 1, kPaper);
 
-  // Narrower than before so the date and 12-hour clock fit before the name.
-  const int barX = 48;
-  const int barW = 46;
-  canvas.fillRect(barX, 6, barW, 8, kTrack);
+  const Rect &track = kHappyTrack;
+  canvas.fillRect(track.x, track.y, track.w, track.h, kTrack);
   const uint16_t fills[] = {rgb565(110, 140, 200), rgb565(240, 180, 60), rgb565(232, 72, 96)};
   uint16_t fill = fills[moodFromHappiness(happiness)];
-  int width = ((barW - 2) * happiness) / 100;
+  int width = ((track.w - 2) * happiness) / 100;
   if (width > 0) {
-    canvas.fillRect(barX + 1, 7, width, 6, fill);
+    canvas.fillRect(track.x + 1, track.y + 1, width, track.h - 2, fill);
   }
   char number[8];
   snprintf(number, sizeof(number), "%d", happiness);
-  int numX = barX + barW + 4;
+  int numX = track.x + track.w + 4;
   drawPx(canvas, numX, textY, number, 1, kPaper);
 
   int nameWidth = pxWidth(canvas, who.name, 1);
@@ -1514,16 +1515,20 @@ Rect caveButtonRect(CaveButton button) {
   return {kSelectXs[plateClimber(button)] - kSelectLabelW / 2, kSelectLabelY, kSelectLabelW, kSelectLabelH};
 }
 
+const Rect kNoteRect = {30, 28, 259, 185};
+
 void drawSelectInfo(M5Canvas &canvas, int index, bool hop, CaveButton down) {
-  drawLimeBox(canvas, 30, 28, 259, 185, limestone_fill);
+  const Rect &note = kNoteRect;
+  drawLimeBox(canvas, note.x, note.y, note.w, note.h, limestone_fill);
   Rect at = infoClimberRect(hop);
   blitSprite(canvas, selectPixels(index, hop), at.x, at.y, false);
-  int innerX = 30 + kLimeSlice;
-  int innerW = 259 - 2 * kLimeSlice;
+  int innerX = note.x + kLimeSlice;
+  int innerW = note.w - 2 * kLimeSlice;
+  int center = note.x + note.w / 2;
   drawCenteredText(canvas, innerX, 126, innerW, kCapPx, kSelectNames[index], 1, kName);
   drawCenteredText(canvas, innerX, 138, innerW, kCapPx, kSelectKinds[index], 1, kKindInk);
-  int textY = drawFitLine(canvas, 30 + 259 / 2, 154, innerW - 6, kSelectBlurbs[index][0], kPaper);
-  drawFitLine(canvas, 30 + 259 / 2, textY, innerW - 6, kSelectBlurbs[index][1], kPaper);
+  int textY = drawFitLine(canvas, center, 154, innerW - 6, kSelectBlurbs[index][0], kPaper);
+  drawFitLine(canvas, center, textY, innerW - 6, kSelectBlurbs[index][1], kPaper);
   drawLimeButton(canvas, caveButtonRect(CaveButton::NoteBack), limestone_fill, "BACK", kPaper, down == CaveButton::NoteBack);
   drawLimeButton(canvas, caveButtonRect(CaveButton::NoteConfirm), limestone_confirm, "CONFIRM", kConfirmInk, down == CaveButton::NoteConfirm);
 }
