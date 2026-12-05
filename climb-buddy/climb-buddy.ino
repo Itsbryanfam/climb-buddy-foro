@@ -34,6 +34,8 @@ int clockHour = 12;
 int clockMinute = 0;
 bool needClock = false;
 uint32_t clockRepeatAt = 0;
+const uint32_t kClockRepeatDelayMs = 380;
+const uint32_t kClockRepeatMs = 80;
 uint32_t nextRtcAt = 0;
 int clockSnapYear = 2026;
 int clockSnapMonth = 12;
@@ -98,7 +100,7 @@ void remember() {
 }
 
 Pop popOver(const Actor &actor, int kind, int value, int scale) {
-  Pop pop = {kind, value, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - 8 * scale - 4};
+  Pop pop = {kind, value, scale, actor.x + kSpriteW / 2, actor.y + kSpriteH - kCharacters[characterIndex].heartLift - kGlyphPx * scale - 4};
   Rect r = popRect(pop);
   if (r.x < 2) {
     pop.x += 2 - r.x;
@@ -544,7 +546,7 @@ void loop() {
 
   if (t.wasPressed()) {
     held = heldAt(t.x, t.y);
-    clockRepeatAt = now + 380;
+    clockRepeatAt = now + kClockRepeatDelayMs;
   } else if (t.isPressed() && held.index) {
     Held under = heldAt(t.x, t.y);
     if (under.part != held.part || under.index != held.index) {
@@ -559,7 +561,7 @@ void loop() {
   if (t.isPressed() && isStepper(held) && (int32_t)(now - clockRepeatAt) >= 0) {
     applyClock(held.index);
     held.repeating = true;
-    clockRepeatAt = now + 80;
+    clockRepeatAt = now + kClockRepeatMs;
     acted = true;
   }
   if (t.wasReleased() && held.index) {
