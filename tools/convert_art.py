@@ -15,7 +15,8 @@ Words are written byte-swapped, the order a 16-bit M5Canvas keeps its
 pixels, so the sketch's pushImage copies them without converting.
 Transparent sprite pixels are stored as magenta (0xF81F, written 0x1FF8).
 The sketch skips that color. Extra frames are picked up automatically.
-You do not edit the generated headers by hand.
+A new pose also needs its facing in FACING. You do not edit the generated
+headers by hand.
 
   python3 tools/convert_art.py
 """
@@ -56,6 +57,33 @@ POSES = {
         "hang_happy", "hang_topout",
     ),
 }
+# Which way each pose's drawing faces. Extra frames face the way their pose
+# does. An accessory reads it with the frame's head anchor.
+FACING = {
+    "gecko": {
+        "happy": "right", "happy_hop": "right", "okay": "right", "okay_alt": "right", "sad": "right",
+        "sad_alt": "right", "send_climb": "right", "send_cheer": "front", "cling": "front",
+        "cling_reach_r": "left", "cling_reach_l": "left", "cling_jam": "left", "cling_sad": "front",
+        "cling_slip": "front", "cling_topout": "right", "cling_wave": "front",
+    },
+    "goat": {
+        "happy": "right", "happy_hop": "right", "okay": "right", "okay_alt": "right", "sad": "right",
+        "sad_alt": "right", "send_climb": "right", "send_cheer": "front", "crouch": "front", "leap": "right",
+        "scramble": "right", "scramble_alt": "right", "land": "right", "slip": "front", "cheer2": "front",
+        "dazed": "right",
+    },
+    "boulder": {pose: "front" for pose in POSES["boulder"]},
+    "monkey": {
+        "happy": "right", "happy_hop": "right", "okay": "right", "okay_alt": "right", "sad": "right",
+        "sad_alt": "right", "send_climb": "right", "send_cheer": "front", "hang": "front",
+        "hang_reach_r": "front", "hang_reach_l": "front", "hang_strain": "front", "hang_sad": "front",
+        "hang_one": "front", "hang_happy": "front", "hang_topout": "front",
+    },
+}
+# The head anchor ignores parts of the silhouette narrower than
+# 2 * HEAD_OPENING + 1 pixels, so a raised arm, a tail, or a horn is not
+# taken for the top of the head.
+HEAD_OPENING = 4
 MOODS = ("sad", "okay", "happy")
 SPRITE_W = 80
 SPRITE_H = 80
@@ -65,7 +93,7 @@ BG_H = 180
 CLEAR = 0xF81F
 
 OpaqueBox = namedtuple("OpaqueBox", "top bottom left right")
-Sprite = namedtuple("Sprite", "pixels opaque")
+Sprite = namedtuple("Sprite", "pixels opaque head")
 
 
 def image_pixels(image):
@@ -97,6 +125,52 @@ def sprite_frames(animal, pose):
     return paths
 
 
+def spread(mask, keep):
+    """Erode (keep=all) or dilate (keep=any) a row-major mask by a square of
+    2 * HEAD_OPENING + 1 pixels, one axis at a time."""
+    r = HEAD_OPENING
+
+    def along(get, n, length):
+        return [keep(0 <= j < length and get(j) for j in range(i - r, i + r + 1)) for i in range(n)]
+
+    rows = [along(lambda j: row[j], SPRITE_W, SPRITE_W) for row in mask]
+    cols = [along(lambda j: rows[j][x], SPRITE_H, SPRITE_H) for x in range(SPRITE_W)]
+    return [[cols[x][y] for x in range(SPRITE_W)] for y in range(SPRITE_H)]
+
+
+def largest_part(mask):
+    seen = set()
+    best = []
+    for y in range(SPRITE_H):
+        for x in range(SPRITE_W):
+            if not mask[y][x] or (x, y) in seen:
+                continue
+            seen.add((x, y))
+            part = []
+            stack = [(x, y)]
+            while stack:
+                cx, cy = stack.pop()
+                part.append((cx, cy))
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < SPRITE_W and 0 <= ny < SPRITE_H and mask[ny][nx] and (nx, ny) not in seen:
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if len(part) > len(best):
+                best = part
+    return best
+
+
+def head_anchor(mask, opaque):
+    """The top centre of the silhouette's main body, once the parts too
+    narrow for the head are opened away."""
+    body = largest_part(spread(spread(mask, all), any))
+    if not body:
+        return (opaque.left + opaque.right) // 2, opaque.top
+    top = min(y for _, y in body)
+    xs = [x for x, y in body if y == top]
+    return (min(xs) + max(xs)) // 2, top
+
+
 def load_sprite(path):
     image = Image.open(path).convert("RGBA")
     if image.size != (SPRITE_W, SPRITE_H):
@@ -104,6 +178,7 @@ def load_sprite(path):
     pixels = []
     rows = []
     cols = []
+    mask = [[False] * SPRITE_W for _ in range(SPRITE_H)]
     raw = image_pixels(image)
     for i, (r, g, b, a) in enumerate(raw):
         if a < 16:
@@ -115,9 +190,12 @@ def load_sprite(path):
         pixels.append(color)
         rows.append(i // SPRITE_W)
         cols.append(i % SPRITE_W)
+        mask[i // SPRITE_W][i % SPRITE_W] = True
     if not rows:
-        return Sprite(pixels, OpaqueBox(0, SPRITE_H - 1, 0, SPRITE_W - 1))
-    return Sprite(pixels, OpaqueBox(min(rows), max(rows), min(cols), max(cols)))
+        opaque = OpaqueBox(0, SPRITE_H - 1, 0, SPRITE_W - 1)
+    else:
+        opaque = OpaqueBox(min(rows), max(rows), min(cols), max(cols))
+    return Sprite(pixels, opaque, head_anchor(mask, opaque))
 
 
 def load_background(path):
@@ -142,6 +220,7 @@ def convert_animal(animal):
         out.write("// Do not edit this file. Change the PNGs and run the script again.\n")
         out.write("// Words are byte-swapped RGB565, the order a 16-bit M5Canvas keeps.\n")
         out.write("// 0x1FF8 (magenta, swapped) means a transparent sprite pixel.\n")
+        out.write("// Each frame lists its opaque box, its head anchor, and which way it faces.\n")
         out.write("// Included after anim.h, which defines ArtFrame.\n\n")
 
         for mood in MOODS:
@@ -152,17 +231,18 @@ def convert_animal(animal):
 
         for pose in POSES[animal]:
             frames = sprite_frames(animal, pose)
+            facing = "Facing::" + FACING[animal][pose].capitalize()
             names = []
             for index, src in enumerate(frames):
                 sprite = load_sprite(src)
                 name = "%s_px_%s_%d" % (prefix, pose, index)
-                names.append((name, sprite.opaque))
+                names.append((name, sprite.opaque, sprite.head))
                 out.write("const uint16_t %s[%d] = {\n" % (name, SPRITE_W * SPRITE_H))
                 write_words(out, sprite.pixels)
                 out.write("};\n\n")
             out.write("const ArtFrame %s_fr_%s[] = {\n" % (prefix, pose))
-            for name, opaque in names:
-                out.write("  { %s, %d, %d, %d, %d },\n" % ((name,) + opaque))
+            for name, opaque, head in names:
+                out.write("  { %s, %d, %d, %d, %d, %d, %d, %s },\n" % ((name,) + opaque + head + (facing,)))
             out.write("};\n")
             out.write("const uint8_t %s_n_%s = %d;\n\n" % (prefix, pose, len(names)))
     print("wrote %s (%d bytes)" % (path.relative_to(ROOT), path.stat().st_size))

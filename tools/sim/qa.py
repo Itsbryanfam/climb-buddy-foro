@@ -10,7 +10,8 @@ The cases live in tools/sim/qa_cases.h and drive the real sketch in the host
 simulator, built with full redraw so the labels drawn in a paint are all the
 text on screen. Each case runs in its own process. A failing case prints its
 step, the expectation, the text on screen, the saved NVS values, and a
-screenshot path. Exits non-zero when any case fails.
+screenshot path. One more check, accessories-sit-on-the-head, runs
+sim --check-anchors (tools/sim/anchors.h). Exits non-zero when any fails.
 """
 
 import argparse
@@ -23,10 +24,12 @@ from pathlib import Path
 from bench import ROOT, build, build_name, touch_layout
 
 QA_DEFS = "-DSIM_QA -DSIM_LAYOUT -DCLIMB_BUDDY_FULL_REDRAW"
+ANCHORS = "accessories-sit-on-the-head"
 
 
 def run_case(sim, out, name):
-    result = subprocess.run([str(sim), "--fixed-step", "--out", str(out / name), name], capture_output=True, text=True)
+    cmd = [str(sim), "--check-anchors"] if name == ANCHORS else [str(sim), "--fixed-step", "--out", str(out / name), name]
+    result = subprocess.run(cmd, capture_output=True, text=True)
     return name, result.returncode, (result.stdout + result.stderr).rstrip()
 
 
@@ -40,7 +43,7 @@ def main():
 
     sketch = ROOT / "climb-buddy"
     sim = build(sketch, build_name("qa", args.defs), touch_layout(sketch), QA_DEFS + " " + args.defs)
-    names = subprocess.run([str(sim), "--list"], check=True, capture_output=True, text=True).stdout.splitlines()
+    names = subprocess.run([str(sim), "--list"], check=True, capture_output=True, text=True).stdout.splitlines() + [ANCHORS]
     if args.list:
         print("\n".join(names))
         return 0
