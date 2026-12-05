@@ -3,6 +3,7 @@
 #
 #   tools/compile.sh                 the sketch in climb-buddy/
 #   tools/compile.sh path/to/sketch  any copy of it
+#   DEFS=-DCLIMB_BUDDY_TRACE tools/compile.sh   with extra -D flags, here the serial trace
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,4 +14,5 @@ trap 'rm -rf "$build"' EXIT
 # arduino-cli wants the folder name to match the .ino name.
 mkdir -p "$build/climb-buddy"
 cp -r "$sketch"/. "$build/climb-buddy/"
-arduino-cli compile -b m5stack:esp32:m5stack_core2 --build-path "$build/out" "$build/climb-buddy"
+arduino-cli compile -b m5stack:esp32:m5stack_core2 --build-path "$build/out" \
+  ${DEFS:+--build-property "compiler.cpp.extra_flags=$DEFS"} "$build/climb-buddy"
