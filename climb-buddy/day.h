@@ -119,17 +119,35 @@ struct Saved {
   Progress progress;
   Session session;
 };
+// The bytes on flash. A change of layout needs a new kSaveVersion.
+static_assert(sizeof(Saved) == 68, "Saved changed size");
 
 inline void saveProgress(int happiness, const Progress &progress, const Session &session) {
   TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
     return;
   }
-  Saved saved = {};
+  // Field by field over zeros, so the padding written is 0 and not whatever a
+  // copied struct carried. NVS compares the bytes to skip unchanged saves.
+  Saved saved;
+  memset(&saved, 0, sizeof(saved));
   saved.version = kSaveVersion;
   saved.happiness = happiness;
-  saved.progress = progress;
-  saved.session = session;
+  saved.progress.ymd = progress.ymd;
+  saved.progress.gained = progress.gained;
+  saved.progress.protectedDay = progress.protectedDay;
+  saved.progress.attempts = progress.attempts;
+  saved.progress.sends = progress.sends;
+  saved.progress.warm = progress.warm;
+  saved.progress.train = progress.train;
+  saved.progress.endure = progress.endure;
+  saved.progress.rest = progress.rest;
+  saved.session.attempts = session.attempts;
+  saved.session.sends = session.sends;
+  saved.session.warm = session.warm;
+  saved.session.train = session.train;
+  saved.session.endure = session.endure;
+  saved.session.rest = session.rest;
   prefs.putBytes("state", &saved, sizeof(saved));
   prefs.end();
 }
