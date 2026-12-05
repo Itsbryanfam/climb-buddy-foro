@@ -596,5 +596,118 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+
+  // Life stages and stats. The README gives the stages' logged days and the week.
+  auto kipAfter = [](int loggedDays, int stage) {
+    Pet board[kCharacterCount];
+    for (Pet &p : board) { p = kNewPet; }
+    board[1].progress.ymd = 20261204;
+    board[1].growth = {20261101, loggedDays, stage};
+    return Seed{1, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
+  };
+  std::vector<Scenario> growth = requiring(kGrowth, {
+    {"a-logged-day-counts-once-however-many-logs-it-gets", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
+    }, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("loggedDays", 1), expectNvs("stage", 0),
+    }})},
+    {"a-rest-day-is-a-logged-day", kip, join({{wait(500)}, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("loggedDays", 1),
+    }})},
+    {"the-third-logged-day-reaches-scrambler", kip, {
+      wait(500), tap("attempt"), wait(300),
+      setRtc(2026, 12, 5, 9, 0), wait(1000), tap("attempt"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
+      setRtc(2026, 12, 6, 9, 0), reboot(), wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 3), expectNvs("stage", 1),
+    }},
+    {"a-day-without-a-log-adds-no-logged-day-and-takes-none-away", kip, {
+      wait(500), tap("attempt"), wait(300),
+      setRtc(2026, 12, 6, 9, 0), wait(1000), expectNvs("loggedDays", 1),
+      tap("attempt"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
+    }},
+    {"the-seventh-logged-day-reaches-sender", kipAfter(6, 1), {
+      wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 7), expectNvs("stage", 2),
+    }},
+    {"the-thirtieth-logged-day-reaches-crusher", kipAfter(29, 2), {
+      wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 30), expectNvs("stage", 3),
+    }},
+    {"the-hundredth-logged-day-reaches-legend-the-last-stage", kipAfter(99, 3), {
+      wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 100), expectNvs("stage", 4),
+      setRtc(2026, 12, 5, 9, 0), wait(1000), tap("attempt"), wait(300), expectNvs("loggedDays", 101), expectNvs("stage", 4),
+    }},
+    {"undo-takes-the-logged-day-and-the-stage-back", kipAfter(2, 0), {
+      wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 3), expectNvs("stage", 1),
+      tap("undo"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
+    }},
+  });
+  std::vector<Scenario> growthPerClimber = requiring(kGrowth && kPetPerClimber, {
+    {"each-climber-grows-by-their-own-logged-days", kip, join({{
+      wait(500), tap("attempt"), wait(300),
+    }, toDusty, {
+      expectNvs("kip.loggedDays", 1), expectNvs("dusty.loggedDays", 0),
+      tap("attempt"), wait(300), expectNvs("dusty.loggedDays", 1), expectNvs("kip.loggedDays", 1),
+    }})},
+  });
+  std::vector<Scenario> noGrowth = requiring(!kGrowth, {
+    {"without-growth-logged-days-and-the-stage-stay-put", kipAfter(2, 0), {
+      wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
+    }},
+  });
+  std::vector<Scenario> statRules = requiring(kStats, {
+    {"each-log-counts-toward-the-climbs-sends-and-logs", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("attempt"), wait(300), tap("send"), wait(300),
+    }, openLog, {
+      tap("log.warmup"), wait(1000), expectNvs("totalAttempts", 2), expectNvs("totalSends", 1), expectNvs("totalLogs", 4),
+    }})},
+    {"the-streak-grows-by-a-day-with-each-logged-day-in-a-row-and-waits-on-today", kip, {
+      wait(500), tap("attempt"), wait(300), expectNvs("streak", 1),
+      setRtc(2026, 12, 5, 9, 0), reboot(), wait(500), expectNvs("streak", 1),
+      tap("attempt"), wait(300), tap("send"), wait(300), expectNvs("streak", 2),
+      setRtc(2026, 12, 6, 9, 0), wait(1000), tap("attempt"), wait(300), expectNvs("streak", 3), expectNvs("bestStreak", 3),
+    }},
+    {"a-day-without-a-log-ends-the-streak-but-not-the-best", kip, {
+      wait(500), tap("attempt"), wait(300),
+      setRtc(2026, 12, 5, 9, 0), wait(1000), tap("attempt"), wait(300), expectNvs("streak", 2),
+      setRtc(2026, 12, 7, 9, 0), wait(1000), expectNvs("streak", 0), expectNvs("bestStreak", 2),
+      tap("attempt"), wait(300), expectNvs("streak", 1), expectNvs("bestStreak", 2),
+    }},
+    {"this-week-counts-the-happiness-gained-since-monday-against-the-best-week", kip, {
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
+      expectNvs("weekStart", 20261130), expectNvs("weekGain", 12), expectNvs("bestWeek", 12),
+      setRtc(2026, 12, 6, 9, 0), wait(1000), tap("send"), wait(300), expectNvs("weekGain", 22), expectNvs("bestWeek", 22),
+      setRtc(2026, 12, 7, 9, 0), wait(1000), expectNvs("weekStart", 20261207), expectNvs("weekGain", 0), expectNvs("bestWeek", 22),
+      tap("attempt"), wait(300), expectNvs("weekGain", 2), expectNvs("bestWeek", 22),
+    }},
+    {"setting-the-clock-moves-this-week-with-today-and-keeps-the-streak", kip, join({{
+      wait(500), tap("send"), wait(300),
+    }, openClock, {
+      tap("clock.day+"), wait(300), tap("clock.day+"), wait(300), tap("clock.day+"), wait(300), tap("clock.save"), wait(700),
+      expectNvs("ymd", 20261207), expectNvs("weekStart", 20261207), expectNvs("weekGain", 10), expectNvs("streak", 1),
+    }})},
+    {"undo-takes-back-the-totals-the-streak-and-the-week", kip, {
+      wait(500), tap("send"), wait(300), expectNvs("totalSends", 1), expectNvs("streak", 1), expectNvs("weekGain", 10),
+      tap("undo"), wait(300), expectNvs("totalSends", 0), expectNvs("totalLogs", 0), expectNvs("streak", 0),
+      expectNvs("bestStreak", 0), expectNvs("weekGain", 0), expectNvs("bestWeek", 0),
+    }},
+  });
+  std::vector<Scenario> statRulesPerClimber = requiring(kStats && kPetPerClimber, {
+    {"a-paused-climbers-streak-waits-for-them-from-the-day-they-were-left", kip, join({{
+      wait(500), tap("attempt"), wait(300), setRtc(2026, 12, 5, 9, 0), wait(1000), expectNvs("kip.streak", 1),
+    }, toDusty, {
+      setRtc(2026, 12, 8, 9, 0), wait(1000), expectNvs("kip.streak", 1),
+    }, toKip, {
+      expectNvs("kip.streak", 1), tap("attempt"), wait(300), expectNvs("kip.streak", 2), expectNvs("kip.bestStreak", 2),
+    }})},
+  });
+  std::vector<Scenario> noStatRules = requiring(!kStats, {
+    {"without-stats-the-totals-the-streak-and-the-week-stay-put", kip, {
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300), setRtc(2026, 12, 7, 9, 0), wait(1000), tap("attempt"), wait(300),
+      expectNvs("totalAttempts", 0), expectNvs("totalSends", 0), expectNvs("totalLogs", 0), expectNvs("streak", 0),
+      expectNvs("bestStreak", 0), expectNvs("weekStart", 0), expectNvs("weekGain", 0), expectNvs("bestWeek", 0),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&growth, &growthPerClimber, &noGrowth, &statRules, &statRulesPerClimber, &noStatRules})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }
