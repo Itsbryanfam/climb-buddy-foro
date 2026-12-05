@@ -7,7 +7,7 @@
 //   tools/sim/build/sim --tick-per-read ...      every millis() call advances the clock 1 ms, so code that
 //                                                stamps time after it read `now` shows its bug
 //   tools/sim/build/sim --layout                 print the sketch's boxes, labels, and touch areas as JSON
-//                                                for tools/check_text_layout.py
+//                                                for tools/check_text_layout.py (built with -DSIM_LAYOUT)
 //
 // Output, per scenario, in --out:
 //   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
@@ -56,6 +56,7 @@ uint32_t millis(void)
 void delay(uint32_t ms) { sim::clockMs += ms; }
 SimM5 M5;
 
+#ifdef SIM_LAYOUT
 #include "generated/press_start_2p.h"
 
 namespace sim
@@ -102,6 +103,9 @@ namespace sim
 #define PressStart2P sim::layoutFont
 #include "sketch.cpp"
 #undef PressStart2P
+#else
+#include "sketch.cpp"
+#endif
 
 #define CLIMB_BUDDY_UI_LOG_LIST 1
 #define CLIMB_BUDDY_UI_LOG_TILES 2
@@ -491,6 +495,7 @@ namespace sim
   }
 }
 
+#ifdef SIM_LAYOUT
 // --layout prints no geometry of its own. Every box and position comes from the
 // sketch's functions, constants, and tables, or from where its draw code put a label.
 namespace layout
@@ -631,6 +636,8 @@ namespace layout
       formatWhen(when, sizeof(when), widest.month, widest.day, widest.hour, widest.minute);
       printf("%s\n    {\"name\": \"%s\", \"when\": \"%s\", \"rect\": ", c ? "," : "", who.name, when);
       putRect(kStatusRect);
+      printf(", \"track\": ");
+      putRect(kHappyTrack);
       printf(", \"texts\": ");
       putTexts(printedBy([&](M5Canvas &canvas) {
         drawStatus(canvas, who, widestHappiness, widest.month, widest.day, widest.hour, widest.minute);
@@ -710,6 +717,8 @@ namespace layout
       printf("%s\n    {\"name\": \"%s\", \"kind\": \"%s\", \"blurb\": [\"%s\", \"%s\"], \"climber\": ", i ? "," : "",
              kSelectNames[i], kSelectKinds[i], kSelectBlurbs[i][0], kSelectBlurbs[i][1]);
       putRect(infoClimberRect(false));
+      printf(", \"panel\": ");
+      putRect(kNoteRect);
       printf(", \"buttons\": [");
       putRect(caveButtonRect(CaveButton::NoteBack));
       printf(", ");
@@ -731,6 +740,7 @@ namespace layout
     printf("\n  ]\n}\n");
   }
 }
+#endif
 
 int main(int argc, char **argv)
 {
@@ -750,11 +760,13 @@ int main(int argc, char **argv)
     else if (a == "--fixed-step") { fixedStep = true; }
     else if (a == "--all") { everything = true; }
     else if (a == "--tick-per-read") { sim::tickPerRead = true; }
+#ifdef SIM_LAYOUT
     else if (a == "--layout")
     {
       layout::print();
       return 0;
     }
+#endif
     else if (a == "--list")
     {
       for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.measuredByBench ? "" : " (preview)"); }

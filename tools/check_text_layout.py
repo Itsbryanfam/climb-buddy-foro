@@ -54,7 +54,7 @@ def fail(msg):
 
 
 def load_layout():
-    env = dict(os.environ, SIM_NAME="layout")
+    env = dict(os.environ, SIM_NAME="layout", SIM_DEFS="-DSIM_LAYOUT")
     subprocess.run([str(SIM / "build.sh")], check=True, env=env, stdout=subprocess.DEVNULL)
     out = subprocess.run([str(SIM / "build" / "layout" / "sim"), "--layout"], check=True, capture_output=True, text=True)
     return json.loads(out.stdout)
@@ -183,6 +183,13 @@ def check_status(bars):
         for left, right in zip(row, row[1:]):
             if right.x - (left.x + advance(left)) < STATUS_GAP:
                 fail("status for %s: %r runs into %r" % (bar["name"], left.text, right.text))
+        tx, _ty, tw, _th = bar["track"]
+        before = [t for t in row if t.x < tx]
+        after = [t for t in row if t.x >= tx]
+        if not before or before[-1].x + advance(before[-1]) > tx - PAD:
+            fail("status for %s: the text left of the meter does not end %dpx before it" % (bar["name"], PAD))
+        if not after or after[0].x < tx + tw + PAD:
+            fail("status for %s: the number does not start %dpx after the meter" % (bar["name"], PAD))
         for t in row:
             if t.y != y + (h - CAP * t.scale) // 2:
                 fail("status %r cap top %d is not centered in the bar" % (t.text, t.y))
@@ -384,9 +391,11 @@ def check_note(notes, slices):
         if [t.text for t in lines] != want:
             fail("note for %s shows %s, not %s unwrapped" % (note["name"], [t.text for t in lines], want))
         cx, _cy, cw, _ch = note["climber"]
+        inner = inset(tuple(note["panel"]), slices["lime"])
         for t in lines:
             if abs((2 * t.x + advance(t)) - (2 * cx + cw)) > 2:
                 fail("note %r is not centered under the climber" % t.text)
+            inside(ink(t), inner, PAD, "note %r" % t.text)
 
 
 def check_touch(areas):
