@@ -810,20 +810,25 @@ void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, con
   drawCenteredText(canvas, innerX, top + kCapPx + 5, innerW, kCapPx, points, 1, kName);
 }
 
-void drawLogMenu(M5Canvas &canvas, int theme, LogTile down, int gained) {
+struct LogSheet {
+  int gained;
+  LogTile down;
+};
+
+void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int innerY = kPanelY + kPanelSlice;
   drawPx(canvas, kPanelX + kPanelSlice + 8, innerY + 3, "LOG", 2, kName);
   char line[16];
-  snprintf(line, sizeof(line), "TODAY +%d/%d", gained, kDailyCap);
-  drawRightText(canvas, kPanelX + kPanelW - kPanelSlice - 8, innerY + 3, 14, line, 1, gained >= kDailyCap ? kName : kPaper);
+  snprintf(line, sizeof(line), "TODAY +%d/%d", sheet.gained, kDailyCap);
+  drawRightText(canvas, kPanelX + kPanelW - kPanelSlice - 8, innerY + 3, 14, line, 1, sheet.gained >= kDailyCap ? kName : kPaper);
   for (const LogTileFace &face : kLogTiles) {
     Rect r = logTileRect(face.tile);
     if (isWorkTile(face.tile)) {
       snprintf(line, sizeof(line), "+%d", face.points);
-      drawTile(canvas, theme, r, face.label, line, down == face.tile);
+      drawTile(canvas, theme, r, face.label, line, sheet.down == face.tile);
     } else {
-      drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, face.label, down == face.tile);
+      drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, face.label, sheet.down == face.tile);
     }
   }
 }
@@ -840,13 +845,42 @@ Rect summaryDateRect() {
   return {x, summaryFootRect().y - 20, kPanelX + kPanelW - kPanelSlice - x, kCapPx + 1};
 }
 
-void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm, int train, int endure, int rest, int gained, int year, int month, int day, int hour, int minute, bool pressed) {
+struct When {
+  int year;
+  int month;
+  int day;
+  int hour;
+  int minute;
+};
+
+bool sameWhen(const When &a, const When &b) {
+  return a.year == b.year && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute;
+}
+
+struct Summary {
+  int attempts;
+  int sends;
+  int warm;
+  int train;
+  int endure;
+  int rest;
+};
+
+struct SummarySheet {
+  Summary session;
+  int gained;
+  When when;
+  bool pressed;
+};
+
+void drawSummary(M5Canvas &canvas, int theme, const SummarySheet &sheet) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int x = kPanelX + kPanelSlice + 8;
   int innerY = kPanelY + kPanelSlice;
   drawPx(canvas, x, innerY + 3, "Session", 2, kName);
   const char *labels[] = {"Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest"};
-  int values[] = {attempts, sends, warm, train, endure, rest};
+  const Summary &s = sheet.session;
+  int values[] = {s.attempts, s.sends, s.warm, s.train, s.endure, s.rest};
   char line[48];
   // One column. The right edge sits 24px inside the panel's inner border.
   int valueRight = kPanelX + kPanelW - kPanelSlice - 24;
@@ -859,13 +893,14 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
     row += pitch;
   }
   drawLeftText(canvas, x, row, pitch, "Today", 1, kName);
-  snprintf(line, sizeof(line), "+%d", gained);
+  snprintf(line, sizeof(line), "+%d", sheet.gained);
   drawRightText(canvas, valueRight, row, pitch, line, 1, kName);
-  formatWhenFull(line, sizeof(line), year, month, day, hour, minute);
+  const When &when = sheet.when;
+  formatWhenFull(line, sizeof(line), when.year, when.month, when.day, when.hour, when.minute);
   Rect date = summaryDateRect();
   drawPx(canvas, date.x, date.y, line, 1, kPaper);
   Rect foot = summaryFootRect();
-  drawCenteredText(canvas, foot.x, foot.y + (pressed ? kPressNudgePx : 0), foot.w, kCapPx, "Tap to close", 1, pressed ? kPaper : kName);
+  drawCenteredText(canvas, foot.x, foot.y + (sheet.pressed ? kPressNudgePx : 0), foot.w, kCapPx, "Tap to close", 1, sheet.pressed ? kPaper : kName);
 }
 
 enum class ClockField { Hour, Minute, AmPm, Month, Day, Year };
@@ -994,46 +1029,43 @@ Rect zzzRect(const Zzz &zzz) {
   return {zzz.x, zzz.y - 20 - zzz.bob, 20 + kGlyphPx, 20 + kGlyphPx + kShadowPx};
 }
 
-void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute, ClockControl down) {
+struct ClockSheet {
+  When when;
+  ClockControl down;
+};
+
+void drawClock(M5Canvas &canvas, int theme, const ClockSheet &sheet) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
+  const When &when = sheet.when;
   char value[8];
   for (const ClockStepper &stepper : kClockSteppers) {
     ClockField field = stepper.field;
     Rect minus = stepperRect(field, false);
     Rect plus = stepperRect(field, true);
-    drawRockButton(canvas, theme, minus.x, minus.y, minus.w, minus.h, "-", down == stepper.minus);
-    drawRockButton(canvas, theme, plus.x, plus.y, plus.w, plus.h, "+", down == stepper.plus);
+    drawRockButton(canvas, theme, minus.x, minus.y, minus.w, minus.h, "-", sheet.down == stepper.minus);
+    drawRockButton(canvas, theme, plus.x, plus.y, plus.w, plus.h, "+", sheet.down == stepper.plus);
     if (field == ClockField::Hour) {
-      snprintf(value, sizeof(value), "%d", hourTo12(hour));
+      snprintf(value, sizeof(value), "%d", hourTo12(when.hour));
     } else if (field == ClockField::Minute) {
-      snprintf(value, sizeof(value), "%02d", minute);
+      snprintf(value, sizeof(value), "%02d", when.minute);
     } else if (field == ClockField::AmPm) {
-      snprintf(value, sizeof(value), "%s", hourIsPm(hour) ? "PM" : "AM");
+      snprintf(value, sizeof(value), "%s", hourIsPm(when.hour) ? "PM" : "AM");
     } else if (field == ClockField::Month) {
-      snprintf(value, sizeof(value), "%s", monthName(month));
+      snprintf(value, sizeof(value), "%s", monthName(when.month));
     } else if (field == ClockField::Day) {
-      snprintf(value, sizeof(value), "%d", day);
+      snprintf(value, sizeof(value), "%d", when.day);
     } else {
-      snprintf(value, sizeof(value), "%d", year);
+      snprintf(value, sizeof(value), "%d", when.year);
     }
     Rect zone = clockValueRect(field);
     drawCenteredText(canvas, zone.x, clockStackTop(field), zone.w, kCapPx, stepper.label, 1, kName);
     drawCenteredText(canvas, zone.x, zone.y, zone.w, kCapPx, value, 1, kPaper);
   }
   Rect cancel = clockControlRect(ClockControl::Cancel);
-  drawRockButton(canvas, theme, cancel.x, cancel.y, cancel.w, cancel.h, "CANCEL", down == ClockControl::Cancel);
+  drawRockButton(canvas, theme, cancel.x, cancel.y, cancel.w, cancel.h, "CANCEL", sheet.down == ClockControl::Cancel);
   Rect save = clockControlRect(ClockControl::Save);
-  drawRockButton(canvas, theme, save.x, save.y, save.w, save.h, "SAVE", down == ClockControl::Save);
+  drawRockButton(canvas, theme, save.x, save.y, save.w, save.h, "SAVE", sheet.down == ClockControl::Save);
 }
-
-struct Summary {
-  int attempts;
-  int sends;
-  int warm;
-  int train;
-  int endure;
-  int rest;
-};
 
 struct StatusBar {
   int happiness;
@@ -1050,16 +1082,9 @@ struct ButtonBar {
 
 struct Overlay {
   int kind;
-  Summary summary;
-  int gained;
-  int year;
-  int month;
-  int day;
-  int hour;
-  int minute;
-  LogTile tileDown;
-  bool summaryDown;
-  ClockControl clockDown;
+  LogSheet log;
+  SummarySheet summary;
+  ClockSheet clock;
 };
 
 enum class CaveButton { None, DustyPlate, KipPlate, CraggyPlate, MomoPlate, GridBack, NoteBack, NoteConfirm };
@@ -1541,12 +1566,11 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
   if (panel.kind == kOverlayLog) {
-    drawLogMenu(canvas, scene.who, panel.tileDown, panel.gained);
+    drawLogMenu(canvas, scene.who, panel.log);
   } else if (panel.kind == kOverlaySummary) {
-    const Summary &s = panel.summary;
-    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, panel.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.summaryDown);
+    drawSummary(canvas, scene.who, panel.summary);
   } else if (panel.kind == kOverlayClock) {
-    drawClock(canvas, scene.who, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.clockDown);
+    drawClock(canvas, scene.who, panel.clock);
   }
   drawButtons(canvas, scene.who, scene.buttons.sheetOpen, scene.buttons.pressed);
 }
@@ -1615,32 +1639,68 @@ bool sameStatus(const StatusBar &a, const StatusBar &b) {
   return a.happiness == b.happiness && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute;
 }
 
-void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
-  const Summary &s = was.summary;
-  const Summary &t = now.summary;
-  if (was.kind != now.kind || was.gained != now.gained
+void addLogDamage(Damage &damage, const LogSheet &was, const LogSheet &now) {
+  if (was.gained != now.gained) {
+    addDamage(damage, kPanelRect);
+    return;
+  }
+  if (was.down != now.down) {
+    addDamage(damage, logTileRect(was.down));
+    addDamage(damage, logTileRect(now.down));
+  }
+}
+
+void addSummaryDamage(Damage &damage, const SummarySheet &was, const SummarySheet &now) {
+  const Summary &s = was.session;
+  const Summary &t = now.session;
+  if (was.gained != now.gained
       || s.attempts != t.attempts || s.sends != t.sends || s.warm != t.warm || s.train != t.train
       || s.endure != t.endure || s.rest != t.rest) {
     addDamage(damage, kPanelRect);
     return;
   }
-  if (was.tileDown != now.tileDown) {
-    addDamage(damage, logTileRect(was.tileDown));
-    addDamage(damage, logTileRect(now.tileDown));
-  }
-  if (was.summaryDown != now.summaryDown) {
+  if (was.pressed != now.pressed) {
     addDamage(damage, summaryFootRect());
   }
-  if (was.clockDown != now.clockDown) {
-    addDamage(damage, clockControlRect(was.clockDown));
-    addDamage(damage, clockControlRect(now.clockDown));
+  if (!sameWhen(was.when, now.when)) {
+    addDamage(damage, summaryDateRect());
   }
-  const bool changed[] = {was.hour != now.hour, was.minute != now.minute, was.hour != now.hour,
-                          was.month != now.month, was.day != now.day, was.year != now.year};
-  for (int i = 0; i < 6; i++) {
-    if (changed[i]) {
-      addDamage(damage, now.kind == kOverlayClock ? clockValueRect((ClockField)i) : summaryDateRect());
-    }
+}
+
+void addClockDamage(Damage &damage, const ClockSheet &was, const ClockSheet &now) {
+  if (was.down != now.down) {
+    addDamage(damage, clockControlRect(was.down));
+    addDamage(damage, clockControlRect(now.down));
+  }
+  const When &a = was.when;
+  const When &b = now.when;
+  if (a.hour != b.hour) {
+    addDamage(damage, clockValueRect(ClockField::Hour));
+    addDamage(damage, clockValueRect(ClockField::AmPm));
+  }
+  if (a.minute != b.minute) {
+    addDamage(damage, clockValueRect(ClockField::Minute));
+  }
+  if (a.month != b.month) {
+    addDamage(damage, clockValueRect(ClockField::Month));
+  }
+  if (a.day != b.day) {
+    addDamage(damage, clockValueRect(ClockField::Day));
+  }
+  if (a.year != b.year) {
+    addDamage(damage, clockValueRect(ClockField::Year));
+  }
+}
+
+void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
+  if (was.kind != now.kind) {
+    addDamage(damage, kPanelRect);
+  } else if (now.kind == kOverlayLog) {
+    addLogDamage(damage, was.log, now.log);
+  } else if (now.kind == kOverlaySummary) {
+    addSummaryDamage(damage, was.summary, now.summary);
+  } else if (now.kind == kOverlayClock) {
+    addClockDamage(damage, was.clock, now.clock);
   }
 }
 
