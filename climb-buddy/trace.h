@@ -1,8 +1,10 @@
 #pragma once
 
-// A serial trace for a real Core2, at 115200 baud: paint times, memory, and
-// the loop task's stack. Define CLIMB_BUDDY_TRACE to turn it on. Off, every
-// trace call compiles to nothing.
+// A serial trace for a real Core2, at 115200 baud: paint times, memory, the
+// loop task's stack, touches, logs, and saves. Define CLIMB_BUDDY_TRACE to
+// turn it on. Off, every trace call compiles to nothing.
+
+#include <Preferences.h>
 
 #ifdef CLIMB_BUDDY_TRACE
 
@@ -19,7 +21,10 @@ struct TraceSecond {
 };
 
 TraceSecond traceSecond = {};
+uint32_t traceLoopFrom = 0;
 uint32_t tracePaintFrom = 0;
+uint32_t traceTouchAt = 0;
+bool traceTouchOpen = false;
 
 void traceLine(const char *format, ...) {
   char line[128];
@@ -41,6 +46,7 @@ void traceBoot(const void *canvasPixels) {
 }
 
 void traceLoop() {
+  traceLoopFrom = micros();
   TraceSecond &s = traceSecond;
   s.loops += 1;
   uint32_t ms = millis() - s.since;
@@ -68,7 +74,44 @@ void tracePaintEnd() {
   if (us > traceSecond.slowestUs) {
     traceSecond.slowestUs = us;
   }
+  if (traceTouchOpen) {
+    traceTouchOpen = false;
+    traceLine("drawn us=%u", (unsigned)(micros() - traceTouchAt));
+  }
 }
+
+// The next paint reports how long after the start of this loop, which read the touch, it finished.
+void traceTouched() {
+  traceTouchAt = traceLoopFrom;
+  traceTouchOpen = true;
+}
+
+// Reads each key before writing it to count the keys a save changes, and times only the writes.
+class TracedPreferences : public Preferences {
+ public:
+  size_t putInt(const char *key, int32_t value) {
+    changed += !isKey(key) || getInt(key) != value;
+    uint32_t from = micros();
+    size_t wrote = Preferences::putInt(key, value);
+    writeUs += micros() - from;
+    return wrote;
+  }
+  size_t putUChar(const char *key, uint8_t value) {
+    changed += !isKey(key) || getUChar(key) != value;
+    uint32_t from = micros();
+    size_t wrote = Preferences::putUChar(key, value);
+    writeUs += micros() - from;
+    return wrote;
+  }
+  void end() {
+    Preferences::end();
+    traceLine("nvs keys=%d us=%u", changed, (unsigned)writeUs);
+  }
+
+ private:
+  int changed = 0;
+  uint32_t writeUs = 0;
+};
 
 #else
 
@@ -78,5 +121,6 @@ void tracePaintEnd() {
 #define tracePaintStart(...)
 #define tracePushed(...)
 #define tracePaintEnd(...)
+using TracedPreferences = Preferences;
 
 #endif

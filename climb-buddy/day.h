@@ -6,6 +6,7 @@
 #include <M5Unified.h>
 #include <Preferences.h>
 #include "rewards.h"
+#include "trace.h"
 
 struct Progress {
   int ymd;
@@ -102,7 +103,7 @@ inline int todayYmd() {
 }
 
 inline void saveProgress(int happiness, const Progress &progress) {
-  Preferences prefs;
+  TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
     return;
   }
@@ -164,6 +165,7 @@ inline void rollToToday(int &happiness, Progress &progress, int today) {
       happiness = 0;
     }
   }
+  traceLine("day from=%d to=%d decay_days=%d happy=%d", progress.ymd, today, decayDays, happiness);
   progress.ymd = today;
   progress.gained = 0;
   progress.protectedDay = false;
