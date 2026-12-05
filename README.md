@@ -45,6 +45,31 @@ The Core2 product page has the same notes: [M5Stack Core2](https://docs.m5stack.
 
 If upload fails with a port error, close anything else that might be using the port (a serial monitor from an old window), pick the port again, and retry.
 
+### Read the serial trace
+
+The sketch can print short lines about what only the board can measure: paint times, free memory, how close the loop task comes to its stack limit, touch timing, and saves to flash. The trace is off by default, and then it adds nothing to the firmware.
+
+1. Near the top of `climb-buddy/climb-buddy.ino`, delete the `//` in front of `#define CLIMB_BUDDY_TRACE 1`.
+2. Upload the sketch.
+3. Open **Tools > Serial Monitor** and set it to **115200 baud**.
+
+To build with `tools/compile.sh` instead, run `DEFS=-DCLIMB_BUDDY_TRACE tools/compile.sh`.
+
+Each line starts with `cb`, then the milliseconds since boot, then a word that names the line. To keep one kind of line, read the port with `arduino-cli` and filter it, for example `arduino-cli monitor -p /dev/ttyUSB0 -q --config baudrate=115200 | grep ' sec '`.
+
+- `boot` comes once, at power on. `board` is the board the sketch was built for. `heap` is free internal RAM in bytes. `psram` is the PSRAM size and `psram_free` is the part still free. `canvas` says where the screen buffer landed, `psram` or internal `ram`. `stack` is the loop task's stack size in bytes.
+- `sec` comes once a second. `paints` counts paints. `rects` and `px` count the rectangles and pixels sent to the screen. `slowest_us` is the longest paint in microseconds. `loop_us` is the average time of one pass through `loop()`. `heap` is free internal RAM. `stack_free` is the least free stack the loop task has had since boot. A value near 0 means the stack is close to overflowing.
+- `touch down` has the finger's `x` and `y`, and `on`, the control under it. `touch up` has `on`, the control that the lift acts on, and `ms`, how long the finger was down. `on=none` means the finger slid off.
+- `drawn` follows each touch. `us` is the time from the start of the loop that read the touch to the end of the next paint.
+- `log` names what you logged, with the `points` it earned and `happy` after. `undo` has `happy` after. `pet` has no fields.
+- `day` comes when the board finds a new day, at boot or when you save the clock. It has the old date `from`, the new date `to`, the days that cost happiness `decay_days`, and `happy` after.
+- `clock` has the time you saved.
+- `nvs` follows every save to flash. `keys` is how many saved values changed, and `us` is the time spent writing.
+
+`stack_free` includes the stack that the trace's own printing uses, so the loop has a little more room with the trace off. `drawn` ends when the last pixel leaves the board. It does not include the time the touch chip takes to notice the finger, or the time the panel takes to show the new pixels.
+
+To see the trace in the simulator, run `python3 tools/sim/bench.py --defs=-DCLIMB_BUDDY_TRACE --out /tmp/trace 2> /tmp/trace.txt`. Each scenario starts with its own `boot` line. The memory fields read 0 there. `slowest_us`, `drawn`, and the `nvs` time come from the computer's clock, so they rank paints against each other but say nothing about the Core2's speed.
+
 ## How to use this version
 
 The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again.
