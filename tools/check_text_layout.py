@@ -11,8 +11,10 @@ cap (play.h inkTopIn / drawCenteredText), not the full 8px line box.
 Run from the repo root:
 
   python3 tools/check_text_layout.py
+  python3 tools/check_text_layout.py --defs="-DCLIMB_BUDDY_NO_STATS -DCLIMB_BUDDY_NO_GAME"
 """
 
+import argparse
 import json
 import os
 import re
@@ -53,10 +55,11 @@ def fail(msg):
     failures.append(msg)
 
 
-def load_layout():
-    env = dict(os.environ, SIM_NAME="layout", SIM_DEFS="-DSIM_LAYOUT")
+def load_layout(defs):
+    name = "layout-" + re.sub(r"\W+", "-", defs.replace("-D", "")).strip("-").lower() if defs.strip() else "layout"
+    env = dict(os.environ, SIM_NAME=name, SIM_DEFS="-DSIM_LAYOUT " + defs)
     subprocess.run([str(SIM / "build.sh")], check=True, env=env, stdout=subprocess.DEVNULL)
-    out = subprocess.run([str(SIM / "build" / "layout" / "sim"), "--layout"], check=True, capture_output=True, text=True)
+    out = subprocess.run([str(SIM / "build" / name / "sim"), "--layout"], check=True, capture_output=True, text=True)
     return json.loads(out.stdout)
 
 
@@ -230,38 +233,80 @@ def check_tile_spacing(inner, tiles):
         fail("log tiles are %dpx apart, under %dpx" % (common, MIN_TILE_GAP))
 
 
+def check_title_line(where, shown, inner, chip, slices, band_bottom):
+    """A sheet's title on the left and its chip on the right, centered on one line. Returns the title."""
+    titles = [t for t in shown if t.scale > 1]
+    if len(titles) != 1:
+        fail("%s shows titles %s, not one" % (where, [t.text for t in titles]))
+        return None
+    title = titles[0]
+    band = (inner[0], inner[1], inner[2], band_bottom - inner[1])
+    inside(ink(title), band, PAD, "%s title" % where)
+    if band_bottom - (ink(title)[3] + SHADOW) < TITLE_GAP:
+        fail("%s title is closer than %dpx to what is under it" % (where, TITLE_GAP))
+    x, y, w, h = chip
+    if abs((ink(title)[1] + ink(title)[3]) - (2 * y + h)) > 1:
+        fail("%s title is not centered on its chip" % where)
+    if x + w > inner[0] + inner[2] or y < inner[1] or y + h > band_bottom:
+        fail("%s chip %s is not on the title line inside the border" % (where, chip))
+    face = inset(chip, slices["button"])
+    check_stack("%s chip" % where, face, texts_in(shown, face))
+    return title
+
+
 def check_log(log, panel, slices):
     inner = inset(panel, slices["panel"])
     shown = texts(log["texts"])
-    tiles = [tuple(tile["rect"]) for tile in log["tiles"]]
-    check_tile_spacing(inner, tiles)
+    # A build leaves out a feature's tile, with no box.
+    tiles = [tile for tile in log["tiles"] if tile["rect"][2] > 0]
+    titles = [ink(t) for t in shown if t.scale > 1]
+    # A tile on the title's line is the sheet's chip. The rest are the grid.
+    chips = [t for t in tiles if titles and t["rect"][1] < titles[0][3] and titles[0][1] < t["rect"][1] + t["rect"][3]]
+    grid = [t for t in tiles if t not in chips]
+    if len(chips) != 1:
+        fail("log title line has chips %s, not one" % [t["label"] for t in chips])
+        return
+    check_tile_spacing(inner, [tuple(t["rect"]) for t in grid])
     faces = []
-    for tile, rect in zip(log["tiles"], tiles):
-        face = inset(rect, slices["button"])
+    for tile in tiles:
+        face = inset(tuple(tile["rect"]), slices["button"])
         lines = texts_in(shown, face)
         if not lines or lines[0].text != tile["label"]:
             fail("log tile %s shows %s" % (tile["label"], [t.text for t in lines]))
         check_stack("log tile " + tile["label"], face, lines)
         faces.append(face)
 
-    tiles_top = min(r[1] for r in tiles)
-    band = (inner[0], inner[1], inner[2], tiles_top - inner[1])
+    tiles_top = min(t["rect"][1] for t in grid)
+    chip = tuple(chips[0]["rect"])
+    title = check_title_line("log", shown, inner, chip, slices, tiles_top)
     loose = outside(shown, faces)
-    titles = [t for t in loose if t.scale > 1]
     totals = [t for t in loose if t.scale == 1]
-    if len(titles) != 1 or len(totals) != 1:
-        fail("log band shows %s, not one title and one total" % [t.text for t in loose])
+    if not title or len(loose) != 2 or len(totals) != 1:
+        fail("log title line shows %s, not one title and one total" % [t.text for t in loose])
         return
-    title = ink(titles[0])
-    inside(title, band, PAD, "log title")
-    if tiles_top - (title[3] + SHADOW) < TITLE_GAP:
-        fail("log title is closer than %dpx to the tiles (%dpx)" % (TITLE_GAP, tiles_top - title[3] - SHADOW))
+    title = ink(title)
     total = totals[0]
     if total.x - title[2] < TOTAL_GAP:
         fail("TODAY total is closer than %dpx to the log title" % TOTAL_GAP)
+    if chip[0] - (total.x + advance(total)) < TOTAL_GAP:
+        fail("TODAY total is closer than %dpx to the %s chip" % (TOTAL_GAP, chips[0]["label"]))
     if abs((2 * total.y + CAP) - (title[1] + title[3])) > 2:
         fail("TODAY total is not centered on the log title")
-    inside(ink(total), band, PAD, "TODAY total")
+    inside(ink(total), (inner[0], inner[1], inner[2], tiles_top - inner[1]), PAD, "TODAY total")
+
+
+def check_sheets(sheets, panel, slices):
+    inner = inset(panel, slices["panel"])
+    for sheet in sheets:
+        where = "%s sheet" % sheet["title"]
+        shown = texts(sheet["texts"])
+        back = tuple(sheet["back"])
+        title = check_title_line(where, shown, inner, back, slices, inner[1] + inner[3])
+        if title and title.text != sheet["title"]:
+            fail("%s is titled %r" % (where, title.text))
+        if [t.text for t in texts_in(shown, inset(back, slices["button"]))] != ["BACK"]:
+            fail("%s chip does not read BACK" % where)
+        check_strays(where, [t for t in shown if t is not title], [inset(back, slices["button"])])
 
 
 def check_undo(undo, scene, slices):
@@ -406,7 +451,9 @@ def check_touch(areas):
 
 
 def main():
-    layout = load_layout()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_STATS")
+    layout = load_layout(parser.parse_args().defs)
     slices = layout["slices"]
     panel = tuple(layout["panel"])
     check_status(layout["status"])
@@ -417,6 +464,7 @@ def main():
     check_clock(layout["clock"], slices)
     check_cave(layout["cave"], slices)
     check_note(layout["note"], slices)
+    check_sheets(layout["sheets"], panel, slices)
     check_touch(layout["touch"])
     if failures:
         print("text layout: %d problem(s)" % len(failures))

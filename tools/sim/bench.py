@@ -66,6 +66,12 @@ def build(sketch, name, layout, defs=""):
     return HERE / "build" / name / "sim"
 
 
+def build_name(base, defs):
+    """One build folder per set of extra -D flags, so those builds can run at the same time."""
+    slug = re.sub(r"\W+", "-", (defs or "").replace("-D", "")).strip("-").lower()
+    return base + "-" + slug if slug else base
+
+
 def read_csv(path):
     with open(path) as f:
         return list(csv.DictReader(f))

@@ -4,12 +4,14 @@
   python3 tools/sim/qa.py                     build the QA sim and run every case
   python3 tools/sim/qa.py attempt-adds-2 ...  run only these cases
   python3 tools/sim/qa.py --list              print the case names
+  python3 tools/sim/qa.py --defs=-DCLIMB_BUDDY_SHARED_PET   with a feature switch set
 
 The cases live in tools/sim/qa_cases.h and drive the real sketch in the host
 simulator, built with full redraw so the labels drawn in a paint are all the
 text on screen. Each case runs in its own process. A failing case prints its
 step, the expectation, the text on screen, the saved NVS values, and a
-screenshot path. Exits non-zero when any case fails.
+screenshot path. One more check, accessories-sit-on-the-head, runs
+sim --check-anchors (tools/sim/anchors.h). Exits non-zero when any fails.
 """
 
 import argparse
@@ -19,13 +21,15 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from bench import ROOT, build, touch_layout
+from bench import ROOT, build, build_name, touch_layout
 
 QA_DEFS = "-DSIM_QA -DSIM_LAYOUT -DCLIMB_BUDDY_FULL_REDRAW"
+ANCHORS = "accessories-sit-on-the-head"
 
 
 def run_case(sim, out, name):
-    result = subprocess.run([str(sim), "--fixed-step", "--out", str(out / name), name], capture_output=True, text=True)
+    cmd = [str(sim), "--check-anchors"] if name == ANCHORS else [str(sim), "--fixed-step", "--out", str(out / name), name]
+    result = subprocess.run(cmd, capture_output=True, text=True)
     return name, result.returncode, (result.stdout + result.stderr).rstrip()
 
 
@@ -34,11 +38,12 @@ def main():
     parser.add_argument("cases", nargs="*", help="case names (default: every case)")
     parser.add_argument("--out", default="/tmp/climb-buddy-qa", help="output folder (replaced)")
     parser.add_argument("--list", action="store_true", help="print the case names")
+    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_SLEEP")
     args = parser.parse_args()
 
     sketch = ROOT / "climb-buddy"
-    sim = build(sketch, "qa", touch_layout(sketch), QA_DEFS)
-    names = subprocess.run([str(sim), "--list"], check=True, capture_output=True, text=True).stdout.splitlines()
+    sim = build(sketch, build_name("qa", args.defs), touch_layout(sketch), QA_DEFS + " " + args.defs)
+    names = subprocess.run([str(sim), "--list"], check=True, capture_output=True, text=True).stdout.splitlines() + [ANCHORS]
     if args.list:
         print("\n".join(names))
         return 0
