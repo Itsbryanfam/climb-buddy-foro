@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Check that every on-screen string sits inside its panel and is centered.
+"""Check that every on-screen string sits inside its box and is centered.
+
+The geometry comes from the sketch: this builds tools/sim and reads
+`sim --layout`, which prints each box and touch area from the sketch's own
+functions and constants, and each label where the sketch's draw code put it.
+Only font facts and spacing rules live here.
 
 Press Start 2P caps are 7px tall in an 8px cell. The sketch centers that
 cap (play.h inkTopIn / drawCenteredText), not the full 8px line box.
@@ -8,27 +13,38 @@ Run from the repo root:
   python3 tools/check_text_layout.py
 """
 
+import json
+import os
 import re
+import subprocess
 import sys
+from collections import namedtuple
+from itertools import combinations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SIM = ROOT / "tools" / "sim"
 FONT_HEADER = ROOT / "climb-buddy" / "generated" / "press_start_2p.h"
 # M5GFX draws a glyph at cursor_y + (ascent + yOffset) * size. Ascent is 8.
 ASCENT = 8
 CAP = 7
 CELL = 8
 ADV = 8
-BTN = 7
-PANEL = 10
-LIME = 5
-PAD = 3
+# drawPx prints every label over a shadow 1px down and right.
+SHADOW = 1
 
-NAMES = ("Dusty", "Kip", "Craggy", "Momo")
-PLATES = ("DUSTY", "KIP", "CRAGGY", "MOMO")
-KINDS = ("THE GECKO", "THE GOAT", "THE BOULDER", "THE MONKEY")
-THEMES = ("dusty", "kip", "craggy", "momo")
-ANIMALS = ("gecko", "goat", "boulder", "monkey")
+PAD = 3
+MIN_TARGET_H = 36
+STATUS_GAP = 2
+MIN_TILE_GAP = 4
+TITLE_GAP = 3
+TOTAL_GAP = 8
+LINE_GAP = 3
+CHIP_MARGIN = 4
+VALUE_GAP = 8
+FOOT_GAP = 6
+
+Text = namedtuple("Text", "text x y scale")
 
 failures = []
 
@@ -37,12 +53,11 @@ def fail(msg):
     failures.append(msg)
 
 
-def advance(text, scale=1):
-    return len(text) * ADV * scale
-
-
-def ink_top(box_y, box_h, scale=1):
-    return box_y + (box_h - CAP * scale) // 2
+def load_layout():
+    env = dict(os.environ, SIM_NAME="layout")
+    subprocess.run([str(SIM / "build.sh")], check=True, env=env, stdout=subprocess.DEVNULL)
+    out = subprocess.run([str(SIM / "build" / "layout" / "sim"), "--layout"], check=True, capture_output=True, text=True)
+    return json.loads(out.stdout)
 
 
 def load_glyphs():
@@ -77,322 +92,329 @@ def glyph_box(text, scale=1):
     return (x0, y0, x1, y1)
 
 
-def inside(ink, box, pad, where):
+def texts(entries):
+    return [Text(e["text"], e["x"], e["y"], e["scale"]) for e in entries]
+
+
+def advance(t):
+    return len(t.text) * ADV * t.scale
+
+
+def cap_box(t):
+    return (t.x, t.y, t.x + advance(t), t.y + CAP * t.scale)
+
+
+def ink(t):
+    gx0, gy0, gx1, gy1 = glyph_box(t.text, t.scale)
+    return (t.x + gx0, t.y + gy0, t.x + gx1, t.y + gy1)
+
+
+def inset(box, by):
     x, y, w, h = box
-    ix0, iy0, ix1, iy1 = ink
+    return (x + by, y + by, w - 2 * by, h - 2 * by)
+
+
+def in_box(t, box):
+    x, y, w, h = box
+    cx0, cy0, cx1, cy1 = cap_box(t)
+    return 2 * x <= cx0 + cx1 < 2 * (x + w) and 2 * y <= cy0 + cy1 < 2 * (y + h)
+
+
+def texts_in(items, box):
+    return [t for t in items if in_box(t, box)]
+
+
+def outside(items, boxes):
+    return [t for t in items if not any(in_box(t, box) for box in boxes)]
+
+
+def overlap(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def inside(ink_box, box, pad, where):
+    x, y, w, h = box
+    ix0, iy0, ix1, iy1 = ink_box
     if ix0 < x + pad or iy0 < y + pad or ix1 > x + w - pad or iy1 > y + h - pad:
-        fail("%s ink %s outside %s pad %d" % (where, ink, box, pad))
+        fail("%s ink %s outside %s pad %d" % (where, ink_box, box, pad))
 
 
-def centers(ink, box, where):
+def check_line(where, box, t, pad=PAD):
     x, y, w, h = box
-    ix0, iy0, ix1, iy1 = ink
-    if abs((ix0 + ix1) - (2 * x + w)) > 2:
-        fail("%s horizontal center off: ink %s box %s" % (where, ink, box))
-    if abs((iy0 + iy1) - (2 * y + h)) > 2:
-        fail("%s vertical center off: ink %s box %s" % (where, ink, box))
+    cap = cap_box(t)
+    if abs((cap[0] + cap[2]) - (2 * x + w)) > 2:
+        fail("%s %r horizontal center off: cap %s box %s" % (where, t.text, cap, box))
+    inside(cap, box, pad, "%s %r advance" % (where, t.text))
+    inside(ink(t), box, pad, "%s %r glyphs" % (where, t.text))
 
 
-def check_centered(where, box, text, scale=1, pad=PAD):
-    tw = advance(text, scale)
-    cap_h = CAP * scale
+def check_stack(where, box, lines, pad=PAD):
+    """Lines drawn in one box: each centered across it, together centered down it."""
+    if not lines:
+        fail("%s shows no label" % where)
+        return
+    for t in lines:
+        check_line(where, box, t, pad)
     x, y, w, h = box
-    top = ink_top(y, h, scale)
-    left = x + (w - tw) // 2
-    # Advance box is what textWidth centers. Ink is measured too.
-    inside((left, top, left + tw, top + cap_h), box, pad, where + " advance")
-    centers((left, top, left + tw, top + cap_h), box, where)
-    gx0, gy0, gx1, gy1 = glyph_box(text, scale)
-    inside((left + gx0, top + gy0, left + gx1, top + gy1), box, pad, where + " glyphs")
+    top = min(t.y for t in lines)
+    bottom = max(t.y + CAP * t.scale for t in lines)
+    if abs((top + bottom) - (2 * y + h)) > 1:
+        fail("%s vertical center off: caps %d..%d box %s" % (where, top, bottom, box))
 
 
-def check_left(where, x, row_y, row_h, text, right, scale=1, pad=PAD):
-    top = ink_top(row_y, row_h, scale)
-    tw = advance(text, scale)
-    cap_h = CAP * scale
-    if x < pad:
-        fail("%s left pad %s" % (where, x))
-    if x + tw > right - pad:
-        fail("%s overflows right (%d > %d): %r" % (where, x + tw, right - pad, text))
-    if top < row_y or top + cap_h > row_y + row_h:
-        fail("%s cap misses its row" % where)
-    gx0, gy0, gx1, gy1 = glyph_box(text, scale)
-    if top + gy1 > row_y + row_h:
-        fail("%s measured glyphs leave the row: %r" % (where, text))
+def check_strays(where, items, boxes):
+    for t in outside(items, boxes):
+        fail("%s %r at %d,%d is outside every box" % (where, t.text, t.x, t.y))
 
 
-def status_for(name):
-    # Longest clock the status bar can show: 2-digit day, 2-digit hour.
-    when = "SEP 30 12:59 PM"
-    bar_x, bar_w = 48, 46
-    num_x = bar_x + bar_w + 4
-    number = "100"
-    name_x = 320 - 4 - advance(name)
-    when_x = name_x - 6 - advance(when)
-    text_y = ink_top(0, 20, 1)
-    return text_y, num_x, number, when_x, when, name_x
+def check_status(bars):
+    for bar in bars:
+        box = tuple(bar["rect"])
+        x, y, w, h = box
+        row = sorted(texts(bar["texts"]), key=lambda t: t.x)
+        shown = [t.text for t in row]
+        for want in (bar["when"], bar["name"]):
+            if want not in shown:
+                fail("status for %s does not show %r: %s" % (bar["name"], want, shown))
+        if row[0].x < x + PAD:
+            fail("status %r left pad %d" % (row[0].text, row[0].x - x))
+        if row[-1].x + advance(row[-1]) > x + w - PAD:
+            fail("status %r overflows right" % row[-1].text)
+        for left, right in zip(row, row[1:]):
+            if right.x - (left.x + advance(left)) < STATUS_GAP:
+                fail("status for %s: %r runs into %r" % (bar["name"], left.text, right.text))
+        for t in row:
+            if t.y != y + (h - CAP * t.scale) // 2:
+                fail("status %r cap top %d is not centered in the bar" % (t.text, t.y))
+            inside(ink(t), box, 0, "status %r glyphs" % t.text)
 
 
-TILE_GAP = 4
-TILE_TOP = 20 + PANEL + 22
-WORK_TILE = (128, 44)
-TOOL_TILE = (84, 38)
-MIN_TARGET_H = 36
+def check_bar(bar, slices):
+    boxes = [inset(tuple(r), slices["button"]) for r in bar["buttons"]]
+    for key in ("texts", "open_texts"):
+        shown = texts(bar[key])
+        for box in boxes:
+            check_stack("bottom button", box, texts_in(shown, box))
+        check_strays("bottom bar", shown, boxes)
 
 
-def log_tiles():
-    left = 16 + PANEL + TILE_GAP
-    tiles = []
-    for i in range(4):
-        col, row = i % 2, i // 2
-        tiles.append((left + col * (WORK_TILE[0] + TILE_GAP), TILE_TOP + row * (WORK_TILE[1] + TILE_GAP)) + WORK_TILE)
-    for i in range(3):
-        tiles.append((left + i * (TOOL_TILE[0] + TILE_GAP), TILE_TOP + 2 * (WORK_TILE[1] + TILE_GAP)) + TOOL_TILE)
-    return tiles
-
-
-def check_log_sheet(name):
-    inner_left = 16 + PANEL
-    inner_top = 20 + PANEL
-    inner_right = 16 + 288 - PANEL
-    inner_bottom = 20 + 180 - PANEL
-    tiles = log_tiles()
-
+def check_tile_spacing(inner, tiles):
+    ix, iy, iw, ih = inner
     rows = {}
-    for x, y, w, h in tiles:
-        rows.setdefault(y, []).append((x, w, h))
-        if h < MIN_TARGET_H:
-            fail("log tile at %d,%d is %dpx tall, under %dpx" % (x, y, h, MIN_TARGET_H))
-    for y, row in rows.items():
+    for r in tiles:
+        rows.setdefault(r[1], []).append(r)
+    gaps = []
+    for y, row in sorted(rows.items()):
         row.sort()
-        if row[0][0] - inner_left != TILE_GAP or inner_right - (row[-1][0] + row[-1][1]) != TILE_GAP:
-            fail("log tile row at %d is not %dpx inside the border" % (y, TILE_GAP))
-        gaps = {row[i + 1][0] - (row[i][0] + row[i][1]) for i in range(len(row) - 1)}
-        if gaps != {TILE_GAP}:
-            fail("log tile row at %d has gaps %s" % (y, sorted(gaps)))
-        if len({h for _x, _w, h in row}) != 1:
+        if len({r[3] for r in row}) != 1:
             fail("log tile row at %d mixes heights" % y)
+        gaps.append(("left of row %d" % y, row[0][0] - ix))
+        gaps += [("in row %d" % y, b[0] - (a[0] + a[2])) for a, b in zip(row, row[1:])]
+        gaps.append(("right of row %d" % y, ix + iw - (row[-1][0] + row[-1][2])))
     tops = sorted(rows)
-    for upper, lower in zip(tops, tops[1:]):
-        if lower - (upper + rows[upper][0][2]) != TILE_GAP:
-            fail("log tile rows at %d and %d are not %dpx apart" % (upper, lower, TILE_GAP))
-    last = tops[-1]
-    if inner_bottom - (last + rows[last][0][2]) != TILE_GAP:
-        fail("log tiles are not %dpx above the border" % TILE_GAP)
+    gaps += [("under row %d" % a, b - (a + rows[a][0][3])) for a, b in zip(tops, tops[1:])]
+    gaps.append(("under the last row", iy + ih - (tops[-1] + rows[tops[-1]][0][3])))
+    sizes = [px for _where, px in gaps]
+    common = max(set(sizes), key=sizes.count)
+    for where, px in gaps:
+        if px != common:
+            fail("log tile gap %s is %dpx, the rest are %dpx" % (where, px, common))
+    if common < MIN_TILE_GAP:
+        fail("log tiles are %dpx apart, under %dpx" % (common, MIN_TILE_GAP))
 
-    works = ("WARM-UP", "TRAINING", "ENDURANCE", "REST")
-    for (x, y, w, h), label in zip(tiles[:4], works):
-        inner = (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN)
-        stack = 2 * CAP + 5
-        top = y + (h - stack) // 2
-        if abs((top - y) - (y + h - (top + stack))) > 1:
-            fail("%s %s tile stack is not centered" % (name, label))
-        for text, line in ((label, top), ("+10", top + CAP + 5)):
-            check_centered("%s tile %s" % (name, text), (inner[0], line, inner[2], CAP), text, pad=0)
-            left = inner[0] + (inner[2] - advance(text)) // 2
-            gx0, gy0, gx1, gy1 = glyph_box(text)
-            inside((left + gx0, line + gy0, left + gx1, line + gy1), inner, PAD, "%s tile %s" % (name, text))
-    for (x, y, w, h), label in zip(tiles[4:], ("SESSION", "CLIMBER", "CLOCK")):
-        check_centered("%s tile %s" % (name, label), (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN), label)
 
-    band = (inner_left, inner_top, inner_right - inner_left, TILE_TOP - inner_top)
-    title_x, title_y = 34, inner_top + 3
-    gx0, gy0, gx1, gy1 = glyph_box("LOG", 2)
-    title = (title_x + gx0, title_y + gy0, title_x + gx1, title_y + gy1)
+def check_log(log, panel, slices):
+    inner = inset(panel, slices["panel"])
+    shown = texts(log["texts"])
+    tiles = [tuple(tile["rect"]) for tile in log["tiles"]]
+    check_tile_spacing(inner, tiles)
+    faces = []
+    for tile, rect in zip(log["tiles"], tiles):
+        face = inset(rect, slices["button"])
+        lines = texts_in(shown, face)
+        if not lines or lines[0].text != tile["label"]:
+            fail("log tile %s shows %s" % (tile["label"], [t.text for t in lines]))
+        check_stack("log tile " + tile["label"], face, lines)
+        faces.append(face)
+
+    tiles_top = min(r[1] for r in tiles)
+    band = (inner[0], inner[1], inner[2], tiles_top - inner[1])
+    loose = outside(shown, faces)
+    titles = [t for t in loose if t.scale > 1]
+    totals = [t for t in loose if t.scale == 1]
+    if len(titles) != 1 or len(totals) != 1:
+        fail("log band shows %s, not one title and one total" % [t.text for t in loose])
+        return
+    title = ink(titles[0])
     inside(title, band, PAD, "log title")
-    if TILE_TOP - (title[3] + 1) < 3:
-        fail("log title is closer than 3px to the tiles (%dpx)" % (TILE_TOP - title[3] - 1))
-    total = "TODAY +40/40"
-    total_top = ink_top(title_y, 14)
-    total_left = inner_right - 8 - advance(total)
-    if total_left - title[2] < 8:
-        fail("TODAY total is closer than 8px to the log title")
-    if abs((2 * total_top + CAP) - (title[1] + title[3])) > 2:
+    if tiles_top - (title[3] + SHADOW) < TITLE_GAP:
+        fail("log title is closer than %dpx to the tiles (%dpx)" % (TITLE_GAP, tiles_top - title[3] - SHADOW))
+    total = totals[0]
+    if total.x - title[2] < TOTAL_GAP:
+        fail("TODAY total is closer than %dpx to the log title" % TOTAL_GAP)
+    if abs((2 * total.y + CAP) - (title[1] + title[3])) > 2:
         fail("TODAY total is not centered on the log title")
-    gx0, gy0, gx1, gy1 = glyph_box(total)
-    inside((total_left + gx0, total_top + gy0, total_left + gx1, total_top + gy1), band, PAD, "TODAY total")
+    inside(ink(total), band, PAD, "TODAY total")
 
 
-UNDO_CHIP = (252, 24, 64, 36)
-UNDO_LINE_W = 36
+def check_undo(undo, scene, slices):
+    chip = tuple(undo["chip"])
+    inner = inset(chip, slices["button"])
+    shown = texts(undo["texts"])
+    labels = texts_in(shown, inner)
+    check_strays("UNDO chip", shown, [inner])
+    if len(labels) != 1:
+        fail("UNDO chip shows %s" % [t.text for t in shown])
+        return
+    check_line("UNDO chip label", inner, labels[0])
+    lx, ly, lw, lh = undo["line"]
+    if ly - (ink(labels[0])[3] + SHADOW) < LINE_GAP:
+        fail("UNDO chip line is closer than %dpx to its label" % LINE_GAP)
+    inside((lx, ly, lx + lw, ly + lh), inner, PAD, "UNDO chip line")
+    sx, sy, sw, sh = scene
+    if chip[0] + chip[2] > sx + sw - CHIP_MARGIN or chip[1] < sy + CHIP_MARGIN:
+        fail("UNDO chip is not %dpx inside the scene's top right" % CHIP_MARGIN)
 
 
-def check_undo_chip():
-    x, y, w, h = UNDO_CHIP
-    inner = (x + BTN, y + BTN, w - 2 * BTN, h - 2 * BTN)
-    label_top = y + BTN + 4
-    line_top = label_top + CAP + 4
-    check_centered("UNDO chip label", (inner[0], label_top, inner[2], CAP), "UNDO", pad=0)
-    left = inner[0] + (inner[2] - advance("UNDO")) // 2
-    gx0, gy0, gx1, gy1 = glyph_box("UNDO")
-    inside((left + gx0, label_top + gy0, left + gx1, label_top + gy1), inner, PAD, "UNDO chip label")
-    if line_top - (label_top + gy1 + 1) < 3:
-        fail("UNDO chip line is closer than 3px to its label")
-    line_x = x + (w - UNDO_LINE_W) // 2
-    inside((line_x, line_top, line_x + UNDO_LINE_W, line_top + 2), inner, PAD, "UNDO chip line")
-    if UNDO_CHIP[0] + UNDO_CHIP[2] > 320 - 4 or UNDO_CHIP[1] < 20 + 4:
-        fail("UNDO chip is not 4px inside the scene's top right")
+def check_summary(summary, panel, slices):
+    inner = inset(panel, slices["panel"])
+    shown = texts(summary["texts"])
+    foot = tuple(summary["foot"])
+    footers = texts_in(shown, foot)
+    dates = texts_in(shown, tuple(summary["date"]))
+    if len(footers) != 1 or len(dates) != 1:
+        fail("summary footer %s and date %s" % ([t.text for t in footers], [t.text for t in dates]))
+        return
+    footer, date = footers[0], dates[0]
+    rows = {}
+    for t in shown:
+        if t in (footer, date):
+            continue
+        if t.scale > 1:
+            inside(ink(t), inner, PAD, "summary title %r" % t.text)
+        else:
+            rows.setdefault(t.y, []).append(t)
 
+    tops = sorted(rows)
+    pitches = {b - a for a, b in zip(tops, tops[1:])}
+    if len(pitches) != 1:
+        fail("summary rows are not evenly spaced: tops %s" % tops)
+        return
+    pitch = pitches.pop()
+    lefts, edges = set(), set()
+    for top in tops:
+        row = sorted(rows[top], key=lambda t: t.x)
+        if len(row) != 2:
+            fail("summary row at %d shows %s" % (top, [t.text for t in row]))
+            continue
+        label, value = row
+        lefts.add(label.x)
+        edges.add(value.x + advance(value))
+        if value.x - (label.x + advance(label)) < VALUE_GAP:
+            fail("summary %s runs into its value" % label.text)
+        row_top = top - (pitch - CAP) // 2
+        for t in row:
+            _x0, y0, _x1, y1 = ink(t)
+            if y0 < row_top or y1 > row_top + pitch:
+                fail("summary %r glyphs leave the row" % t.text)
+    if len(lefts) != 1 or min(lefts) < inner[0] + PAD:
+        fail("summary labels are not one column inside the border: %s" % sorted(lefts))
+    if len(edges) != 1 or max(edges) > inner[0] + inner[2] - PAD:
+        fail("summary values are not one column inside the border: %s" % sorted(edges))
 
-def check_targets():
-    targets = {
-        "UNDO chip": UNDO_CHIP[3],
-        "bottom buttons": 240 - 200,
-        "clock + and -": 40,
-        "clock SAVE and CANCEL": 180 - 2 * PANEL - 3 * 40,
-        "cave climbers": 192 + 23 - 100,
-        "cave BACK": 40,
-        "note BACK and CONFIRM": 24 + 2 * 8,
-    }
-    for x, y, w, h in log_tiles():
-        targets["log tile at %d,%d" % (x, y)] = h
-    for what, h in targets.items():
-        if h < MIN_TARGET_H:
-            fail("%s touch target is %dpx tall, under %dpx" % (what, h, MIN_TARGET_H))
-
-
-def check_character(name):
-    text_y, num_x, number, when_x, when, name_x = status_for(name)
-    check_left("status HAPPY", 4, 0, 20, "HAPPY", 48)
-    check_left("status number", num_x, 0, 20, number, when_x - 2, pad=0)
-    check_left("status clock", when_x, 0, 20, when, name_x - 2, pad=0)
-    check_left("status name", name_x, 0, 20, name, 320)
-    if text_y != 6:
-        fail("status cap top moved: %s" % text_y)
-    if when_x <= num_x + advance(number):
-        fail("%s status clock overlaps the happiness number" % name)
-
-    labels = ("ATTEMPT", "LOG", "SEND")
-    for i, label in enumerate(labels):
-        x = 4 + i * 106
-        w = 100
-        box = (x + BTN, 204 + BTN, w - 2 * BTN, 32 - 2 * BTN)
-        check_centered("%s %s" % (name, label), box, label)
-        if i == 1:
-            check_centered("%s CLOSE" % name, box, "CLOSE")
-
-    check_log_sheet(name)
-    inner_right = 16 + 288 - PANEL
-
-    # Summary values share one right edge, 24px inside the inner border.
-    value_right = inner_right - 24
-    labels = ("Attempts", "Sends", "Warm-ups", "Training", "Endurance", "Rest")
-    pitch = 14
-    edges = []
-    for i, label in enumerate(labels):
-        row_y = 50 + i * pitch
-        check_left("summary %s" % label, 34, row_y, pitch, label, value_right - 8)
-        number = "999"
-        left = value_right - advance(number)
-        check_left("summary %s value" % label, left, row_y, pitch, number, value_right + 1, pad=0)
-        edges.append(left + advance(number))
-        if left < 34 + advance(label) + 8:
-            fail("summary %s runs into its value" % label)
-    today_y = 50 + 6 * pitch
-    check_left("summary today", 34, today_y, pitch, "Today", value_right - 8)
-    gained = "+40"
-    gained_left = value_right - advance(gained)
-    check_left("summary gained", gained_left, today_y, pitch, gained, value_right + 1, pad=0)
-    edges.append(gained_left + advance(gained))
-    if len(set(edges)) != 1 or edges[0] != value_right:
-        fail("summary values are not one column at %d: %s" % (value_right, edges))
-    date_top = 178 - 20
-    check_left("summary date", 34, date_top, 8, "SEP 30 2099  12:59 PM", inner_right, pad=0)
-    close = "Tap to close"
-    close_left = 26 + (268 - advance(close)) // 2
-    # Height 8 so the p descender still counts as inside the line.
-    check_centered("summary close", (26, 178, 268, CELL), close, pad=0)
-    if close_left < 26 + PAD:
-        fail("Tap to close is not inside the panel")
-    # Cap bottoms are 7px below the ink top. The footer needs a clear gap.
-    if 178 - (date_top + CAP) < 6:
-        fail("Tap to close is closer than 6px under the date")
-    if 178 + CELL > 190:
+    inside(ink(date), inner, PAD, "summary date")
+    # One 8px line, so a descender still counts as inside it.
+    check_stack("summary footer", (foot[0], foot[1], foot[2], CELL), [footer], pad=0)
+    if footer.x < foot[0] + PAD:
+        fail("%s is not inside the panel" % footer.text)
+    if footer.y - (date.y + CAP) < FOOT_GAP:
+        fail("%s is closer than %dpx under the date" % (footer.text, FOOT_GAP))
+    if footer.y + CELL > inner[1] + inner[3]:
         fail("summary footer descender hits the border")
 
-    # Clock. Date on the left, time on the right. Worst values.
-    fields = (
-        ("HOUR", "12"),
-        ("MIN", "59"),
-        ("AM/PM", "PM"),
-        ("MONTH", "SEP"),
-        ("DAY", "30"),
-        ("YEAR", "2099"),
-    )
-    for i, (label, value) in enumerate(fields):
-        col = 1 if i < 3 else 0
-        row = i % 3
-        cx = 16 + 10 + col * (130 + 8)
-        cy = 20 + 10 + row * 40
-        zone = (cx + 40, cy + 11, 50, CAP)
-        check_centered("clock %s" % label, zone, label, pad=0)
-        if (50 - advance(label)) // 2 < PAD:
-            fail("clock %s is tight between the buttons" % label)
-        value_box = (cx + 40, cy + 22, 50, CAP)
-        check_centered("clock %s" % value, value_box, value, pad=0)
-        if cy + 11 < cy + PAD or cy + 29 > cy + 40 - PAD:
-            fail("clock stack is tight in the row")
-        for side, mark in ((cx, "-"), (cx + 90, "+")):
-            box = (side + BTN, cy + BTN, 40 - 2 * BTN, 40 - 2 * BTN)
-            check_centered("clock %s" % mark, box, mark)
-    cancel = (26 + BTN, 150 + BTN, 130 - 2 * BTN, 40 - 2 * BTN)
-    save = (164 + BTN, 150 + BTN, 130 - 2 * BTN, 40 - 2 * BTN)
-    check_centered("clock CANCEL", cancel, "CANCEL")
-    check_centered("clock SAVE", save, "SAVE")
+
+def check_clock(clock, slices):
+    shown = texts(clock["texts"])
+    boxes = []
+    for field in clock["fields"]:
+        minus, plus = tuple(field["minus"]), tuple(field["plus"])
+        zone = (minus[0] + minus[2], minus[1], plus[0] - minus[0] - minus[2], minus[3])
+        lines = texts_in(shown, zone)
+        if len(lines) != 2 or lines[0].text != field["label"]:
+            fail("clock %s field shows %s" % (field["label"], [t.text for t in lines]))
+        check_stack("clock " + field["label"], zone, lines)
+        boxes.append(zone)
+        for button in (minus, plus):
+            face = inset(button, slices["button"])
+            check_stack("clock %s button" % field["label"], face, texts_in(shown, face))
+            boxes.append(face)
+    for button in clock["buttons"]:
+        face = inset(tuple(button), slices["button"])
+        check_stack("clock button", face, texts_in(shown, face))
+        boxes.append(face)
+    check_strays("clock", shown, boxes)
 
 
-def check_select():
-    title = (70 + LIME, 6 + LIME, 180 - 2 * LIME, 23 - 2 * LIME)
-    check_centered("select title", title, "CHOOSE CLIMBER")
-    back = (4 + LIME, 6 + LIME, 60 - 2 * LIME, 23 - 2 * LIME)
-    check_centered("cave BACK", back, "BACK")
-    if 4 + 60 > 70:
-        fail("cave BACK overlaps the title")
-    for plate, center in zip(PLATES, (40, 120, 200, 280)):
-        x = center - 35
-        box = (x + LIME, 192 + LIME, 70 - 2 * LIME, 23 - 2 * LIME)
-        check_centered("plate %s" % plate, box, plate)
-    inner_x, inner_w = 35, 249
-    panel = (35, 33, 249, 175)
-    for name, kind in zip(PLATES, KINDS):
-        # Names sit in the open panel, centered on its inner width.
-        check_centered(name, (inner_x, 126, inner_w, CAP), name, pad=0)
-        check_centered(kind, (inner_x, 138, inner_w, CAP), kind, pad=0)
-        for text, top in ((name, 126), (kind, 138)):
-            left = inner_x + (inner_w - advance(text)) // 2
-            inside((left, top, left + advance(text), top + CAP), panel, PAD, text)
-    blurbs = {
-        "dusty": ("Jams fists in desert", "cracks, naps on sandstone."),
-        "kip": ("Granite nerves, cloven", "hooves. Tops Half Dome."),
-        "craggy": ("A rock who climbs rocks.", "Falls a lot, bounces back."),
-        "momo": ("Swings tufa to tufa,", "hangs upside down to show off."),
-    }
-    limit = inner_w - 6
-    for key, lines in blurbs.items():
-        y = 154
-        for line in lines:
-            if advance(line) > limit:
-                fail("%s blurb overflows: %r" % (key, line))
-            left = (30 + 259 // 2) - advance(line) // 2
-            check_left("blurb %s" % key, left, y, CELL, line, inner_x + inner_w, pad=3)
-            y += 11
-    for label, x in (("BACK", 44), ("CONFIRM", 172)):
-        box = (x + LIME, 181 + LIME, 104 - 2 * LIME, 24 - 2 * LIME)
-        check_centered(label, box, label)
+def check_cave(cave, slices):
+    shown = texts(cave["texts"])
+    controls = [("cave title", tuple(cave["title"]), None), ("cave BACK", tuple(cave["back"]), None)]
+    controls += [("plate " + p["label"], tuple(p["rect"]), p["label"]) for p in cave["plates"]]
+    faces = []
+    for where, rect, label in controls:
+        face = inset(rect, slices["lime"])
+        lines = texts_in(shown, face)
+        if label and [t.text for t in lines] != [label]:
+            fail("%s shows %s" % (where, [t.text for t in lines]))
+        check_stack(where, face, lines)
+        faces.append(face)
+    check_strays("cave", shown, faces)
+    for (a_name, a, _), (b_name, b, _) in combinations(controls, 2):
+        if overlap(a, b):
+            fail("%s overlaps %s" % (a_name, b_name))
+
+
+def check_note(notes, slices):
+    for note in notes:
+        shown = texts(note["texts"])
+        faces = [inset(tuple(r), slices["lime"]) for r in note["buttons"]]
+        for face in faces:
+            check_stack("note %s button" % note["name"], face, texts_in(shown, face))
+        lines = outside(shown, faces)
+        want = [note["name"], note["kind"]] + note["blurb"]
+        if [t.text for t in lines] != want:
+            fail("note for %s shows %s, not %s unwrapped" % (note["name"], [t.text for t in lines], want))
+        cx, _cy, cw, _ch = note["climber"]
+        for t in lines:
+            if abs((2 * t.x + advance(t)) - (2 * cx + cw)) > 2:
+                fail("note %r is not centered under the climber" % t.text)
+
+
+def check_touch(areas):
+    for area in areas:
+        h = area["rect"][3]
+        if h < MIN_TARGET_H:
+            fail("%s touch target is %dpx tall, under %dpx" % (area["name"], h, MIN_TARGET_H))
 
 
 def main():
-    for name in NAMES:
-        check_character(name)
-    check_select()
-    check_undo_chip()
-    check_targets()
+    layout = load_layout()
+    slices = layout["slices"]
+    panel = tuple(layout["panel"])
+    check_status(layout["status"])
+    check_bar(layout["bar"], slices)
+    check_log(layout["log"], panel, slices)
+    check_undo(layout["undo"], tuple(layout["scene"]), slices)
+    check_summary(layout["summary"], panel, slices)
+    check_clock(layout["clock"], slices)
+    check_cave(layout["cave"], slices)
+    check_note(layout["note"], slices)
+    check_touch(layout["touch"])
     if failures:
         print("text layout: %d problem(s)" % len(failures))
         for item in failures:
             print(" -", item)
         return 1
-    print("text layout ok (%d climbers, caps centered, %dpx padding)" % (len(NAMES), PAD))
+    print("text layout ok (%d climbers, caps centered, %dpx padding)" % (len(layout["status"]), PAD))
     return 0
 
 
