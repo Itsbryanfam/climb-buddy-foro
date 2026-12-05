@@ -42,7 +42,7 @@ void traceBoot(const void *canvasPixels) {
   traceLine("boot board=%s heap=%u psram=%u psram_free=%u canvas=%s stack=%u", ARDUINO_BOARD,
             (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getPsramSize(), (unsigned)ESP.getFreePsram(),
             esp_ptr_external_ram(canvasPixels) ? "psram" : "ram", (unsigned)getArduinoLoopTaskStackSize());
-  traceSecond = {millis()};
+  traceSecond.since = millis();
 }
 
 void traceLoop() {
@@ -56,7 +56,8 @@ void traceLoop() {
   traceLine("sec paints=%u rects=%u px=%u slowest_us=%u loop_us=%u heap=%u stack_free=%u", (unsigned)s.paints,
             (unsigned)s.rects, (unsigned)s.pixels, (unsigned)s.slowestUs, (unsigned)(ms * 1000 / s.loops),
             (unsigned)ESP.getFreeHeap(), (unsigned)uxTaskGetStackHighWaterMark(NULL));
-  s = {millis()};
+  s = {};
+  s.since = millis();
 }
 
 void tracePaintStart() {
