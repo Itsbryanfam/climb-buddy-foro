@@ -28,6 +28,9 @@ const int kWorkTileW = 128;
 const int kWorkTileH = 44;
 const int kToolTileW = 84;
 const int kToolTileH = 38;
+// Set-clock screen. Six fields in two columns, each with a 40px - and +.
+// Left column is the date (month, day, year). Right column is the time
+// (hour, minute, AM/PM). SAVE sits under them.
 const int kClockRows = 3;
 const int kClockBtn = 40;
 const int kClockGap = 8;
