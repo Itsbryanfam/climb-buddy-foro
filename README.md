@@ -78,6 +78,8 @@ The top bar says **HAPPY**, then a meter and the number (0 to 100). The meter is
 
 Every button and tile darkens the moment you touch it and acts when you lift your finger. Slide off before lifting to cancel.
 
+The three circles printed on the bezel below the screen work as ATTEMPT, LOG, and SEND. A press on them that lasts past half a second does nothing, so a thumb resting there while you hold the board never presses anything. When a second finger touches, it takes over: its tap works, and the first finger does nothing when it lifts. The touch chip reads two fingers side by side on the same row as one touch, so keep them on different rows.
+
 - Tap **ATTEMPT** to log an attempt. Happiness goes up by 2.
 - Tap **SEND** to log a send. Happiness goes up by 10. The climber climbs, cheers, then comes back.
 - Tap **LOG** to open the log sheet. Its four big tiles are warm-up (+3), training (+5), endurance (+5), and rest (+4). Anything you log, including rest, protects that day from the daily drop. Under them, **SESSION** shows this session's counts and the happiness gained today. Tap the summary to close it. The session counts reset. The daily totals stay saved. **CLIMBER** opens the cave. **CLOCK** opens the time screen filled in with the clock's current time. **TODAY +N/40** at the top right is today's happiness from logging, and it turns gold at the cap. While the sheet is open the middle button reads **CLOSE**, and ATTEMPT and SEND are dimmed and do nothing. Under the summary and the clock all three are dimmed.
