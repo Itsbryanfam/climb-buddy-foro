@@ -823,6 +823,13 @@ namespace fuzz
     check("pop-expires", paintedAt() - popAt < kPopMs || popStart.kind == kPopNone, [&] {
       return str("pop kind %d from %u ms still set at the frame painted at %u ms", popStart.kind, popAt, paintedAt());
     });
+    check("level-up-expires", !gLevelUp.on || !levelUpOver(paintedAt()), [&] {
+      return str("a level-up to stage %d from %u ms still set at the frame painted at %u ms", gLevelUp.to, gLevelUp.at, paintedAt());
+    });
+    // Undo takes a level-up back with the stage, and leaving the climber ends it.
+    check("level-up-matches-stage", !gLevelUp.on || (kGrowth && gLevelUp.from < gLevelUp.to && gLevelUp.to == now.growth.stage), [&] {
+      return str("a level-up from stage %d to %d is set while the climber is at stage %d", gLevelUp.from, gLevelUp.to, now.growth.stage);
+    });
 
     if (shown.screen != Screen::Play) { return; }
     check("cancel-dimmed", shown.play.overlay.kind != kOverlayClock || shown.play.overlay.clock.neverSet == needClock,
@@ -839,6 +846,25 @@ namespace fuzz
     check("pop-in-scene", inside(pop, kSceneRect), [&] {
       return str("pop kind %d %s, scene %s", shown.play.pop.kind, rectText(pop).c_str(), rectText(kSceneRect).c_str());
     });
+    // The old gear stays on until the banner pops up.
+    int wearing = levelUpWaiting(paintedAt()) ? gLevelUp.from : now.growth.stage;
+    check("gear-matches-stage", shown.play.gear == gearFor(characterIndex, wearing), [&] {
+      return str("%s at stage %d wears gear %p, want stage %d's", kCharacters[characterIndex].name, now.growth.stage, (const void *)shown.play.gear, wearing);
+    });
+    const LevelUp &banner = shown.play.levelUp;
+    bool showing = gLevelUp.on && !levelUpWaiting(paintedAt()) && !levelUpOver(paintedAt());
+    check("level-up-shown", banner.on == showing && (!banner.on || banner.stage == now.growth.stage), [&] {
+      return str("banner %s for stage %d at the frame painted at %u ms, level-up %d from %u ms to stage %d, climber at stage %d",
+                 banner.on ? "shown" : "hidden", banner.stage, paintedAt(), gLevelUp.on, gLevelUp.at, gLevelUp.to, now.growth.stage);
+    });
+  }
+
+  // How often a run reaches growth's and stats' rules.
+  void tallyProgress(const Pet &b, const Pet &a)
+  {
+    if (a.growth.stage > b.growth.stage) { current.tally["level-ups"] += 1; }
+    if (b.stats.streak > 0 && a.stats.streak == 0) { current.tally["streaks-ended"] += 1; }
+    if (b.stats.weekStartYmd != 0 && a.stats.weekStartYmd != b.stats.weekStartYmd) { current.tally["weeks-turned"] += 1; }
   }
 
   const char *checkPetChange(const Pet &b, const Pet &a, uint32_t startMs)
@@ -872,6 +898,11 @@ namespace fuzz
       const Pop &pop = shown.play.pop;
       check("log-pop", pop.kind == (got > 0 ? kPopPoints : kPopMax) && pop.points == got,
             [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
+      bool raises = want.growth.stage > rolled.growth.stage;
+      check("level-up-starts", !raises || (gLevelUp.on && gLevelUp.from == rolled.growth.stage && gLevelUp.to == want.growth.stage), [&] {
+        return str("a log that took stage %d to %d left level-up %d from %d to %d", rolled.growth.stage, want.growth.stage, gLevelUp.on,
+                   gLevelUp.from, gLevelUp.to);
+      });
       if (!same(rolled, b)) { current.tally["logs-that-roll"] += 1; }
       if (got == 0) { current.tally["maxes"] += 1; }
       else if (got < std::min(c.gain, kDailyCap - rolled.progress.gained)) { current.tally["gains-held-at-100"] += 1; }
@@ -911,6 +942,7 @@ namespace fuzz
     }
     check("documented-change", a.world.lastCallYmd == b.world.lastCallYmd,
           [&] { return str("the world's last call moved from %d to %d", b.world.lastCallYmd, a.world.lastCallYmd); });
+    tallyProgress(b.pets[slot], a.pets[slot]);
     if (!swap) { return checkPetChange(b.pets[slot], a.pets[slot], startMs); }
     int touchDay = rtcDay(startMs);
     int endDay = rtcDay(millis());
@@ -927,6 +959,10 @@ namespace fuzz
       return str("choosing %s turned their pet %s into %s, want it resumed on day %d", kCharacters[a.climber].name, describe(in).c_str(),
                  describe(now).c_str(), endDay);
     });
+    if (in.stats.streak > 0 && now.stats.streak == in.stats.streak && dayNumber(now.progress.ymd) - dayNumber(in.progress.ymd) > 1)
+    {
+      current.tally["streaks-kept-while-paused"] += 1;
+    }
     return "switches";
   }
 

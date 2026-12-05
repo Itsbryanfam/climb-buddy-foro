@@ -992,6 +992,8 @@ void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
   }
 }
 
+#include "gear.h"
+
 struct StatsSheet {
   bool backDown;
 };
@@ -1468,6 +1470,8 @@ struct PlayScene {
   Overlay overlay;
   Pop pop;
   Chip undo;
+  const GearArt *gear;
+  LevelUp levelUp;
 };
 
 struct Scene {
@@ -1733,6 +1737,7 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.actor.frame && meetsClip(canvas, actorRect(scene.actor))) {
     blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
+  drawGear(canvas, scene.actor, scene.gear);
   if (scene.dust.on) {
     drawDust(canvas, scene.dust, kCharacters[scene.who].shadowHalf);
   }
@@ -1751,6 +1756,7 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.pop.kind != kPopNone) {
     drawPop(canvas, scene.pop);
   }
+  drawLevelUp(canvas, scene.who, scene.levelUp, gearRect(scene.actor, scene.gear));
   if (scene.undo.on) {
     drawChip(canvas, scene.who, scene.undo);
   }
@@ -1798,7 +1804,8 @@ const int kStatusDamage = 1;
 const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
 const int kButtonDamage = kMovedDamage;
 const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
-    + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage;
+    + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage
+    + kGrowthDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -2009,6 +2016,12 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     }
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));
+    }
+    // Static, like paint()'s Damage, to keep it off the loop task's stack.
+    static Rect grown[kGrowthDamage];
+    int grownCount = growthRects(was.actor, was.gear, was.levelUp, now.actor, now.gear, now.levelUp, grown);
+    for (int i = 0; i < grownCount; i++) {
+      addSceneDamage(damage, now, grown[i]);
     }
     if (!sameChip(was.undo, now.undo)) {
       bool lineOnly = was.undo.on && now.undo.on && was.undo.pressed == now.undo.pressed;
