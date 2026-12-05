@@ -54,13 +54,13 @@ def sketch_dir(ref, work):
     return dest / "climb-buddy"
 
 
-def ui_version(sketch):
+def touch_layout(sketch):
     play = (sketch / "play.h").read_text()
-    return 1 if "const int kLogRowH = 17;" in play else 2
+    return "LOG_LIST" if "const int kLogRowH = 17;" in play else "LOG_TILES"
 
 
-def build(sketch, name, ui):
-    env = dict(os.environ, SIM_NAME=name, SIM_DEFS="-DCLIMB_BUDDY_UI=%d" % ui)
+def build(sketch, name, layout, defs=""):
+    env = dict(os.environ, SIM_NAME=name, SIM_DEFS="-DCLIMB_BUDDY_UI=CLIMB_BUDDY_UI_%s %s" % (layout, defs))
     subprocess.run([str(HERE / "build.sh"), str(sketch)], check=True, env=env, stdout=subprocess.DEVNULL)
     return HERE / "build" / name / "sim"
 
@@ -151,9 +151,9 @@ def run(args):
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as work:
         sketch = sketch_dir(args.ref, work)
-        ui = args.ui or ui_version(sketch)
+        layout = args.ui or touch_layout(sketch)
         name = "bench-" + re.sub(r"[^\w.-]", "_", args.ref or "worktree")
-        sim = build(sketch, name, ui)
+        sim = build(sketch, name, layout)
         cmd = [str(sim), "--out", str(out)]
         if args.video:
             cmd += ["--video", str(args.video)]
@@ -168,7 +168,7 @@ def run(args):
 
     labels = sorted({s["label"] for s in segments})
     summary = {
-        "meta": {"ref": args.ref or "worktree", "ui": ui, "scenarios": scenarios},
+        "meta": {"ref": args.ref or "worktree", "ui": layout, "scenarios": scenarios},
         "overall": summarize(frames, segments),
         "labels": {},
     }
@@ -230,12 +230,10 @@ def parity(args):
         sides = []
         for side, ref, defs in (("a", args.a, args.a_defs), ("b", args.b, args.b_defs)):
             sketch = sketch_dir(ref, Path(work) / side)
-            ui = args.ui or ui_version(sketch)
-            env = dict(os.environ, SIM_NAME="parity-" + side, SIM_DEFS="-DCLIMB_BUDDY_UI=%d %s" % (ui, defs or ""))
-            subprocess.run([str(HERE / "build.sh"), str(sketch)], check=True, env=env, stdout=subprocess.DEVNULL)
+            sim = build(sketch, "parity-" + side, args.ui or touch_layout(sketch), defs or "")
             out = Path(work) / ("out-" + side)
             out.mkdir()
-            sides.append(screen_frames_by_scenario(HERE / "build" / ("parity-" + side) / "sim", out))
+            sides.append(screen_frames_by_scenario(sim, out))
     a, b = sides
     instants = 0
     mismatches = []
@@ -273,7 +271,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ref", help="git commit whose climb-buddy/ sketch to measure")
     parser.add_argument("--out", default="sim-out", help="output folder (replaced)")
-    parser.add_argument("--ui", type=int, help="touch layout table in sim.cpp (default: detect)")
+    parser.add_argument("--ui", choices=("LOG_LIST", "LOG_TILES"), help="touch layout table in sim.cpp (default: detect)")
     parser.add_argument("--cpu", action="store_true", help="count instructions with callgrind")
     parser.add_argument("--video", type=int, help="also write GIFs at this frame rate")
     parser.add_argument("--tick-per-read", action="store_true",
