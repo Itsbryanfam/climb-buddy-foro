@@ -478,16 +478,37 @@ bool overSky(const uint16_t *backdrop, int x, int y) {
   return (c & 31) > (c >> 11) + kSkyBlueMargin;
 }
 
+const uint16_t *markSky(const Ambience &place, const uint16_t *backdrop) {
+  return place.behindRock ? backdrop : nullptr;
+}
+
+bool markShows(const Mark &mark, int col, int row, const uint16_t *sky) {
+  char c = mark.mask->rows[row][col];
+  return c != '.' && (!sky || overSky(sky, mark.x + col, mark.y + row));
+}
+
+Rect shownMarkRect(const Mark &mark, const uint16_t *sky) {
+  if (!mark.mask) {
+    return kNoRect;
+  }
+  for (int row = 0; row < mark.mask->h; row++) {
+    for (int col = 0; col < mark.mask->w; col++) {
+      if (markShows(mark, col, row, sky)) {
+        return markRect(mark);
+      }
+    }
+  }
+  return kNoRect;
+}
+
 void drawMark(M5Canvas &canvas, const Mark &mark, const uint16_t *sky) {
   for (int row = 0; row < mark.mask->h; row++) {
     for (int col = 0; col < mark.mask->w; col++) {
-      char c = mark.mask->rows[row][col];
-      int x = mark.x + col;
-      int y = mark.y + row;
-      if (c == '.' || (sky && !overSky(sky, x, y))) {
+      if (!markShows(mark, col, row, sky)) {
         continue;
       }
-      canvas.drawPixel(x, y, c == '#' ? mark.ink : mark.soft);
+      char c = mark.mask->rows[row][col];
+      canvas.drawPixel(mark.x + col, mark.y + row, c == '#' ? mark.ink : mark.soft);
     }
   }
 }
@@ -497,7 +518,7 @@ void drawAmbience(M5Canvas &canvas, int who, const uint16_t *backdrop, int t) {
   for (int i = 0; i < place.marks; i++) {
     Mark mark = place.mark(i, t);
     if (meetsClip(canvas, markRect(mark))) {
-      drawMark(canvas, mark, place.behindRock ? backdrop : nullptr);
+      drawMark(canvas, mark, markSky(place, backdrop));
     }
   }
 }
@@ -1764,7 +1785,7 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
         Mark before = ambienceMark(place, was.ambience, i);
         Mark after = ambienceMark(place, now.ambience, i);
         if (!sameMark(before, after)) {
-          addMoved(damage, now, markRect(before), markRect(after));
+          addMoved(damage, now, shownMarkRect(before, markSky(place, was.backdrop)), shownMarkRect(after, markSky(place, now.backdrop)));
         }
       }
     }
