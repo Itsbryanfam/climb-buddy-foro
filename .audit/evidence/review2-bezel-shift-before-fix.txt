@@ -1,0 +1,29 @@
+FAIL a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing
+  a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing step 8: expectText("HAPPY 50")
+    on screen at 1615 ms:
+      HAPPY 52 DEC 4 3:05 PM Kip
+      UNDO
+      +2
+      +2
+      ATTEMPT LOG SEND
+    dimmed:
+      +2 +2 +2
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=52 ymd=20261204 gained=2 prot=1 dA=1 dS=0 dW=0 dT=0 dE=0 dR=0 sA=1 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing/shots/a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing-fail.ppm
+FAIL a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing-newer-finger-first
+  a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing-newer-finger-first step 8: expectText("HAPPY 50")
+    on screen at 1615 ms:
+      HAPPY 52 DEC 4 3:05 PM Kip
+      UNDO
+      +2
+      +2
+      ATTEMPT LOG SEND
+    dimmed:
+      +2 +2 +2
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=52 ymd=20261204 gained=2 prot=1 dA=1 dS=0 dW=0 dT=0 dE=0 dR=0 sA=1 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing-newer-finger-first/shots/a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing-newer-finger-first-fail.ppm
+PASS a-long-press-on-a-bezel-circle-does-nothing
+PASS a-long-press-on-the-bezel-under-the-log-sheet-does-nothing
+4 cases: 2 passed, 2 failed

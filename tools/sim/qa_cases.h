@@ -267,6 +267,12 @@ std::vector<Scenario> qaCases(void)
       tap("clock.cancel"), wait(1500), expectText("MONTH HOUR"), expectText("4 01"), expectText("DEC 1"), expectDimmedText("CANCEL"),
       reboot(), wait(500), expectText("SAVE"), expectDimmedText("CANCEL"), expectText("4 00"), expectText("DEC 12"),
     }})},
+    {"a-long-press-on-a-bezel-circle-does-nothing", kip, {
+      wait(500), hold("bezel.left", 700), wait(300), expectText("HAPPY 50"), expectNvs("dA", 0), expectNoText("CHOOSE CLIMBER"),
+    }},
+    {"a-long-press-on-the-bezel-under-the-log-sheet-does-nothing", kip, join({{wait(500)}, openLog, {
+      hold("bezel.middle", 700), wait(300), expectText("CLOSE"), expectText("TODAY +0/40"),
+    }})},
     {"a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day", kip, {
       wait(500), setRtc(2085, 7, 19, 14, 22), drainClockBattery(), reboot(), wait(500),
       expectText("MONTH HOUR"), expectText("DEC 12"), expectText("4 00"), expectText("2026 PM"),
@@ -411,6 +417,10 @@ std::vector<Scenario> qaCases(void)
       wait(500), rest("bezel.left"), wait(2000), expectNoText("CHOOSE CLIMBER"), expectText("HAPPY 50"),
       tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"),
       wait(500), lift("bezel.left"), wait(300), expectText("HAPPY 60"), expectNvs("dS", 1), expectNvs("dA", 0),
+    }},
+    {"a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing", kip, {
+      wait(500), rest("bezel.left"), wait(200), nudge("bezel.left", 9, 0), wait(600), lift("bezel.left"), wait(300),
+      expectText("HAPPY 50"), expectNvs("dA", 0), expectNoText("CHOOSE CLIMBER"),
     }},
     {"a-hold-opens-the-cave-only-for-the-second-finger", kip, {
       wait(500), rest("bezel.left"), wait(300), rest("scene-right"), wait(300), expectNoText("CHOOSE CLIMBER"),
