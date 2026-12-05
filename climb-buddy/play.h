@@ -359,7 +359,7 @@ void confettiDots(int centerX, int feetY, int t, int xs[], int ys[]) {
   uint32_t rng = 3;
   for (int i = 0; i < kConfettiDots; i++) {
     rng = rng * 1664525u + 1013904223u;
-    int ang = (int)(rng % 140) - 160;
+    int ang = (int)(rng % 140) - 70;
     rng = rng * 1664525u + 1013904223u;
     int speed = 3 + (int)(rng % 3);
     xs[i] = centerX + (ang * speed * t) / (80 * kTickMs);
