@@ -2,6 +2,8 @@
 
 // Draws the climber on the painted background, the bars, the panels,
 // and the select screen. Where the climber stands comes from motion.h.
+// Each paint describes the screen as a Scene, compares it with the Scene
+// already on the panel, and redraws and sends only the rects that differ.
 
 #include <math.h>
 #include <M5Unified.h>
@@ -46,6 +48,49 @@ const int kClockGap = 8;
 const int kClockColW = 130;
 const int kClockSave = 13;
 const int kClockCancel = 14;
+
+struct Rect {
+  int x;
+  int y;
+  int w;
+  int h;
+};
+
+const Rect kNoRect = {0, 0, 0, 0};
+const Rect kWholeScreen = {0, 0, kScreenW, kScreenH};
+const Rect kStatusRect = {0, 0, kScreenW, kSceneTop};
+const Rect kSceneRect = {0, kSceneTop, kScreenW, kButtonY - kSceneTop};
+const Rect kButtonRect = {0, kButtonY, kScreenW, kScreenH - kButtonY};
+const Rect kPanelRect = {kPanelX, kPanelY, kPanelW, kPanelH};
+
+bool rectEmpty(const Rect &r) {
+  return r.w <= 0 || r.h <= 0;
+}
+
+Rect clipRect(const Rect &r, const Rect &to) {
+  int x0 = r.x > to.x ? r.x : to.x;
+  int y0 = r.y > to.y ? r.y : to.y;
+  int x1 = r.x + r.w < to.x + to.w ? r.x + r.w : to.x + to.w;
+  int y1 = r.y + r.h < to.y + to.h ? r.y + r.h : to.y + to.h;
+  if (x1 <= x0 || y1 <= y0) {
+    return kNoRect;
+  }
+  return {x0, y0, x1 - x0, y1 - y0};
+}
+
+Rect unionRect(const Rect &a, const Rect &b) {
+  if (rectEmpty(a)) {
+    return b;
+  }
+  if (rectEmpty(b)) {
+    return a;
+  }
+  int x0 = a.x < b.x ? a.x : b.x;
+  int y0 = a.y < b.y ? a.y : b.y;
+  int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w;
+  int y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+  return {x0, y0, x1 - x0, y1 - y0};
+}
 
 const char *kMonthNames[] = {
   "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -101,10 +146,36 @@ void blitSprite(M5Canvas &canvas, const uint16_t *pixels, int x, int y, bool fli
   canvas.endWrite();
 }
 
-void placeSprite(M5Canvas &canvas, const ArtFrame &frame, int centerX, int anchorY, bool flip, bool hang) {
+// A climber frame and the screen spot of its top-left corner. pixels is
+// null when there is no climber.
+struct Actor {
+  const uint16_t *pixels;
+  int x;
+  int y;
+  bool flip;
+};
+
+Actor placeActor(const ArtFrame &frame, int centerX, int anchorY, bool flip, bool hang) {
   int top = hang ? anchorY - frame.top : anchorY - kSpriteH;
-  blitSprite(canvas, frame.pixels, centerX - (kSpriteW / 2), kSceneTop + top, flip);
+  return {frame.pixels, centerX - (kSpriteW / 2), kSceneTop + top, flip};
 }
+
+Rect actorRect(const Actor &actor) {
+  if (!actor.pixels) {
+    return kNoRect;
+  }
+  return {actor.x, actor.y, kSpriteW, kSpriteH};
+}
+
+// A heart, confetti, rain, or a zzz, in screen coordinates. t is the
+// confetti frame, the rain tick, or the zzz bob. An effect that is off is
+// all zero, so it compares equal to any other effect that is off.
+struct Effect {
+  bool on;
+  int x;
+  int y;
+  int t;
+};
 
 void drawHeart(M5Canvas &canvas, int x, int y) {
   const char *rows[] = {".##.##.", "#######", ".#####.", "..###..", "...#..."};
@@ -118,27 +189,63 @@ void drawHeart(M5Canvas &canvas, int x, int y) {
   }
 }
 
+Rect heartRect(const Effect &heart) {
+  if (!heart.on) {
+    return kNoRect;
+  }
+  return {heart.x, heart.y, 7, 5};
+}
+
+const int kConfettiDots = 22;
+
+// Top-left corner of each 2x2 dot, in screen coordinates.
+void confettiDots(int centerX, int feetY, int tick, int xs[], int ys[]) {
+  uint32_t rng = 3;
+  for (int i = 0; i < kConfettiDots; i++) {
+    rng = rng * 1664525u + 1013904223u;
+    int ang = (int)(rng % 140) - 160;
+    rng = rng * 1664525u + 1013904223u;
+    int speed = 3 + (int)(rng % 3);
+    xs[i] = centerX + (ang * speed * tick) / 80;
+    ys[i] = kSceneTop + (feetY - 30) + ((ang > 0 ? ang : -ang) * speed * tick) / 220 + (tick * tick) / 5;
+  }
+}
+
 void drawConfetti(M5Canvas &canvas, int centerX, int feetY, int tick) {
   uint16_t colors[] = {
     rgb565(255, 214, 90), rgb565(255, 120, 140), rgb565(120, 210, 255),
     rgb565(150, 235, 130), rgb565(255, 255, 255)
   };
-  uint32_t rng = 3;
-  for (int i = 0; i < 22; i++) {
-    rng = rng * 1664525u + 1013904223u;
-    int ang = (int)(rng % 140) - 160;
-    rng = rng * 1664525u + 1013904223u;
-    int speed = 3 + (int)(rng % 3);
-    int x = centerX + (ang * speed * tick) / 80;
-    int y = (feetY - 30) + ((ang > 0 ? ang : -ang) * speed * tick) / 220 + (tick * tick) / 5;
-    canvas.fillRect(x, kSceneTop + y, 2, 2, colors[i % 5]);
+  int xs[kConfettiDots];
+  int ys[kConfettiDots];
+  confettiDots(centerX, feetY, tick, xs, ys);
+  for (int i = 0; i < kConfettiDots; i++) {
+    canvas.fillRect(xs[i], ys[i], 2, 2, colors[i % 5]);
   }
 }
 
-void drawRain(M5Canvas &canvas, uint32_t now) {
+Rect confettiRect(const Effect &confetti) {
+  if (!confetti.on) {
+    return kNoRect;
+  }
+  int xs[kConfettiDots];
+  int ys[kConfettiDots];
+  confettiDots(confetti.x, confetti.y, confetti.t, xs, ys);
+  Rect box = kNoRect;
+  for (int i = 0; i < kConfettiDots; i++) {
+    box = unionRect(box, {xs[i], ys[i], 2, 2});
+  }
+  return box;
+}
+
+// Every drop moves at each tick, so rain covers the whole scene.
+Rect rainRect(const Effect &rain) {
+  return rain.on ? kSceneRect : kNoRect;
+}
+
+void drawRain(M5Canvas &canvas, uint32_t tick) {
   uint16_t drop = rgb565(214, 226, 242);
   uint16_t shade = rgb565(70, 80, 96);
-  uint32_t tick = now / kTickMs;
   for (int i = 0; i < 36; i++) {
     int x = (i * 37 + 11) % 340 - 10;
     int y = (int)((i * 53 + tick * (9 + (i % 4))) % 190) - 6;
@@ -365,18 +472,10 @@ void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, con
   drawCenteredText(canvas, x + kBtnSlice, y + kBtnSlice + nudge, w - 2 * kBtnSlice, h - 2 * kBtnSlice, label, 1, pressed ? kName : kPaper);
 }
 
-void drawButtons(M5Canvas &canvas, int theme, bool picking, int pressed) {
+const char *const kPlayLabels[3] = {"ATTEMPT", "LOG", "SEND"};
+
+void drawButtons(M5Canvas &canvas, int theme, const char *const *labels, int pressed) {
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
-  const char *labels[3];
-  if (picking) {
-    labels[0] = "PREV";
-    labels[1] = "PICK";
-    labels[2] = "NEXT";
-  } else {
-    labels[0] = "ATTEMPT";
-    labels[1] = "LOG";
-    labels[2] = "SEND";
-  }
   for (int i = 0; i < 3; i++) {
     int x = 4 + i * 106;
     int w = (i == 2) ? (kScreenW - x - 4) : 100;
@@ -483,11 +582,18 @@ int clockControlAt(int x, int y) {
   return 0;
 }
 
-void drawZzz(M5Canvas &canvas, int x, int y, uint32_t now) {
-  int bob = (int)((now / 120) % 6);
+void drawZzz(M5Canvas &canvas, int x, int y, int bob) {
   drawPx(canvas, x, y - bob, "z", 1, kPaper);
   drawPx(canvas, x + 10, y - 10 - bob, "z", 1, kPaper);
   drawPx(canvas, x + 20, y - 20 - bob, "Z", 1, kPaper);
+}
+
+// Each glyph inks inside its 8px cell, and drawPx's shadow adds 1px right and down.
+Rect zzzRect(const Effect &zzz) {
+  if (!zzz.on) {
+    return kNoRect;
+  }
+  return {zzz.x, zzz.y - 20 - zzz.t, 20 + 8, 20 + 9};
 }
 
 void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute, int down) {
@@ -536,25 +642,67 @@ struct Summary {
   int gained;
 };
 
-void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint32_t now, int overlay, int pressed, const Summary &summary, int year, int month, int day, int hour, int minute, int clockDown) {
+struct StatusBar {
+  int happiness;
+  int month;
+  int day;
+  int hour;
+  int minute;
+};
+
+struct ButtonBar {
+  const char *const *labels;
+  int pressed;
+};
+
+// Fields the open panel does not show stay zero, so they never mark it changed.
+struct Overlay {
+  int kind;
+  Summary summary;
+  int year;
+  int month;
+  int day;
+  int hour;
+  int minute;
+  int down;
+};
+
+// screen is kSelectOff for play, kSelectGrid or kSelectInfo for the cave,
+// or kScreenNone before the first paint.
+const int kScreenNone = -1;
+
+// Everything one paint shows. drawScene reads nothing else, so wherever
+// two scenes match they draw the same pixels. The cave uses only screen,
+// infoIndex, hop, and canReturn; the play screen uses the rest.
+struct Scene {
+  int screen;
+  int who;
+  const uint16_t *backdrop;
+  Actor actor;
+  Effect rain;
+  Effect heart;
+  Effect confetti;
+  Effect zzz;
+  StatusBar status;
+  ButtonBar buttons;
+  Overlay overlay;
+  int infoIndex;
+  bool hop;
+  bool canReturn;
+};
+
+// The play screen's backdrop, climber, and effects at `now`. Call
+// settleAction first, so an attempt or send that ran out is already idle.
+void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   const Character &who = kCharacters[whoIndex];
-  int mood = picking ? kMoodHappy : moodFromHappiness(happiness);
+  int mood = moodFromHappiness(happiness);
   int frameNo = (int)((now - gActStart) / kTickMs);
   Step step = {};
   step.clip = &who.happy;
-  bool scripted = gAct == kActTry || gAct == kActClimb;
-  bool acting = !picking && scripted && actionStep(who, whoIndex, gAct, frameNo, step);
-  if (!picking && scripted && !acting) {
-    gAct = kActIdle;
-  }
-  if ((gAct == kActRest || gAct == kActBoost) && now - gActStart > 1200) {
-    gAct = kActIdle;
-  }
+  bool acting = (gAct == kActTry || gAct == kActClimb) && actionStep(who, whoIndex, gAct, frameNo, step);
 
-  bool sending = !picking && gAct != kActIdle;
-  const uint16_t *background = who.backgrounds[sending ? kMoodHappy : mood];
-  // Same byte order as blitSprite. useNativeRgb565() selects rgb565_t.
-  canvas.pushImage(0, kSceneTop, kBgW, kBgH, background);
+  bool sending = gAct != kActIdle;
+  scene.backdrop = who.backgrounds[sending ? kMoodHappy : mood];
 
   int x = who.homeX;
   int anchor = who.homeFeet;
@@ -564,11 +712,11 @@ void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint
   bool showHeart = false;
   bool showConfetti = false;
 
-  if (gAct == kActRest && !picking) {
+  if (gAct == kActRest) {
     x = who.homeX;
     anchor = who.homeFeet;
     clip = &who.okay;
-  } else if (gAct == kActBoost && !picking) {
+  } else if (gAct == kActBoost) {
     int hop = ((now - gActStart) / 120) % 2 ? 6 : 0;
     x = who.homeX;
     anchor = who.homeFeet - hop;
@@ -582,36 +730,23 @@ void drawWorld(M5Canvas &canvas, int whoIndex, int happiness, bool picking, uint
     showConfetti = step.confetti;
   } else {
     idlePlace(who, mood, now, x, anchor, flip, clip);
-    showHeart = !picking && mood == kMoodHappy && (tickOf(now) % 16) >= 8 && (tickOf(now) % 16) <= 13;
+    showHeart = mood == kMoodHappy && (tickOf(now) % 16) >= 8 && (tickOf(now) % 16) <= 13;
   }
 
-  const ArtFrame &frame = clipFrame(*clip, now);
-  placeSprite(canvas, frame, x, anchor, flip, hang);
-
-  if (!picking && gAct == kActIdle && mood == kMoodSad) {
-    drawRain(canvas, now);
+  scene.actor = placeActor(clipFrame(*clip, now), x, anchor, flip, hang);
+  if (gAct == kActIdle && mood == kMoodSad) {
+    scene.rain = {true, 0, 0, (int)(now / kTickMs)};
   }
   if (showHeart) {
     int rise = (tickOf(now) % 16) - 8;
-    drawHeart(canvas, x + 12, kSceneTop + who.homeFeet - who.heartLift - rise * 2);
+    scene.heart = {true, x + 12, kSceneTop + who.homeFeet - who.heartLift - rise * 2, 0};
   }
   if (showConfetti) {
-    drawConfetti(canvas, x, anchor, frameNo);
+    scene.confetti = {true, x, anchor, frameNo};
   }
-  if (gAct == kActRest && !picking) {
-    drawZzz(canvas, x + 18, kSceneTop + who.homeFeet - 70, now);
+  if (gAct == kActRest) {
+    scene.zzz = {true, x + 18, kSceneTop + who.homeFeet - 70, (int)((now / 120) % 6)};
   }
-
-  drawStatus(canvas, who, happiness, month, day, hour, minute);
-  if (overlay == kOverlayLog) {
-    drawLogMenu(canvas, whoIndex);
-  } else if (overlay == kOverlaySummary) {
-    drawSummary(canvas, whoIndex, summary.attempts, summary.sends, summary.warm, summary.train, summary.endure, summary.rest, summary.gained, year, month, day, hour, minute);
-  } else if (overlay == kOverlayClock) {
-    drawClock(canvas, whoIndex, year, month, day, hour, minute, clockDown);
-  }
-  drawButtons(canvas, whoIndex, picking, pressed);
-  canvas.pushSprite(0, 0);
 }
 
 // Full-screen cave picker. Not the play scene: no status bar, no bottom buttons.
@@ -720,10 +855,20 @@ int selectInfoAt(int x, int y) {
   return 0;
 }
 
+Rect caveClimberRect(int index, bool hop) {
+  int bob = hop ? 2 : 0;
+  return {kSelectXs[index] - kSpriteW / 2, kSelectFeet - bob - kSpriteH, kSpriteW, kSpriteH};
+}
+
+Rect infoClimberRect(bool hop) {
+  int feet = hop ? 114 : 116;
+  return {120, feet - kSpriteH, kSpriteW, kSpriteH};
+}
+
 void drawSelectInfo(M5Canvas &canvas, int index, bool hop) {
   drawLimeBox(canvas, 30, 28, 259, 185, limestone_fill);
-  int feet = hop ? 114 : 116;
-  blitSprite(canvas, selectPixels(index, hop), 120, feet - kSpriteH, false);
+  Rect at = infoClimberRect(hop);
+  blitSprite(canvas, selectPixels(index, hop), at.x, at.y, false);
   int innerX = 30 + kLimeSlice;
   int innerW = 259 - 2 * kLimeSlice;
   drawCenteredText(canvas, innerX, 126, innerW, kCapPx, kSelectNames[index], 1, kName);
@@ -736,16 +881,15 @@ void drawSelectInfo(M5Canvas &canvas, int index, bool hop) {
   drawCenteredText(canvas, 172 + kLimeSlice, kInfoBtnY + kLimeSlice, kInfoBtnW - 2 * kLimeSlice, kInfoBtnH - 2 * kLimeSlice, "CONFIRM", 1, kConfirmInk);
 }
 
-void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex, bool canReturn) {
+void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn) {
   canvas.pushImage(0, 0, kScreenW, kScreenH, cave_select_bg);
-  bool hop = ((now / 420) % 2) == 1;
-  int bob = hop ? 2 : 0;
   uint16_t shade = rgb565(28, 18, 8);
   for (int i = 0; i < 4; i++) {
     int x = kSelectXs[i];
     canvas.fillRectAlpha(x - 16, kSelectFeet - 4, 32, 4, 100, shade);
     canvas.fillRectAlpha(x - 10, kSelectFeet - 6, 20, 3, 70, shade);
-    blitSprite(canvas, selectPixels(i, hop), x - kSpriteW / 2, kSelectFeet - bob - kSpriteH, false);
+    Rect at = caveClimberRect(i, hop);
+    blitSprite(canvas, selectPixels(i, hop), at.x, at.y, false);
     int labelX = x - kSelectLabelW / 2;
     drawLimeBox(canvas, labelX, kSelectLabelY, kSelectLabelW, kSelectLabelH, limestone_fill);
     drawCenteredText(canvas, labelX + kLimeSlice, kSelectLabelY + kLimeSlice, kSelectLabelW - 2 * kLimeSlice, kSelectLabelH - 2 * kLimeSlice, kSelectNames[i], 1, kPaper);
@@ -760,5 +904,187 @@ void drawSelect(M5Canvas &canvas, uint32_t now, int infoIndex, bool canReturn) {
     canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
     drawSelectInfo(canvas, infoIndex, hop);
   }
-  canvas.pushSprite(0, 0);
+}
+
+void drawScene(M5Canvas &canvas, const Scene &scene) {
+  if (scene.screen != kSelectOff) {
+    drawSelect(canvas, scene.hop, scene.infoIndex, scene.canReturn);
+    return;
+  }
+  // Same byte order as blitSprite. useNativeRgb565() selects rgb565_t.
+  canvas.pushImage(0, kSceneTop, kBgW, kBgH, scene.backdrop);
+  if (scene.actor.pixels) {
+    blitSprite(canvas, scene.actor.pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
+  }
+  if (scene.rain.on) {
+    drawRain(canvas, scene.rain.t);
+  }
+  if (scene.heart.on) {
+    drawHeart(canvas, scene.heart.x, scene.heart.y);
+  }
+  if (scene.confetti.on) {
+    drawConfetti(canvas, scene.confetti.x, scene.confetti.y, scene.confetti.t);
+  }
+  if (scene.zzz.on) {
+    drawZzz(canvas, scene.zzz.x, scene.zzz.y, scene.zzz.t);
+  }
+  const StatusBar &status = scene.status;
+  drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
+  const Overlay &panel = scene.overlay;
+  if (panel.kind == kOverlayLog) {
+    drawLogMenu(canvas, scene.who);
+  } else if (panel.kind == kOverlaySummary) {
+    const Summary &s = panel.summary;
+    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, s.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute);
+  } else if (panel.kind == kOverlayClock) {
+    drawClock(canvas, scene.who, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down);
+  }
+  drawButtons(canvas, scene.who, scene.buttons.labels, scene.buttons.pressed);
+}
+
+// The screen area one paint redraws. Overlapping rects merge, and past
+// kDamageCap they all collapse into their bounding box.
+const int kDamageCap = 8;
+
+struct Damage {
+  Rect rects[kDamageCap];
+  int count;
+};
+
+void addDamage(Damage &damage, Rect r) {
+  r = clipRect(r, kWholeScreen);
+  if (rectEmpty(r)) {
+    return;
+  }
+  for (int i = 0; i < damage.count;) {
+    if (!rectEmpty(clipRect(damage.rects[i], r))) {
+      r = unionRect(r, damage.rects[i]);
+      damage.rects[i] = damage.rects[--damage.count];
+      i = 0;
+    } else {
+      i++;
+    }
+  }
+  if (damage.count == kDamageCap) {
+    for (int i = 0; i < damage.count; i++) {
+      r = unionRect(r, damage.rects[i]);
+    }
+    damage.count = 0;
+  }
+  damage.rects[damage.count++] = r;
+}
+
+// Scene pixels show only between the bars, and an open panel hides the ones under it.
+void addSceneDamage(Damage &damage, const Scene &scene, const Rect &r) {
+  Rect seen = clipRect(r, kSceneRect);
+  if (scene.overlay.kind == kOverlayNone) {
+    addDamage(damage, seen);
+    return;
+  }
+  addDamage(damage, clipRect(seen, {0, kSceneTop, kScreenW, kPanelY - kSceneTop}));
+  addDamage(damage, clipRect(seen, {0, kPanelY + kPanelH, kScreenW, kButtonY - kPanelY - kPanelH}));
+  addDamage(damage, clipRect(seen, {0, kPanelY, kPanelX, kPanelH}));
+  addDamage(damage, clipRect(seen, {kPanelX + kPanelW, kPanelY, kScreenW - kPanelX - kPanelW, kPanelH}));
+}
+
+void addMoved(Damage &damage, const Scene &scene, const Rect &was, const Rect &now) {
+  addSceneDamage(damage, scene, was);
+  addSceneDamage(damage, scene, now);
+}
+
+bool sameActor(const Actor &a, const Actor &b) {
+  return a.pixels == b.pixels && a.x == b.x && a.y == b.y && a.flip == b.flip;
+}
+
+bool sameEffect(const Effect &a, const Effect &b) {
+  return a.on == b.on && a.x == b.x && a.y == b.y && a.t == b.t;
+}
+
+bool sameStatus(const StatusBar &a, const StatusBar &b) {
+  return a.happiness == b.happiness && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute;
+}
+
+bool sameButtons(const ButtonBar &a, const ButtonBar &b) {
+  return a.labels == b.labels && a.pressed == b.pressed;
+}
+
+bool sameOverlay(const Overlay &a, const Overlay &b) {
+  const Summary &s = a.summary;
+  const Summary &t = b.summary;
+  return a.kind == b.kind
+      && s.attempts == t.attempts && s.sends == t.sends && s.warm == t.warm && s.train == t.train
+      && s.endure == t.endure && s.rest == t.rest && s.gained == t.gained
+      && a.year == b.year && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute
+      && a.down == b.down;
+}
+
+// Every screen pixel that can differ between the scene on the panel and the next one.
+Damage sceneDamage(const Scene &was, const Scene &now) {
+  Damage damage = {};
+  if (was.screen != now.screen || was.who != now.who || was.infoIndex != now.infoIndex || was.canReturn != now.canReturn) {
+    addDamage(damage, kWholeScreen);
+  } else if (now.screen != kSelectOff) {
+    if (was.hop != now.hop) {
+      for (int i = 0; i < 4; i++) {
+        addDamage(damage, caveClimberRect(i, was.hop));
+        addDamage(damage, caveClimberRect(i, now.hop));
+      }
+      if (now.infoIndex >= 0) {
+        addDamage(damage, infoClimberRect(was.hop));
+        addDamage(damage, infoClimberRect(now.hop));
+      }
+    }
+  } else {
+    if (was.backdrop != now.backdrop) {
+      addSceneDamage(damage, now, kSceneRect);
+    }
+    if (!sameActor(was.actor, now.actor)) {
+      addMoved(damage, now, actorRect(was.actor), actorRect(now.actor));
+    }
+    if (!sameEffect(was.rain, now.rain)) {
+      addMoved(damage, now, rainRect(was.rain), rainRect(now.rain));
+    }
+    if (!sameEffect(was.heart, now.heart)) {
+      addMoved(damage, now, heartRect(was.heart), heartRect(now.heart));
+    }
+    if (!sameEffect(was.confetti, now.confetti)) {
+      addMoved(damage, now, confettiRect(was.confetti), confettiRect(now.confetti));
+    }
+    if (!sameEffect(was.zzz, now.zzz)) {
+      addMoved(damage, now, zzzRect(was.zzz), zzzRect(now.zzz));
+    }
+    if (!sameStatus(was.status, now.status)) {
+      addDamage(damage, kStatusRect);
+    }
+    if (!sameOverlay(was.overlay, now.overlay)) {
+      addDamage(damage, kPanelRect);
+    }
+    if (!sameButtons(was.buttons, now.buttons)) {
+      addDamage(damage, kButtonRect);
+    }
+  }
+#ifdef CLIMB_BUDDY_FULL_REDRAW
+  if (damage.count > 0) {
+    damage.rects[0] = kWholeScreen;
+    damage.count = 1;
+  }
+#endif
+  return damage;
+}
+
+// Redraws the scene inside each damaged rect, then sends only those rects
+// to the panel.
+void showScene(M5Canvas &canvas, const Scene &scene, const Damage &damage) {
+  for (int i = 0; i < damage.count; i++) {
+    const Rect &r = damage.rects[i];
+    canvas.setClipRect(r.x, r.y, r.w, r.h);
+    drawScene(canvas, scene);
+  }
+  canvas.clearClipRect();
+  for (int i = 0; i < damage.count; i++) {
+    const Rect &r = damage.rects[i];
+    M5.Display.setClipRect(r.x, r.y, r.w, r.h);
+    canvas.pushSprite(0, 0);
+  }
+  M5.Display.clearClipRect();
 }
