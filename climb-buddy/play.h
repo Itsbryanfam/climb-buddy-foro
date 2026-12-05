@@ -158,21 +158,26 @@ Rect petRect(const Actor &actor) {
   return {r.x + r.w / 2 - w / 2, r.y + r.h / 2 - h / 2, w, h};
 }
 
+const int kMaxShadowLift = 24;
+
 struct Shadow {
   bool on;
   int x;
   int ground;
-  int rise;
+  int lift;
+  int fadeMs;
 };
+
+int shadowRise(const Shadow &shadow) {
+  return shadow.lift + kMaxShadowLift * shadow.fadeMs / kTickMs;
+}
 
 bool sameShadow(const Shadow &a, const Shadow &b) {
   if (!a.on || !b.on) {
     return a.on == b.on;
   }
-  return a.x == b.x && a.ground == b.ground && a.rise == b.rise;
+  return a.x == b.x && a.ground == b.ground && shadowRise(a) == shadowRise(b);
 }
-
-const int kMaxShadowLift = 24;
 
 int shadowHalf(int halfW, int lift) {
   return halfW * (2 * kMaxShadowLift - lift) / (2 * kMaxShadowLift);
@@ -182,7 +187,7 @@ Rect shadowRect(const Shadow &shadow, int halfW) {
   if (!shadow.on) {
     return kNoRect;
   }
-  int half = shadowHalf(halfW, shadow.rise);
+  int half = shadowHalf(halfW, shadowRise(shadow));
   return {shadow.x - half, shadow.ground - 1, 2 * half, 6};
 }
 
@@ -195,8 +200,9 @@ void drawShadow(M5Canvas &canvas, const Shadow &shadow, int halfW) {
   const uint8_t rim[] = {9, 14, 16, 16, 14, 9};
   const uint8_t core[] = {0, 8, 11, 11, 8, 0};
   uint16_t shade = rgb565(28, 18, 8);
-  int half = shadowHalf(halfW, shadow.rise);
-  int fade = kMaxShadowLift - shadow.rise;
+  int rise = shadowRise(shadow);
+  int half = shadowHalf(halfW, rise);
+  int fade = kMaxShadowLift - rise;
   int light = 120 * fade / kMaxShadowLift;
   int dark = light + (72 * fade / kMaxShadowLift) * (255 - light) / 255;
   for (int row = 0; row < 6; row++) {
@@ -211,12 +217,12 @@ void drawShadow(M5Canvas &canvas, const Shadow &shadow, int halfW) {
   }
 }
 
-Shadow shadowAt(int x, int ground, int lift, int shown) {
-  int rise = (lift > 0 ? lift : 0) + kMaxShadowLift * (kTickMs - shown) / kTickMs;
-  if (rise >= kMaxShadowLift) {
+Shadow shadowAt(int x, int ground, int lift, int fadeMs) {
+  Shadow shadow = {true, x, ground, lift > 0 ? lift : 0, fadeMs};
+  if (shadowRise(shadow) >= kMaxShadowLift) {
     return {};
   }
-  return {true, x, ground, rise};
+  return shadow;
 }
 
 int groundRow(const Step &step, uint32_t now) {
@@ -230,21 +236,21 @@ Shadow scriptShadow(const Step &step, const Step &next, const Actor &actor, int 
   int feet = actor.y + actor.frame->opaqueBottom;
   if (sameGround(step, next)) {
     int ground = mix(groundRow(step, now), groundRow(next, now), part, kTickMs);
-    return shadowAt(x, ground, ground - feet, kTickMs);
+    return shadowAt(x, ground, ground - feet, 0);
   }
   if (from && to) {
     if (part < kTickMs / 2) {
-      return shadowAt(x, groundRow(step, now), 0, kTickMs - 2 * part);
+      return shadowAt(x, groundRow(step, now), 0, 2 * part);
     }
-    return shadowAt(x, groundRow(next, now), 0, 2 * part - kTickMs);
+    return shadowAt(x, groundRow(next, now), 0, 2 * (kTickMs - part));
   }
   if (from) {
     int ground = groundRow(step, now);
-    return shadowAt(x, ground, ground - feet, kTickMs - part);
+    return shadowAt(x, ground, ground - feet, part);
   }
   if (to) {
     int ground = groundRow(next, now);
-    return shadowAt(x, ground, ground - feet, part);
+    return shadowAt(x, ground, ground - feet, kTickMs - part);
   }
   return {};
 }
@@ -1337,7 +1343,7 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
   } else {
     const ArtFrame &frame = clipFrame(*clip, now);
     scene.actor = placeActor(frame, x, anchor, flip, false);
-    scene.shadow = shadowAt(x, kSceneTop + who.homeFeet - kSpriteH + frame.opaqueBottom, who.homeFeet - anchor, kTickMs);
+    scene.shadow = shadowAt(x, kSceneTop + who.homeFeet - kSpriteH + frame.opaqueBottom, who.homeFeet - anchor, 0);
   }
   if ((gAct == kActIdle || petting) && mood == kMoodSad) {
     scene.rain = {true, (int)(now % kRainLoopMs)};
