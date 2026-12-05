@@ -137,7 +137,9 @@ void goatHop(const Character &who, int step, int steps, int arc, int ax, int ay,
   out.clip = goatHopClip(who, step, steps);
 }
 
-bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &out) {
+enum class Script { Running, Over };
+
+Script actionStep(const Character &who, int whoIndex, int act, int frame, Step &out) {
   out.flip = false;
   out.hang = false;
   out.cheer = kNoCheer;
@@ -151,7 +153,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = sy;
       out.ground = sy;
       out.clip = (frame % 2) ? &who.happy : &who.okay;
-      return true;
+      return Script::Running;
     }
     frame -= 8;
     if (frame < 7) {
@@ -162,7 +164,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.x = climbX(who, 0);
       out.y = climbY(who, 0) - up[frame];
       out.clip = poses[frame];
-      return true;
+      return Script::Running;
     }
     frame -= 7;
     if (frame < 8) {
@@ -171,9 +173,9 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = sy;
       out.flip = true;
       out.clip = frame < 3 ? &who.sad : &who.okay;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
   if (whoIndex == 3 && act == kActTry) {
@@ -182,7 +184,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = sy;
       out.ground = sy;
       out.clip = frame < 4 ? &who.okay : &who.happy;
-      return true;
+      return Script::Running;
     }
     frame -= 6;
     if (frame < 7) {
@@ -194,7 +196,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = climbY(who, 0) + drop[frame];
       out.hang = true;
       out.clip = poses[frame];
-      return true;
+      return Script::Running;
     }
     frame -= 7;
     if (frame < 6) {
@@ -202,9 +204,9 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = sy;
       out.ground = sy;
       out.clip = frame < 3 ? &who.sadAlt : &who.okay;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
   if (whoIndex == 2 && act == kActTry) {
@@ -213,7 +215,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = sy;
       out.ground = sy;
       out.clip = &who.okay;
-      return true;
+      return Script::Running;
     }
     frame -= 8;
     if (frame < 6) {
@@ -223,7 +225,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = climbY(who, 1) + dy[frame] + 2;
       out.ground = dy[frame] == 0 ? climbY(who, 1) + 2 : kNoGround;
       out.clip = frame == 5 ? &who.okayAlt : &who.sendClimb;
-      return true;
+      return Script::Running;
     }
     frame -= 6;
     if (frame < 9) {
@@ -231,9 +233,9 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = sy;
       out.ground = sy;
       out.clip = frame < 3 ? &who.sad : &who.okay;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
   if (whoIndex == 1 && act == kActTry) {
@@ -249,12 +251,12 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = sy;
       out.flip = true;
       out.clip = (frame % 2) ? &who.okayAlt : &who.okay;
-      return true;
+      return Script::Running;
     }
     frame -= 5;
     if (frame < 5) {
       goatHop(who, frame, 5, 9, bx, by, l4x, l4y, out);
-      return true;
+      return Script::Running;
     }
     frame -= 5;
     if (frame == 0) {
@@ -262,12 +264,12 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = l4y;
       out.ground = l4y;
       out.clip = &who.happy;
-      return true;
+      return Script::Running;
     }
     frame -= 1;
     if (frame < 5) {
       goatHop(who, frame, 5, 9, l4x, l4y, n1x, n1y, out);
-      return true;
+      return Script::Running;
     }
     frame -= 5;
     if (frame < 2) {
@@ -276,7 +278,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = n1y - 1;
       out.flip = true;
       out.clip = frame == 0 ? &who.land : &who.scramble;
-      return true;
+      return Script::Running;
     }
     frame -= 2;
     if (frame < 3) {
@@ -286,7 +288,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = n1y + dy[frame];
       out.flip = true;
       out.clip = &who.slip;
-      return true;
+      return Script::Running;
     }
     frame -= 3;
     if (frame == 0) {
@@ -294,7 +296,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = l4y;
       out.ground = l4y;
       out.clip = &who.land;
-      return true;
+      return Script::Running;
     }
     frame -= 1;
     if (frame < 6) {
@@ -303,12 +305,12 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = l4y;
       out.flip = (frame % 2) == 0;
       out.clip = &who.dazed;
-      return true;
+      return Script::Running;
     }
     frame -= 6;
     if (frame < 4) {
       goatHop(who, frame, 4, 6, l4x, l4y, sx, sy, out);
-      return true;
+      return Script::Running;
     }
     frame -= 4;
     if (frame < 3) {
@@ -317,9 +319,9 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = sy;
       out.flip = true;
       out.clip = &who.okay;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
   if (whoIndex == 0 && act == kActClimb) {
@@ -328,7 +330,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = sy - ((frame % 2) ? 3 : 0);
       out.ground = sy;
       out.clip = (frame % 2) ? &who.happyHop : &who.happy;
-      return true;
+      return Script::Running;
     }
     frame -= 5;
     if (frame < 12) {
@@ -346,20 +348,20 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = y0 + (int)((y1 - y0) * blend);
       const ArtClip *poses[] = {&who.cling, &who.clingReachR, &who.clingReachL, &who.clingJam};
       out.clip = (frame % 4 == 3) ? &who.clingReachR : poses[frame % 4];
-      return true;
+      return Script::Running;
     }
     frame -= 12;
     if (frame == 0) {
       out.x = climbX(who, 3);
       out.y = climbY(who, 3);
       out.clip = &who.clingTop;
-      return true;
+      return Script::Running;
     }
     if (frame == 1) {
       out.x = climbX(who, 3);
       out.y = climbY(who, 3) - 14;
       out.clip = &who.clingTop;
-      return true;
+      return Script::Running;
     }
     frame -= 2;
     if (frame < 18) {
@@ -369,9 +371,9 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = who.topFeet;
       out.clip = &who.sendCheer;
       out.cheer = frame;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
   if (whoIndex == 3 && act == kActClimb) {
@@ -380,14 +382,14 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = sy;
       out.ground = sy;
       out.clip = &who.happy;
-      return true;
+      return Script::Running;
     }
     if (frame == 1) {
       out.x = sx;
       out.y = sy - 8;
       out.ground = sy;
       out.clip = &who.happyHop;
-      return true;
+      return Script::Running;
     }
     frame -= 2;
     if (frame < 12) {
@@ -406,7 +408,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       const ArtClip *poses[] = {&who.hang, &who.hangReachR, &who.hang, &who.hangReachL};
       out.hang = true;
       out.clip = poses[frame % 4];
-      return true;
+      return Script::Running;
     }
     frame -= 12;
     if (frame == 0) {
@@ -414,14 +416,14 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = climbY(who, 3);
       out.hang = true;
       out.clip = &who.hangTop;
-      return true;
+      return Script::Running;
     }
     if (frame == 1) {
       out.x = climbX(who, 3);
       out.y = climbY(who, 3) - 4;
       out.hang = true;
       out.clip = &who.hangTop;
-      return true;
+      return Script::Running;
     }
     frame -= 2;
     if (frame < 18) {
@@ -431,9 +433,9 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = who.topFeet;
       out.clip = &who.sendCheer;
       out.cheer = frame;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
   if (whoIndex == 1 && act == kActClimb) {
@@ -443,7 +445,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = sy;
       out.flip = true;
       out.clip = (frame % 2) ? &who.okayAlt : &who.okay;
-      return true;
+      return Script::Running;
     }
     frame -= 4;
     int segments = who.climbPoints - 1;
@@ -463,7 +465,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
         out.flip = bx < ax;
         out.clip = &who.happy;
       }
-      return true;
+      return Script::Running;
     }
     frame -= segments * 6;
     if (frame < 18) {
@@ -473,9 +475,9 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = who.topFeet;
       out.clip = &who.cheer2;
       out.cheer = frame;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
   if (whoIndex == 2 && act == kActClimb) {
@@ -484,7 +486,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = mix(sy, climbY(who, 0), frame, 6);
       out.y = out.ground - ((frame % 2) ? 3 : 0);
       out.clip = (frame % 2) ? &who.happyHop : &who.happy;
-      return true;
+      return Script::Running;
     }
     frame -= 6;
     if (frame < 14) {
@@ -498,7 +500,7 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.y = climbY(who, index) + (int)((climbY(who, index + 1) - climbY(who, index)) * blend);
       out.x += (int)(2 * sinf(frame * 1.7f));
       out.clip = &who.sendClimb;
-      return true;
+      return Script::Running;
     }
     frame -= 14;
     if (frame < 18) {
@@ -508,12 +510,12 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
       out.ground = who.topFeet;
       out.clip = &who.sendCheer;
       out.cheer = frame;
-      return true;
+      return Script::Running;
     }
-    return false;
+    return Script::Over;
   }
 
-  return false;
+  return Script::Over;
 }
 
 const int kGroundSlopePx = 4;
@@ -522,25 +524,32 @@ bool sameGround(const Step &a, const Step &b) {
   return a.ground != kNoGround && b.ground != kNoGround && abs(a.ground - b.ground) <= kGroundSlopePx;
 }
 
-int lastLanding(const Character &who, int whoIndex, int frame, int part, int withinMs, Step &landing) {
+struct Landing {
+  bool found;
+  int ageMs;
+  Step step;
+};
+
+Landing lastLanding(const Character &who, int whoIndex, int frame, int part, int withinMs) {
   for (int back = 0; back * kTickMs + part < withinMs && frame - back >= 1; back++) {
     int f = frame - back;
+    Step landing;
     Step before;
     Step after;
     actionStep(who, whoIndex, gAct, f, landing);
     actionStep(who, whoIndex, gAct, f - 1, before);
-    bool stays = actionStep(who, whoIndex, gAct, f + 1, after) && sameGround(landing, after);
+    bool stays = actionStep(who, whoIndex, gAct, f + 1, after) == Script::Running && sameGround(landing, after);
     if (stays && !sameGround(before, landing)) {
-      return back * kTickMs + part;
+      return {true, back * kTickMs + part, landing};
     }
   }
-  return -1;
+  return {};
 }
 
 void settleAction(int whoIndex, uint32_t now) {
   Step step;
   int frame = (int)((now - gActStart) / kTickMs);
-  bool scriptOver = (gAct == kActTry || gAct == kActClimb) && !actionStep(kCharacters[whoIndex], whoIndex, gAct, frame, step);
+  bool scriptOver = (gAct == kActTry || gAct == kActClimb) && actionStep(kCharacters[whoIndex], whoIndex, gAct, frame, step) == Script::Over;
   bool restOver = (gAct == kActRest || gAct == kActBoost) && now - gActStart > kRestBoostMs;
   bool petOver = gAct == kActPet && now - gActStart > kPetMs;
   if (scriptOver || restOver || petOver) {
