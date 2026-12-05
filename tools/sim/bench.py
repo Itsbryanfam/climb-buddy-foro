@@ -5,6 +5,7 @@
   python3 tools/sim/bench.py --ref 6e17512        the sketch at any commit
   python3 tools/sim/bench.py --cpu                also count CPU instructions with callgrind
   python3 tools/sim/bench.py --video 30           also write one GIF per scenario
+  python3 tools/sim/bench.py --defs=-DCLIMB_BUDDY_TRACE 2> trace.txt   with the serial trace on stderr
   python3 tools/sim/bench.py --compare a.json b.json
   python3 tools/sim/bench.py --parity --a 6e17512   same pixels on screen as that commit, at every instant
 
@@ -153,7 +154,7 @@ def run(args):
         sketch = sketch_dir(args.ref, work)
         layout = args.ui or touch_layout(sketch)
         name = "bench-" + re.sub(r"[^\w.-]", "_", args.ref or "worktree")
-        sim = build(sketch, name, layout)
+        sim = build(sketch, name, layout, args.defs or "")
         cmd = [str(sim), "--out", str(out)]
         if args.video:
             cmd += ["--video", str(args.video)]
@@ -272,6 +273,7 @@ def main():
     parser.add_argument("--ref", help="git commit whose climb-buddy/ sketch to measure")
     parser.add_argument("--out", default="sim-out", help="output folder (replaced)")
     parser.add_argument("--ui", choices=("LOG_LIST", "LOG_TILES"), help="touch layout table in sim.cpp (default: detect)")
+    parser.add_argument("--defs", help="extra -D flags for the build, such as -DCLIMB_BUDDY_TRACE")
     parser.add_argument("--cpu", action="store_true", help="count instructions with callgrind")
     parser.add_argument("--video", type=int, help="also write GIFs at this frame rate")
     parser.add_argument("--tick-per-read", action="store_true",
