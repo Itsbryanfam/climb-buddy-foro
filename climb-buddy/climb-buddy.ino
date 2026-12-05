@@ -42,6 +42,7 @@ int clockSnapHour = 12;
 int clockSnapMinute = 0;
 
 M5Canvas canvas(&M5.Display);
+Scene shown = {kScreenNone};
 
 const int kMidX = 160;
 const uint16_t kHoldMs = 500;
@@ -361,17 +362,46 @@ void leaveSelect() {
   overlay = kOverlayNone;
 }
 
-void paint(uint32_t now) {
+Scene buildScene(uint32_t now) {
+  Scene scene = {};
+  scene.screen = selectMode;
   if (selectMode != kSelectOff) {
-    int info = selectMode == kSelectInfo ? pickIndex : -1;
-    drawSelect(canvas, now, info, selectCanReturn);
-    return;
+    scene.infoIndex = selectMode == kSelectInfo ? pickIndex : -1;
+    scene.hop = ((now / 420) % 2) == 1;
+    scene.canReturn = selectCanReturn;
+    return scene;
   }
-  if (overlay != kOverlayClock) {
-    pullRtc(now);
+  scene.who = characterIndex;
+  stageClimber(scene, characterIndex, happiness, now);
+  scene.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
+  scene.buttons = {kPlayLabels, pressed};
+  scene.overlay.kind = overlay;
+  if (overlay == kOverlaySummary) {
+    scene.overlay.summary = currentSummary();
   }
-  drawWorld(canvas, characterIndex, happiness, false, now, overlay, pressed, currentSummary(),
-            clockYear, clockMonth, clockDay, clockHour, clockMinute, clockDown);
+  if (overlay == kOverlaySummary || overlay == kOverlayClock) {
+    scene.overlay.year = clockYear;
+    scene.overlay.month = clockMonth;
+    scene.overlay.day = clockDay;
+    scene.overlay.hour = clockHour;
+    scene.overlay.minute = clockMinute;
+  }
+  if (overlay == kOverlayClock) {
+    scene.overlay.down = clockDown;
+  }
+  return scene;
+}
+
+void paint(uint32_t now) {
+  if (selectMode == kSelectOff) {
+    if (overlay != kOverlayClock) {
+      pullRtc(now);
+    }
+    settleAction(characterIndex, now);
+  }
+  Scene next = buildScene(now);
+  showScene(canvas, next, sceneDamage(shown, next));
+  shown = next;
 }
 
 // setup() runs once, when the Core2 powers on or resets.

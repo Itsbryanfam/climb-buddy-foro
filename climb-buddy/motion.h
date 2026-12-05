@@ -478,6 +478,18 @@ bool actionStep(const Character &who, int whoIndex, int act, int frame, Step &ou
   return false;
 }
 
+// Ends an attempt or send whose script ran out, and a rest or boost after 1.2 s.
+void settleAction(int whoIndex, uint32_t now) {
+  Step step;
+  int frame = (int)((now - gActStart) / kTickMs);
+  if ((gAct == kActTry || gAct == kActClimb) && !actionStep(kCharacters[whoIndex], whoIndex, gAct, frame, step)) {
+    gAct = kActIdle;
+  }
+  if ((gAct == kActRest || gAct == kActBoost) && now - gActStart > 1200) {
+    gAct = kActIdle;
+  }
+}
+
 void beginTry() {
   if (gAct != kActIdle) {
     return;
