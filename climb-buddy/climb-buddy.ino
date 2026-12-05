@@ -73,6 +73,76 @@ bool undoOpen(uint32_t now) {
   return undoSaved && now - undoSince < kUndoMs;
 }
 
+#ifdef CLIMB_BUDDY_TRACE
+const char *logTileLabel(LogTile tile) {
+  for (const LogTileFace &face : kLogTiles) {
+    if (face.tile == tile) {
+      return face.label;
+    }
+  }
+  return "none";
+}
+
+const char *heldName(const Held &h) {
+  static char name[24];
+  switch (h.part) {
+    case HeldPart::Bar:
+      return h.bar == BarButton::Attempt ? "ATTEMPT" : h.bar == BarButton::Log ? "LOG" : h.bar == BarButton::Send ? "SEND" : "none";
+    case HeldPart::Log:
+      snprintf(name, sizeof(name), "log:%s", logTileLabel(h.tile));
+      return name;
+    case HeldPart::Clock: {
+      const char *what = h.clock == ClockControl::Save ? "SAVE" : h.clock == ClockControl::Cancel ? "CANCEL" : "none";
+      const char *sign = "";
+      for (const ClockStepper &stepper : kClockSteppers) {
+        if (h.clock == stepper.minus || h.clock == stepper.plus) {
+          what = stepper.label;
+          sign = h.clock == stepper.plus ? "+" : "-";
+        }
+      }
+      snprintf(name, sizeof(name), "clock:%s%s", what, sign);
+      return name;
+    }
+    case HeldPart::Cave:
+      if (h.cave == CaveButton::None) return "cave:none";
+      if (h.cave == CaveButton::GridBack) return "cave:BACK";
+      if (h.cave == CaveButton::NoteBack) return "note:BACK";
+      if (h.cave == CaveButton::NoteConfirm) return "note:CONFIRM";
+      snprintf(name, sizeof(name), "cave:%s", kSelectNames[plateClimber(h.cave)]);
+      return name;
+    case HeldPart::Summary:
+      return "summary";
+    case HeldPart::Pet:
+      return "pet";
+    case HeldPart::Undo:
+      return "undo";
+    case HeldPart::None:
+      break;
+  }
+  return "none";
+}
+
+void traceTouch(const m5::Touch_Class::touch_detail_t &t, const Held &h) {
+  // M5Unified moves base_msec to the release on a tap, so the press time is kept here.
+  static uint32_t downAt = 0;
+  if (t.wasPressed()) {
+    downAt = millis();
+    traceTouched();
+    traceLine("touch down x=%d y=%d on=%s", t.x, t.y, heldName(h));
+  } else if (t.wasReleased()) {
+    traceTouched();
+    traceLine("touch up on=%s ms=%u", heldName(h), (unsigned)(millis() - downAt));
+  }
+}
+
+void traceLog(const char *what) {
+  traceLine("log %s points=%d happy=%d", what, progress.gained - undoTo.progress.gained, happiness);
+}
+#else
+#define traceTouch(...)
+#define traceLog(...)
+#endif
+
 int loadCharacter() {
   Preferences prefs;
   if (!prefs.begin("climb-buddy", true)) {
@@ -84,7 +154,7 @@ int loadCharacter() {
 }
 
 void saveCharacter(int index) {
-  Preferences prefs;
+  TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
     return;
   }
@@ -149,6 +219,7 @@ void undo() {
   session = undoTo.session;
   undoSaved = false;
   cancelAction();
+  traceLine("undo happy=%d", happiness);
   remember();
   startPop(kPopUndone, 0, 1);
 }
@@ -156,10 +227,12 @@ void undo() {
 void pet() {
   beginAct(characterIndex, kActPet);
   startPop(kPopHearts, 0, 1);
+  traceLine("pet");
 }
 
 void logAttempt() {
   logAct(kActTry, kGainAttempt, 1);
+  traceLog("ATTEMPT");
   progress.attempts += 1;
   session.attempts += 1;
   remember();
@@ -167,6 +240,7 @@ void logAttempt() {
 
 void logSend() {
   logAct(kActClimb, kGainSend, 2);
+  traceLog("SEND");
   progress.sends += 1;
   session.sends += 1;
   remember();
@@ -201,6 +275,7 @@ void logTile(LogTile tile) {
   } else {
     return;
   }
+  traceLog(logTileLabel(tile));
   remember();
   overlay = kOverlayNone;
 }
@@ -286,6 +361,7 @@ void saveClock() {
   m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
   m5::rtc_time_t time(clockHour, clockMinute, 0);
   M5.Rtc.setDateTime(&date, &time);
+  traceLine("clock set=%04d-%02d-%02dT%02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute);
   int today = todayYmd();
   rollToToday(happiness, progress, today);
   remember();
@@ -519,6 +595,7 @@ void setup() {
 bool handleTouch(uint32_t now) {
   auto t = M5.Touch.getDetail();
   if (!t.isPressed()) {
+    traceTouch(t, held);
     if (!t.wasReleased() || !holding(held)) {
       return false;
     }
@@ -532,6 +609,7 @@ bool handleTouch(uint32_t now) {
   if (t.wasPressed()) {
     Held was = held;
     held = heldAt(t.x, t.y);
+    traceTouch(t, held);
     clockRepeatAt = now + kClockRepeatDelayMs;
     return !sameHeld(held, was);
   }
