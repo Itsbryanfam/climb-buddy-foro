@@ -9,6 +9,7 @@
 //   tools/sim/build/sim --out /tmp/run play-kip     one scenario
 //   tools/sim/build/sim --list
 //   tools/sim/build/sim --fixed-step ...         no SPI time charged, so two builds sample the same instants
+//   tools/sim/build/sim --all ...                also run the preview scenarios this layout supports
 //
 // Output, per scenario, in --out:
 //   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
@@ -172,7 +173,8 @@ namespace sim
     std::string name;
     Seed seed;
     std::vector<Action> steps;
-    bool tour = true; // false: only for tools/sim/previews.py, not measured by bench.py
+    bool tour = true; // false: only for previews.py and parity, not measured by bench.py
+    int ui = 1;       // the first touch layout whose kTargets has every target it taps
   };
 
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
@@ -250,7 +252,7 @@ namespace sim
       tap("log"), label("log"), wait(600),
       hold("log.training", 400), shot("log-held"),
       label("boost"), wait(1500), shot("boost"),
-    }, false});
+    }, false, 2});
     return all;
   }
 
@@ -442,12 +444,14 @@ int main(int argc, char **argv)
   std::vector<std::string> only;
   int videoFps = 0;
   bool fixedStep = false;
+  bool everything = false;
   for (int i = 1; i < argc; ++i)
   {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) { out = argv[++i]; }
     else if (a == "--video" && i + 1 < argc) { videoFps = atoi(argv[++i]); }
     else if (a == "--fixed-step") { fixedStep = true; }
+    else if (a == "--all") { everything = true; }
     else if (a == "--list")
     {
       for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.tour ? "" : " (preview)"); }
@@ -481,7 +485,7 @@ int main(int argc, char **argv)
     fclose(f);
     for (auto &s : list)
     {
-      if (!s.tour) { continue; }
+      if ((!s.tour && !everything) || s.ui > CLIMB_BUDDY_UI) { continue; }
       std::string cmd = std::string(argv[0]) + " --out " + out + (videoFps ? " --video " + std::to_string(videoFps) : "") + (fixedStep ? " --fixed-step" : "") + " " + s.name;
       if (system(cmd.c_str()) != 0) { return 1; }
     }

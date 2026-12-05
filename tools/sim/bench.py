@@ -211,8 +211,10 @@ def print_table(summary):
 
 
 def screens(sim, out):
-    """Per scenario, the (time, screen hash) of every push, on the fixed-step clock."""
-    subprocess.run([str(sim), "--out", str(out), "--fixed-step"], check=True)
+    """Per scenario, the (time, screen hash) of every push, on the fixed-step clock.
+
+    Preview scenarios run too, so taps the measured tour never makes are checked."""
+    subprocess.run([str(sim), "--out", str(out), "--fixed-step", "--all"], check=True)
     timeline = defaultdict(list)
     for f in read_csv(Path(out) / "frames.csv"):
         timeline[f["scenario"]].append((int(f["t_ms"]), f["hash"], f["label"]))
