@@ -1220,10 +1220,16 @@ void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
   canvas.fillRect(track.x, track.y, chip.lineRemainingPx, track.h, kName);
 }
 
-const int kScreenNone = -1;
+enum class Screen { None, Play, CaveGrid, CaveNote };
 
-struct Scene {
-  int screen;
+struct CaveScene {
+  int pick;
+  bool hop;
+  bool canReturn;
+  CaveButton down;
+};
+
+struct PlayScene {
   int who;
   const uint16_t *backdrop;
   Actor actor;
@@ -1237,15 +1243,17 @@ struct Scene {
   StatusBar status;
   ButtonBar buttons;
   Overlay overlay;
-  int infoIndex;
-  bool hop;
-  bool canReturn;
-  CaveButton caveDown;
   Pop pop;
   Chip undo;
 };
 
-void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
+struct Scene {
+  Screen screen;
+  CaveScene cave;
+  PlayScene play;
+};
+
+void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
   const Character &who = kCharacters[whoIndex];
   int mood = moodFromHappiness(happiness);
   uint32_t elapsed = now - gActStart;
@@ -1311,10 +1319,6 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
 }
 
 // Full-screen cave picker. Not the play scene: no status bar, no bottom buttons.
-const int kSelectOff = 0;
-const int kSelectGrid = 1;
-const int kSelectInfo = 2;
-
 const int kSelectXs[4] = {40, 120, 200, 280};
 const int kSelectFeet = 186;
 const int kSelectLabelY = 192;
@@ -1460,29 +1464,29 @@ void drawSelectInfo(M5Canvas &canvas, int index, bool hop, CaveButton down) {
   drawLimeButton(canvas, caveButtonRect(CaveButton::NoteConfirm), limestone_confirm, "CONFIRM", kConfirmInk, down == CaveButton::NoteConfirm);
 }
 
-void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn, CaveButton down) {
+void drawSelect(M5Canvas &canvas, const CaveScene &cave, bool note) {
   canvas.pushImage(0, 0, kScreenW, kScreenH, cave_select_bg);
   uint16_t shade = rgb565(28, 18, 8);
   for (int i = 0; i < 4; i++) {
     int x = kSelectXs[i];
     canvas.fillRectAlpha(x - 16, kSelectFeet - 4, 32, 4, 100, shade);
     canvas.fillRectAlpha(x - 10, kSelectFeet - 6, 20, 3, 70, shade);
-    Rect at = caveClimberRect(i, hop);
-    blitSprite(canvas, selectPixels(i, hop), at.x, at.y, false);
-    drawLimeButton(canvas, caveButtonRect(plateOf(i)), limestone_fill, kSelectNames[i], kPaper, down == plateOf(i));
+    Rect at = caveClimberRect(i, cave.hop);
+    blitSprite(canvas, selectPixels(i, cave.hop), at.x, at.y, false);
+    drawLimeButton(canvas, caveButtonRect(plateOf(i)), limestone_fill, kSelectNames[i], kPaper, cave.down == plateOf(i));
   }
   drawLimeBox(canvas, kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH, limestone_fill);
   drawCenteredText(canvas, kSelectTitleX + kLimeSlice, kSelectTitleY + kLimeSlice, kSelectTitleW - 2 * kLimeSlice, kSelectTitleH - 2 * kLimeSlice, "CHOOSE CLIMBER", 1, kName);
-  if (canReturn) {
-    drawLimeButton(canvas, caveButtonRect(CaveButton::GridBack), limestone_fill, "BACK", kPaper, down == CaveButton::GridBack);
+  if (cave.canReturn) {
+    drawLimeButton(canvas, caveButtonRect(CaveButton::GridBack), limestone_fill, "BACK", kPaper, cave.down == CaveButton::GridBack);
   }
-  if (infoIndex >= 0) {
+  if (note) {
     canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
-    drawSelectInfo(canvas, infoIndex, hop, down);
+    drawSelectInfo(canvas, cave.pick, cave.hop, cave.down);
   }
 }
 
-bool clipInPlayfield(M5Canvas &canvas, const Scene &scene) {
+bool clipInPlayfield(M5Canvas &canvas, const PlayScene &scene) {
   int32_t x, y, w, h;
   canvas.getClipRect(&x, &y, &w, &h);
   Rect clip = {x, y, w, h};
@@ -1491,11 +1495,7 @@ bool clipInPlayfield(M5Canvas &canvas, const Scene &scene) {
   return inScene && !underPanel;
 }
 
-void drawScene(M5Canvas &canvas, const Scene &scene) {
-  if (scene.screen != kSelectOff) {
-    drawSelect(canvas, scene.hop, scene.infoIndex, scene.canReturn, scene.caveDown);
-    return;
-  }
+void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   canvas.pushImage(0, kSceneTop, kBgW, kBgH, scene.backdrop);
   if (scene.ambience.on) {
     drawAmbience(canvas, scene.who, scene.backdrop, scene.ambience.t);
@@ -1544,6 +1544,14 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   drawButtons(canvas, scene.who, scene.buttons.sheetOpen, scene.buttons.pressed);
 }
 
+void drawScene(M5Canvas &canvas, const Scene &scene) {
+  if (scene.screen == Screen::Play) {
+    drawPlay(canvas, scene.play);
+  } else {
+    drawSelect(canvas, scene.cave, scene.screen == Screen::CaveNote);
+  }
+}
+
 const int kNonParticleDamage = 23;
 const int kDamageCap = 2 * (kRainDrops + kMotes) + kConfettiDots + kDustMotes + kNonParticleDamage;
 
@@ -1575,7 +1583,7 @@ void addDamage(Damage &damage, Rect r) {
   damage.rects[damage.count++] = r;
 }
 
-void addSceneDamage(Damage &damage, const Scene &scene, const Rect &r) {
+void addSceneDamage(Damage &damage, const PlayScene &scene, const Rect &r) {
   Rect seen = clipRect(r, kSceneRect);
   if (scene.overlay.kind == kOverlayNone) {
     addDamage(damage, seen);
@@ -1587,7 +1595,7 @@ void addSceneDamage(Damage &damage, const Scene &scene, const Rect &r) {
   addDamage(damage, clipRect(seen, {kPanelX + kPanelW, kPanelY, kScreenW - kPanelX - kPanelW, kPanelH}));
 }
 
-void addMoved(Damage &damage, const Scene &scene, const Rect &was, const Rect &now) {
+void addMoved(Damage &damage, const PlayScene &scene, const Rect &was, const Rect &now) {
   addSceneDamage(damage, scene, was);
   addSceneDamage(damage, scene, now);
 }
@@ -1637,25 +1645,30 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   }
 }
 
-void sceneDamage(const Scene &was, const Scene &now, Damage &damage) {
-  damage.count = 0;
-  if (was.screen != now.screen || was.who != now.who || was.infoIndex != now.infoIndex || was.canReturn != now.canReturn) {
+void addCaveDamage(Damage &damage, const CaveScene &was, const CaveScene &now, bool note) {
+  if (was.pick != now.pick || was.canReturn != now.canReturn) {
     addDamage(damage, kWholeScreen);
-  } else if (now.screen != kSelectOff) {
-    if (was.hop != now.hop) {
-      for (int i = 0; i < 4; i++) {
-        addDamage(damage, caveClimberRect(i, was.hop));
-        addDamage(damage, caveClimberRect(i, now.hop));
-      }
-      if (now.infoIndex >= 0) {
-        addDamage(damage, infoClimberRect(was.hop));
-        addDamage(damage, infoClimberRect(now.hop));
-      }
+    return;
+  }
+  if (was.hop != now.hop) {
+    for (int i = 0; i < 4; i++) {
+      addDamage(damage, caveClimberRect(i, was.hop));
+      addDamage(damage, caveClimberRect(i, now.hop));
     }
-    if (was.caveDown != now.caveDown) {
-      addDamage(damage, caveButtonRect(was.caveDown));
-      addDamage(damage, caveButtonRect(now.caveDown));
+    if (note) {
+      addDamage(damage, infoClimberRect(was.hop));
+      addDamage(damage, infoClimberRect(now.hop));
     }
+  }
+  if (was.down != now.down) {
+    addDamage(damage, caveButtonRect(was.down));
+    addDamage(damage, caveButtonRect(now.down));
+  }
+}
+
+void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
+  if (was.who != now.who) {
+    addDamage(damage, kWholeScreen);
   } else {
     if (was.backdrop != now.backdrop) {
       addSceneDamage(damage, now, kSceneRect);
@@ -1722,6 +1735,17 @@ void sceneDamage(const Scene &was, const Scene &now, Damage &damage) {
       addDamage(damage, buttonRect(was.buttons.pressed));
       addDamage(damage, buttonRect(now.buttons.pressed));
     }
+  }
+}
+
+void sceneDamage(const Scene &was, const Scene &now, Damage &damage) {
+  damage.count = 0;
+  if (was.screen != now.screen) {
+    addDamage(damage, kWholeScreen);
+  } else if (now.screen == Screen::Play) {
+    addPlayDamage(damage, was.play, now.play);
+  } else {
+    addCaveDamage(damage, was.cave, now.cave, now.screen == Screen::CaveNote);
   }
 #ifdef CLIMB_BUDDY_FULL_REDRAW
   if (damage.count > 0) {
