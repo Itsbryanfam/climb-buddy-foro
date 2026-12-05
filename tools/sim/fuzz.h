@@ -10,8 +10,8 @@
 //                                                            cut, K writes on, so a cut can land inside setup()
 //
 // fuzz-1 .. fuzz-8 are preview scenarios, so bench.py --parity compares every frame of them too.
-// Every run writes the steps it took to fuzz-<seed>.steps in --out, so a violation or a crash
-// leaves its repro. A violation prints the seed, step, time, invariant, and both values,
+// A run that plans its own steps writes them to fuzz-<seed>.steps in --out, so a violation or
+// a crash leaves its repro. A replay writes none, since its step list is its input. A violation prints the seed, step, time, invariant, and both values,
 // writes shots/fuzz-<seed>-violation.ppm, and exits 3. A clean run appends what it
 // exercised to fuzz.txt.
 
@@ -724,7 +724,7 @@ namespace fuzz
     fclose(rec.frames);
     fclose(rec.taps);
     fclose(rec.segments);
-    fclose(current.trace);
+    if (current.trace) { fclose(current.trace); }
     fflush(stdout);
     std::string secs = std::to_string(seconds);
     std::string next = std::to_string(current.next);
@@ -907,9 +907,13 @@ namespace fuzz
     current.rec = &rec;
     current.fresh = happiness;
     current.next = from;
-    current.trace = fopen((rec.dir + "/" + rec.scenario + ".steps").c_str(), resume.empty() ? "w" : "a");
-    if (!current.trace) { perror("steps"); return 1; }
-    if (resume.empty()) { fprintf(current.trace, "%s\n", text(p.start).c_str()); }
+    // A replay's step list is its input, and --out may be the folder it came from.
+    if (replayPath.empty())
+    {
+      current.trace = fopen((rec.dir + "/" + rec.scenario + ".steps").c_str(), resume.empty() ? "w" : "a");
+      if (!current.trace) { perror("steps"); return 1; }
+      if (resume.empty()) { fprintf(current.trace, "%s\n", text(p.start).c_str()); }
+    }
     if (const char *skip = getenv("SIM_FUZZ_IGNORE"))
     {
       std::stringstream names(skip);
@@ -938,8 +942,11 @@ namespace fuzz
       Step s = resolve(p.steps[i], lastX, lastY);
       current.next = i + 1;
       current.step = str("step %zu (%s)", i, text(s).c_str());
-      fprintf(current.trace, "%s\n", text(s).c_str());
-      fflush(current.trace);
+      if (current.trace)
+      {
+        fprintf(current.trace, "%s\n", text(s).c_str());
+        fflush(current.trace);
+      }
       rec.setLabel(("step-" + std::to_string(i)).c_str());
       if (s.kind == Kind::Touch && needClock && overlay == kOverlayClock && inRect(clockControlRect(ClockControl::Cancel), s.x, s.y))
       {
@@ -948,7 +955,7 @@ namespace fuzz
       perform(rec, s);
     }
     rec.setLabel("end");
-    fclose(current.trace);
+    if (current.trace) { fclose(current.trace); }
     FILE *f = fopen((rec.dir + "/fuzz.txt").c_str(), "a");
     if (!f) { perror("fuzz.txt"); return 1; }
     fprintf(f, "%s device_ms=%u steps=%zu", rec.scenario.c_str(), rec.earlierBootsMs + sim::clockMs, p.steps.size());
