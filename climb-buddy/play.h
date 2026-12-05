@@ -164,10 +164,11 @@ Rect actorRect(const Actor &actor) {
   return {actor.x + left, actor.y + f.top, f.right - f.left + 1, f.bottom - f.top + 1};
 }
 
-// A heart, confetti, rain, a zzz, or the shadow, in screen coordinates. t
-// is the ms since the cheer began for confetti, the ms into the rain loop,
-// the zzz bob, or how high the shadow's feet are. An effect that is off is
-// all zero, so it compares equal to any other effect that is off.
+// A heart, confetti, rain, a zzz, the shadow, or landing dust, in screen
+// coordinates. t is the ms since the cheer began for confetti, the ms into
+// the rain loop, the zzz bob, how high the shadow's feet are, or the ms
+// since the dust's feet landed. An effect that is off is all zero, so it
+// compares equal to any other effect that is off.
 struct Effect {
   bool on;
   int x;
@@ -246,7 +247,7 @@ Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int 
   bool to = next.ground >= 0;
   int x = actor.x + kSpriteW / 2;
   int feet = actor.y + actor.frame->bottom;
-  if (from && to && abs(step.ground - next.ground) <= 4) {
+  if (sameGround(step, next)) {
     int ground = mix(groundRow(step, now), groundRow(next, now), part, kTickMs);
     return shadowAt(x, ground, ground - feet, kTickMs);
   }
@@ -265,6 +266,43 @@ Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int 
     return shadowAt(x, ground, ground - feet, part);
   }
   return {};
+}
+
+const int kDustMs = 300;
+const int kDustMotes = 6;
+
+// Mote i of a puff t ms after feet landed at x on screen row y: three
+// motes each side flung out from the feet, up, and back down, 2 px across
+// until they settle to 1 px for the last third.
+Rect dustMote(const Effect &dust, int i, int halfW) {
+  const int reach[] = {6, 10, 14};
+  const int height[] = {4, 2, 5};
+  int rank = i / 2;
+  int side = (i % 2) ? 1 : -1;
+  int t = dust.t;
+  int size = t < 2 * kDustMs / 3 ? 2 : 1;
+  int out = halfW / 2 + rank * 2 + reach[rank] * t * (2 * kDustMs - t) / (kDustMs * kDustMs);
+  int x = dust.x + side * out - (side < 0 ? size : 0);
+  int y = dust.y - size - height[rank] * 4 * t * (kDustMs - t) / (kDustMs * kDustMs);
+  return {x, y, size, size};
+}
+
+void drawDust(M5Canvas &canvas, const Effect &dust, int halfW) {
+  uint16_t light = rgb565(240, 230, 210);
+  int alpha = 230 * (kDustMs - dust.t) / kDustMs;
+  for (int i = 0; i < kDustMotes; i++) {
+    Rect r = dustMote(dust, i, halfW);
+    canvas.fillRectAlpha(r.x, r.y, r.w, r.h, alpha, light);
+  }
+}
+
+// Each mote gets its own rect: where it was and where it is now.
+void dustRects(const Effect &was, const Effect &now, int halfW, Rect rects[]) {
+  for (int i = 0; i < kDustMotes; i++) {
+    Rect before = was.on ? dustMote(was, i, halfW) : kNoRect;
+    Rect after = now.on ? dustMote(now, i, halfW) : kNoRect;
+    rects[i] = unionRect(before, after);
+  }
 }
 
 void drawHeart(M5Canvas &canvas, int x, int y) {
@@ -1011,6 +1049,7 @@ struct Scene {
   Effect confetti;
   Effect zzz;
   Effect shadow;
+  Effect dust;
   StatusBar status;
   ButtonBar buttons;
   Overlay overlay;
@@ -1063,6 +1102,11 @@ void stageClimber(Scene &scene, int whoIndex, int happiness, uint32_t now) {
   if (acting) {
     scene.actor = scriptActor(step, next, part, now);
     scene.shadow = scriptShadow(step, next, scene.actor, part, now);
+    Step landing;
+    int age = lastLanding(who, whoIndex, (int)(elapsed / kTickMs), part, kDustMs, landing);
+    if (age >= 0) {
+      scene.dust = {true, landing.x, groundRow(landing, now), age};
+    }
   } else {
     const ArtFrame &frame = clipFrame(*clip, now);
     scene.actor = placeActor(frame, x, anchor, flip, false);
@@ -1275,6 +1319,9 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.actor.frame) {
     blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
+  if (scene.dust.on) {
+    drawDust(canvas, scene.dust, kCharacters[scene.who].shadowHalf);
+  }
   if (scene.rain.on) {
     drawRain(canvas, scene.rain.t);
   }
@@ -1452,6 +1499,13 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
     if (!sameEffect(was.shadow, now.shadow)) {
       int halfW = kCharacters[now.who].shadowHalf;
       addMoved(damage, now, shadowRect(was.shadow, halfW), shadowRect(now.shadow, halfW));
+    }
+    if (!sameEffect(was.dust, now.dust)) {
+      Rect motes[kDustMotes];
+      dustRects(was.dust, now.dust, kCharacters[now.who].shadowHalf, motes);
+      for (int i = 0; i < kDustMotes; i++) {
+        addSceneDamage(damage, now, motes[i]);
+      }
     }
     if (!sameEffect(was.rain, now.rain)) {
       for (int i = 0; i < kRainDrops; i++) {
