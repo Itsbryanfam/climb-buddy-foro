@@ -119,7 +119,7 @@ Each frame stays on screen for 125 milliseconds, then the next one in the list p
 
 ## Check a change before you upload
 
-`tools/sim` builds the sketch on a Linux computer with the same M5GFX drawing code the Core2 runs, then plays scripted taps on a virtual clock. It needs `git`, `g++`, Python 3, and Pillow. From the repo folder, run:
+`tools/sim` builds the sketch on a Linux computer with the same M5GFX drawing code the Core2 runs, then plays scripted taps on a virtual clock. Touch handling is M5Unified's own code. The panel, the clock, and the RTC are simulated, so the same script always draws the same frames. It needs `git`, `g++`, Python 3, and Pillow. From the repo folder, run:
 
 ```bash
 python3 tools/sim/bench.py --out /tmp/now
@@ -129,9 +129,15 @@ For each phase of the scripted tour, it prints how many frames reached the scree
 
 - To compare with another commit, run `python3 tools/sim/bench.py --ref main --out /tmp/main`, then `python3 tools/sim/bench.py --compare /tmp/main/summary.json /tmp/now/summary.json`.
 - To check that a change leaves the picture exactly as it was, run `python3 tools/sim/bench.py --parity --a main`.
-- To check that the partial redraw misses nothing, run `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW`.
+- To check that the partial redraw misses nothing, run `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW`. Each paint draws only what its `Scene` value holds, so anything new on screen needs a field in `Scene` and a rect in `sceneDamage`. This check fails when one is missing.
 - To refresh the pictures in `sprites/previews`, run `python3 tools/sim/previews.py`.
-- To compile the firmware without the Arduino IDE, run `tools/compile.sh`. It needs `arduino-cli` with the M5Stack board package and M5Unified.
+- To compile the firmware without the Arduino IDE, run `tools/compile.sh`. It needs `arduino-cli` with the M5Stack board package and M5Unified, which these commands install:
+
+```bash
+arduino-cli config add board_manager.additional_urls https://static-cdn.m5stack.com/resource/arduino/package_m5stack_index.json
+arduino-cli core update-index && arduino-cli core install m5stack:esp32
+arduino-cli lib install M5Unified
+```
 
 ## Roadmap
 
