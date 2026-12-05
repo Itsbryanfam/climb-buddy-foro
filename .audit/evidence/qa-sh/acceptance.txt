@@ -1,4 +1,4 @@
-In file included from /workspace/tools/sim/sim.cpp:404:
+In file included from /workspace/tools/sim/sim.cpp:407:
 /workspace/tools/sim/qa_cases.h: In function ‘std::vector<sim::Scenario> sim::qaCases()’:
 /workspace/tools/sim/qa_cases.h:24:23: note: variable tracking size limit exceeded with ‘-fvar-tracking-assignments’, retrying without
    24 | std::vector<Scenario> qaCases(void)
@@ -68,6 +68,8 @@ PASS a-save-writes-one-blob-and-no-separate-keys
 PASS an-old-save-loads-every-field-and-moves-to-the-blob
 PASS saving-a-later-date-moves-today-there-without-decay
 PASS an-rtc-behind-the-saved-day-relabels-it-then-rolls-on
+PASS a-power-cut-while-saving-a-later-clock-costs-nothing
+PASS a-power-cut-while-saving-an-earlier-clock-costs-nothing
 PASS clock-save-stores-the-time
 PASS turning-off-keeps-climber-happiness-day-and-session-counts
 PASS bezel-circles-act-as-attempt-log-and-send
@@ -97,4 +99,4 @@ PASS a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing
 PASS a-resting-thumb-that-shifts-on-the-bezel-still-presses-nothing-newer-finger-first
 PASS a-hold-opens-the-cave-only-for-the-second-finger
 PASS a-hold-opens-the-cave-only-for-the-second-finger-newer-finger-first
-94 cases: 94 passed, 0 failed
+96 cases: 96 passed, 0 failed

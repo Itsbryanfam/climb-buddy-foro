@@ -3,7 +3,7 @@ Loop task stack: 8192 bytes (CONFIG_ARDUINO_LOOP_STACK_SIZE in /home/ubuntu/.ard
 setup(): 2800 bytes worst case, 5392 bytes headroom
    bytes  total  function
       32     32  void loopTask(void*)  main.cpp:52:6
-      96    128  void setup()  climb-buddy.ino:599:6
+      96    128  void setup()  climb-buddy.ino:610:6
       48    176  void m5::M5Unified::begin(config_t)  M5Unified.hpp:344:10
       32    208  virtual bool m5gfx::M5GFX::init_impl(bool, bool)  M5GFX.cpp:895:8
     1648   1856  virtual bool m5gfx::M5GFX::init_impl(bool, bool) [part.0.constprop.0]  M5GFX.cpp:895:8
@@ -23,8 +23,8 @@ setup(): 2800 bytes worst case, 5392 bytes headroom
 loop(): 1392 bytes worst case, 6800 bytes headroom
    bytes  total  function
       32     32  void loopTask(void*)  main.cpp:52:6
-      32     64  void loop()  climb-buddy.ino:709:6
-     320    384  void paint(uint32_t)  climb-buddy.ino:578:6
+      32     64  void loop()  climb-buddy.ino:720:6
+     320    384  void paint(uint32_t)  climb-buddy.ino:589:6
       32    416  void sceneDamage(const Scene&, const Scene&, Damage&)  play.h:1861:6
      464    880  void addPlayDamage(Damage&, const PlayScene&, const PlayScene&)  play.h:1790:6
      432   1312  void confettiRects(const Confetti&, const Confetti&, Rect*)  play.h:383:6
@@ -38,7 +38,7 @@ Ten largest frames reachable from setup() or loop():
      464  void addPlayDamage(Damage&, const PlayScene&, const PlayScene&)  play.h:1790:6  [static]
      432  void confettiRects(const Confetti&, const Confetti&, Rect*)  play.h:383:6  [static]
      336  void startPop(int, int, int)  climb-buddy.ino:208:6  [static]
-     320  void paint(uint32_t)  climb-buddy.ino:578:6  [static]
+     320  void paint(uint32_t)  climb-buddy.ino:589:6  [static]
      256  void m5::M5Unified::_begin_audio(config_t&)  M5Unified.inl:2112:8  [static]
      240  void drawConfetti(M5Canvas&, int, int, int)  play.h:370:6  [static]
      240  void stageClimber(PlayScene&, int, int, uint32_t)  play.h:1328:6  [static]
