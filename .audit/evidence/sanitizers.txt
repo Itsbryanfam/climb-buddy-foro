@@ -1,0 +1,27 @@
+SIM_SANITIZE=1 (ASan + UBSan on M5GFX, sketch, harness; M5GFX built with -fno-sanitize=alignment)
+
+== first try, M5GFX fully instrumented: every run stops at the first frame
+M5GFX/src/lgfx/v1/panel/Panel_FrameBufferBase.inl:221:59: runtime error: reference binding to misaligned address 0x560b0472b7e4 for type 'const long int', which requires 8 byte alignment
+(range_rect_t in lgfx/v1/misc/range.hpp is declared under #pragma pack(1); int_fast16_t is 8 bytes on x86-64)
+
+== after -fno-sanitize=alignment on M5GFX only
+67 cases: 64 passed, 3 failed
+FAIL a-pet-left-on-past-midnight-starts-a-new-day
+FAIL a-pet-left-on-past-midnight-drops-10-for-an-empty-day
+FAIL an-earlier-clock-does-not-freeze-day-handling
+sanitizer reports in suite output: 0
+tour frames.csv vs plain build: identical (cmp)
+parity: 8510 instants compared, 0 differ
+check_text_layout: text layout ok (4 climbers, caps centered, 3px padding)
+trace tour: 536 lines, identical to the plain build apart from host-clock *_us fields
+
+== sketch and harness only (M5GFX uninstrumented), both layouts, --all
+LOG_TILES: 8492 frames over 17 scenarios, reports: 0
+LOG_LIST: 7941 frames over 13 scenarios, reports: 0
+
+== positive controls (planted in scratch copies, play-kip scenario)
+backdrop pushImage one pixel too wide (M5GFX reads past the array): exit 1
+ERROR: AddressSanitizer: global-buffer-overflow on address 0x55f867b0fce0 at pc 0x55f86787fa55 bp 0x7ffd2a359e50 sp 0x7ffd2a359e40
+    #0  in lgfx::v1::swap565_t::get() const /workspace/tools/sim/build/deps/M5GFX/src/lgfx/v1/misc/colortype.hpp:308
+signed overflow in paint(): exit 1
+climb-buddy.ino:540:74: runtime error: signed integer overflow: 1 + 2147483647 cannot be represented in type 'int'
