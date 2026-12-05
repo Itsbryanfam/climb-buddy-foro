@@ -345,11 +345,12 @@ void confettiRects(const Effect &was, const Effect &now, Rect rects[]) {
 }
 
 const int kRainDrops = 36;
-const uint32_t kRainLoopMs = 190 * kTickMs;
+const int kRainWrapRows = 190;
+const uint32_t kRainLoopMs = kRainWrapRows * kTickMs;
 
 void rainDrop(int i, int t, int &x, int &y) {
   x = (i * 37 + 11) % 340 - 10;
-  y = kSceneTop + (i * 53 + t * (9 + (i % 4)) / kTickMs) % 190 - 6;
+  y = kSceneTop + (i * 53 + t * (9 + (i % 4)) / kTickMs) % kRainWrapRows - 6;
 }
 
 Rect dropRect(const Effect &rain, int i) {
@@ -492,13 +493,15 @@ const Ambience kAmbience[] = {
   {kMomoLoopMs, 2, momoGull, false},
 };
 
+const int kSkyBlueMargin = 4;
+
 bool overSky(const uint16_t *backdrop, int x, int y) {
   if (x < 0 || x >= kBgW) {
     return false;
   }
   uint16_t c = backdrop[(y - kSceneTop) * kBgW + x];
   c = (uint16_t)((c >> 8) | (c << 8));
-  return (c & 31) > (c >> 11) + 4;
+  return (c & 31) > (c >> 11) + kSkyBlueMargin;
 }
 
 void drawMark(M5Canvas &canvas, const Mark &mark, const uint16_t *sky) {
@@ -528,6 +531,8 @@ void drawAmbience(M5Canvas &canvas, int who, const uint16_t *backdrop, int t) {
 // Press Start 2P caps are 7px tall. They sit in the top of an 8px cell
 // (yOffset -8, height 7). `top` is the top of that ink.
 const int kCapPx = 7;
+const int kGlyphPx = 8;
+const int kShadowPx = 1;
 
 // LovyanGFX's default datum is top_left, not the Adafruit baseline.
 // LGFXBase::write subtracts FontMetrics::y_offset, and GFXfont::drawChar
@@ -541,7 +546,7 @@ void drawPx(M5Canvas &canvas, int x, int top, const char *text, int scale, uint1
   canvas.setTextSize(scale);
   canvas.setTextDatum(lgfx::textdatum_t::top_left);
   canvas.setTextColor(rgb565(12, 8, 6));
-  canvas.setCursor(x + 1, top + 1);
+  canvas.setCursor(x + kShadowPx, top + kShadowPx);
   canvas.print(text);
   canvas.setTextColor(color);
   canvas.setCursor(x, top);
@@ -581,6 +586,9 @@ const char *monthName(int month) {
 }
 
 // "DEC 4 3:05 PM". Year is left off so this fits the status bar.
+const char kLongestWhen[] = "SEP 30 12:59 PM";
+const int kWhenMaxW = (int)(sizeof(kLongestWhen) - 1) * kGlyphPx;
+
 void formatWhen(char *buf, size_t n, int month, int day, int hour, int minute) {
   snprintf(buf, n, "%s %d %d:%02d %s", monthName(month), day, hourTo12(hour), minute, hourIsPm(hour) ? "PM" : "AM");
 }
@@ -621,8 +629,8 @@ void drawStatus(M5Canvas &canvas, const Character &who, int happiness, int month
 }
 
 Rect statusWhenRect(const Character &who) {
-  int nameX = kScreenW - 4 - (int)strlen(who.name) * 8;
-  return {nameX - 6 - 15 * 8, 0, 15 * 8 + 6, kSceneTop};
+  int nameX = kScreenW - 4 - (int)strlen(who.name) * kGlyphPx;
+  return {nameX - 6 - kWhenMaxW, 0, kWhenMaxW + 6, kSceneTop};
 }
 
 struct RockStrips {
@@ -823,8 +831,11 @@ void drawLogMenu(M5Canvas &canvas, int theme, int down, int gained) {
   }
 }
 
+const int kSummaryFootInset = 12;
+const int kPressNudgePx = 1;
+
 Rect summaryFootRect() {
-  return {kPanelX + kPanelSlice, kPanelY + kPanelH - kPanelSlice - 12, kPanelW - 2 * kPanelSlice, 8 + 2};
+  return {kPanelX + kPanelSlice, kPanelY + kPanelH - kPanelSlice - kSummaryFootInset, kPanelW - 2 * kPanelSlice, kGlyphPx + kPressNudgePx + kShadowPx};
 }
 
 Rect summaryDateRect() {
@@ -857,7 +868,7 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
   Rect date = summaryDateRect();
   drawPx(canvas, date.x, date.y, line, 1, kPaper);
   Rect foot = summaryFootRect();
-  drawCenteredText(canvas, foot.x, foot.y + (pressed ? 1 : 0), foot.w, kCapPx, "Tap to close", 1, pressed ? kPaper : kName);
+  drawCenteredText(canvas, foot.x, foot.y + (pressed ? kPressNudgePx : 0), foot.w, kCapPx, "Tap to close", 1, pressed ? kPaper : kName);
 }
 
 void clockCell(int index, int &x, int &y) {
@@ -944,7 +955,7 @@ Rect zzzRect(const Effect &zzz) {
   if (!zzz.on) {
     return kNoRect;
   }
-  return {zzz.x, zzz.y - 20 - zzz.t, 20 + 8, 20 + 9};
+  return {zzz.x, zzz.y - 20 - zzz.t, 20 + kGlyphPx, 20 + kGlyphPx + kShadowPx};
 }
 
 void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute, int down) {
@@ -1049,8 +1060,10 @@ void popText(const Pop &pop, char *buf, size_t n) {
 }
 
 int popLeft(const Pop &pop, const char *text) {
-  return pop.x - (int)strlen(text) * 8 * pop.scale / 2;
+  return pop.x - (int)strlen(text) * kGlyphPx * pop.scale / 2;
 }
+
+const int kOutlinePx = 1;
 
 Rect popRect(const Pop &pop) {
   if (pop.kind == kPopNone) {
@@ -1061,7 +1074,7 @@ Rect popRect(const Pop &pop) {
   }
   char text[8];
   popText(pop, text, sizeof(text));
-  return {popLeft(pop, text) - 1, pop.y - 1, (int)strlen(text) * 8 * pop.scale + 2, 8 * pop.scale + 2};
+  return {popLeft(pop, text) - kOutlinePx, pop.y - kOutlinePx, (int)strlen(text) * kGlyphPx * pop.scale + 2 * kOutlinePx, kGlyphPx * pop.scale + 2 * kOutlinePx};
 }
 
 void drawPop(M5Canvas &canvas, const Pop &pop) {
@@ -1077,8 +1090,8 @@ void drawPop(M5Canvas &canvas, const Pop &pop) {
   canvas.setTextSize(pop.scale);
   canvas.setTextDatum(lgfx::textdatum_t::top_left);
   canvas.setTextColor(rgb565(12, 8, 6));
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
+  for (int dy = -kOutlinePx; dy <= kOutlinePx; dy++) {
+    for (int dx = -kOutlinePx; dx <= kOutlinePx; dx++) {
       canvas.setCursor(left + dx, pop.y + dy);
       canvas.print(text);
     }
@@ -1293,8 +1306,11 @@ int selectAt(int x, int y) {
   return x / 80;
 }
 
+const int kSelectBackSlopPx = 4;
+const int kSelectBackTouchH = 40;
+
 bool selectBackAt(int x, int y) {
-  return x >= 0 && x < kSelectBackX + kSelectBackW + 4 && y >= 0 && y < 40;
+  return x >= 0 && x < kSelectBackX + kSelectBackW + kSelectBackSlopPx && y >= 0 && y < kSelectBackTouchH;
 }
 
 // 1 is BACK, 2 is CONFIRM.
@@ -1436,7 +1452,8 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   drawButtons(canvas, scene.who, scene.buttons.sheetOpen, scene.buttons.pressed);
 }
 
-const int kDamageCap = 64;
+const int kNonParticleDamage = 23;
+const int kDamageCap = 2 * (kRainDrops + kMotes) + kConfettiDots + kDustMotes + kNonParticleDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
