@@ -21,8 +21,6 @@
 #include "day.h"
 #include "trace.h"
 
-int happiness = 50;
-int characterIndex = 0;
 int pickIndex = 0;
 Screen screen = Screen::Play;
 bool selectCanReturn = false;
@@ -30,9 +28,6 @@ int overlay = kOverlayNone;
 Held held = {};
 const int kNoOwner = -1;
 int ownerId = kNoOwner;
-
-Progress progress = {};
-Session session = {};
 
 int clockYear = 2026;
 int clockMonth = 12;
@@ -64,12 +59,7 @@ Pop popStart = {};
 uint32_t popAt = 0;
 
 const uint32_t kUndoMs = 5000;
-struct Snapshot {
-  int happiness;
-  Progress progress;
-  Session session;
-};
-Snapshot undoTo = {};
+Pet undoTo = {};
 bool undoSaved = false;
 uint32_t undoSince = 0;
 
@@ -149,7 +139,7 @@ void traceTouchUp(const Held &h) {
 }
 
 void traceLog(const char *what) {
-  traceLine("log %s points=%d happy=%d", what, progress.gained - undoTo.progress.gained, happiness);
+  traceLine("log %s points=%d happy=%d", what, pet().progress.gained - undoTo.progress.gained, pet().happiness);
 }
 #else
 #define traceTouchDown(...)
@@ -177,6 +167,7 @@ void saveCharacter(int index) {
 }
 
 Summary currentSummary() {
+  const Session &session = pet().session;
   Summary summary;
   summary.attempts = session.attempts;
   summary.sends = session.sends;
@@ -188,7 +179,7 @@ Summary currentSummary() {
 }
 
 void remember() {
-  saveProgress(happiness, progress, session);
+  savePets(pets, world);
 }
 
 Pop popOver(const Actor &actor, int kind, int points, int scale) {
@@ -208,7 +199,7 @@ Pop popOver(const Actor &actor, int kind, int points, int scale) {
 
 void startPop(int kind, int points, int scale) {
   PlayScene staged = {};
-  stageClimber(staged, characterIndex, happiness, millis());
+  stageClimber(staged, characterIndex, pet().happiness, millis());
   popStart = popOver(staged.actor, kind, points, scale);
   popAt = millis();
 }
@@ -218,67 +209,53 @@ int popRise(uint32_t age) {
   return (int)(kPopRise * (1.0f - left * left * left));
 }
 
-void logAct(int act, int amount, int scale) {
+void logAct(LogKind kind, int act, int scale) {
   // The date may have turned since the last pull, and a log counts toward the new day.
-  readRtc();
+  int today = readRtc();
   beginAct(characterIndex, act);
-  undoTo = {happiness, progress, session};
+  undoTo = pet();
   undoSaved = true;
   undoSince = millis();
-  int got = applyGain(happiness, progress, amount);
+  int got = applyLog(pet(), kind, today);
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
 }
 
 void undo() {
-  happiness = undoTo.happiness;
-  progress = undoTo.progress;
-  session = undoTo.session;
+  pet() = undoTo;
   undoSaved = false;
   cancelAction();
-  traceLine("undo happy=%d", happiness);
+  traceLine("undo happy=%d", pet().happiness);
   remember();
   startPop(kPopUndone, 0, 1);
 }
 
-void pet() {
+void petClimber() {
   beginAct(characterIndex, kActPet);
   startPop(kPopHearts, 0, 1);
   traceLine("pet");
 }
 
 void logAttempt() {
-  logAct(kActTry, kGainAttempt, 1);
+  logAct(LogKind::Attempt, kActTry, 1);
   traceLog("ATTEMPT");
-  progress.attempts += 1;
-  session.attempts += 1;
   remember();
 }
 
 void logSend() {
-  logAct(kActClimb, kGainSend, 2);
+  logAct(LogKind::Send, kActClimb, 2);
   traceLog("SEND");
-  progress.sends += 1;
-  session.sends += 1;
   remember();
 }
 
 void logTile(LogTile tile) {
   if (tile == LogTile::WarmUp) {
-    logAct(kActBoost, kGainWarmup, 1);
-    progress.warm += 1;
-    session.warm += 1;
+    logAct(LogKind::WarmUp, kActBoost, 1);
   } else if (tile == LogTile::Training) {
-    logAct(kActBoost, kGainTraining, 1);
-    progress.train += 1;
-    session.train += 1;
+    logAct(LogKind::Training, kActBoost, 1);
   } else if (tile == LogTile::Endurance) {
-    logAct(kActBoost, kGainEndurance, 1);
-    progress.endure += 1;
-    session.endure += 1;
+    logAct(LogKind::Endurance, kActBoost, 1);
   } else if (tile == LogTile::Rest) {
-    logAct(kActRest, kGainRest, 1);
-    progress.rest += 1;
-    session.rest += 1;
+    logAct(LogKind::Rest, kActRest, 1);
   } else if (tile == LogTile::Session) {
     overlay = kOverlaySummary;
     return;
@@ -362,9 +339,9 @@ void readRtcIntoClock() {
     clockDay = dt.date.date;
     clockHour = dt.time.hours;
     clockMinute = dt.time.minutes;
-  } else if (progress.ymd != 0) {
+  } else if (pet().progress.ymd != 0) {
     // An untrusted clock starts from the last day the board saved, at noon.
-    unpackYmd(progress.ymd, clockYear, clockMonth, clockDay);
+    unpackYmd(pet().progress.ymd, clockYear, clockMonth, clockDay);
     clockHour = 12;
     clockMinute = 0;
   }
@@ -385,7 +362,7 @@ void saveClock() {
   int day = packYmd(clockYear, clockMonth, clockDay);
   bool forward = day >= todayYmd();
   if (forward) {
-    progress.ymd = day;
+    pet().progress.ymd = day;
     remember();
   }
   m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
@@ -393,7 +370,7 @@ void saveClock() {
   M5.Rtc.setDateTime(&date, &time);
   traceLine("clock set=%04d-%02d-%02dT%02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute);
   if (!forward) {
-    progress.ymd = day;
+    pet().progress.ymd = day;
     remember();
   }
   needClock = false;
@@ -421,10 +398,11 @@ void applyClock(ClockControl control) {
   }
 }
 
-void readRtc() {
+// Returns today, or 0 when the RTC cannot be trusted.
+int readRtc() {
   m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
   if (!rtcTrusted(dt)) {
-    return;
+    return 0;
   }
   clockYear = dt.date.year;
   clockMonth = dt.date.month;
@@ -432,12 +410,13 @@ void readRtc() {
   clockHour = dt.time.hours;
   clockMinute = dt.time.minutes;
   int today = packYmd(clockYear, clockMonth, clockDay);
-  if (today != progress.ymd) {
+  if (today != pet().progress.ymd) {
     // The undo snapshot belongs to the old day.
     closeUndo();
-    rollToToday(happiness, progress, today);
+    rollToToday(pet(), today);
     remember();
   }
+  return today;
 }
 
 // Elapsed time, not a deadline: the cave and the clock sheet skip pulls for as
@@ -499,9 +478,9 @@ void release(const Held &h) {
       logSend();
     }
   } else if (h.part == HeldPart::Pet) {
-    pet();
+    petClimber();
   } else if (h.part == HeldPart::Summary) {
-    session = {};
+    pet().session = {};
     remember();
     overlay = kOverlayNone;
   } else if (h.part == HeldPart::Clock) {
@@ -562,7 +541,7 @@ Scene buildScene(uint32_t now) {
   }
   PlayScene &play = scene.play;
   play.who = characterIndex;
-  stageClimber(play, characterIndex, happiness, now);
+  stageClimber(play, characterIndex, pet().happiness, now);
   if (held.part == HeldPart::Pet) {
     play.pop = popOver(play.actor, kPopHearts, 0, 1);
   } else if (popStart.kind != kPopNone && now - popAt < kPopMs) {
@@ -573,14 +552,14 @@ Scene buildScene(uint32_t now) {
     uint32_t left = kUndoMs - (now - undoSince);
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
-  play.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
+  play.status = {pet().happiness, clockMonth, clockDay, clockHour, clockMinute};
   play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
   if (overlay == kOverlayLog) {
-    play.overlay.log = {progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None};
+    play.overlay.log = {pet().progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None};
   } else if (overlay == kOverlaySummary) {
-    play.overlay.summary = {currentSummary(), progress.gained, when, held.part == HeldPart::Summary};
+    play.overlay.summary = {currentSummary(), pet().progress.gained, when, held.part == HeldPart::Summary};
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   }
@@ -637,11 +616,11 @@ void setup() {
     screen = Screen::CaveGrid;
     pickIndex = 0;
   }
-  loadProgress(happiness, progress, session);
+  loadPets(pets, world, petSlot(characterIndex));
   if (!clockOk()) {
     needClock = true;
   } else {
-    rollToToday(happiness, progress, todayYmd());
+    rollToToday(pet(), todayYmd());
     remember();
   }
   // First boot: choose a climber, then set the clock if it is not set.

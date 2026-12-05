@@ -57,10 +57,35 @@ namespace fuzz
     {"rests", "dR", &Progress::rest, &Session::rest, kGainRest},
   };
 
+  // The Pet fields that no rule here changes yet. A feature that changes one
+  // adds its rule to logged() or rolledTo(), and every check sees it.
+  struct Extra
+  {
+    const char *name;
+    int &(*field)(Pet &);
+  };
+
+  const Extra kExtras[] = {
+    {"born", [](Pet &p) -> int & { return p.growth.bornYmd; }},
+    {"logged-days", [](Pet &p) -> int & { return p.growth.loggedDays; }},
+    {"stage", [](Pet &p) -> int & { return p.growth.stage; }},
+    {"streak", [](Pet &p) -> int & { return p.stats.streak; }},
+    {"best-streak", [](Pet &p) -> int & { return p.stats.bestStreak; }},
+    {"total-attempts", [](Pet &p) -> int & { return p.stats.totalAttempts; }},
+    {"total-sends", [](Pet &p) -> int & { return p.stats.totalSends; }},
+    {"total-logs", [](Pet &p) -> int & { return p.stats.totalLogs; }},
+    {"week-start", [](Pet &p) -> int & { return p.stats.weekStartYmd; }},
+    {"week-gain", [](Pet &p) -> int & { return p.stats.weekGain; }},
+    {"best-week", [](Pet &p) -> int & { return p.stats.bestWeek; }},
+    {"energy", [](Pet &p) -> int & { return p.energy.level; }},
+  };
+
+  int extra(const Pet &p, const Extra &e) { return e.field(const_cast<Pet &>(p)); }
+
   std::string str(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
   std::string str(const char *fmt, ...)
   {
-    char buf[1024];
+    char buf[4096];
     va_list args;
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);
@@ -68,7 +93,7 @@ namespace fuzz
     return buf;
   }
 
-  bool same(const Snapshot &a, const Snapshot &b)
+  bool same(const Pet &a, const Pet &b)
   {
     if (a.happiness != b.happiness || a.progress.ymd != b.progress.ymd || a.progress.gained != b.progress.gained ||
         a.progress.protectedDay != b.progress.protectedDay)
@@ -79,15 +104,64 @@ namespace fuzz
     {
       if (a.progress.*c.day != b.progress.*c.day || a.session.*c.run != b.session.*c.run) { return false; }
     }
+    for (const Extra &e : kExtras)
+    {
+      if (extra(a, e) != extra(b, e)) { return false; }
+    }
     return true;
   }
 
-  std::string describe(const Snapshot &m)
+  std::string describe(const Pet &m)
   {
     std::string s = str("happiness %d, day %d gained %d%s, day/session", m.happiness, m.progress.ymd, m.progress.gained,
                         m.progress.protectedDay ? " protected" : "");
     for (const Count &c : kCounts) { s += str(" %s %d/%d", c.name, m.progress.*c.day, m.session.*c.run); }
+    for (const Extra &e : kExtras) { s += str(", %s %d", e.name, extra(m, e)); }
     return s;
+  }
+
+  // Every pet and the world: what memory holds, and what NVS gives the next boot.
+  struct Board
+  {
+    Pet pets[kCharacterCount];
+    World world;
+  };
+
+  Board freshBoard(void)
+  {
+    Board b;
+    for (Pet &p : b.pets) { p = kNewPet; }
+    b.world = {};
+    return b;
+  }
+
+  Board memory(void)
+  {
+    Board b;
+    std::copy(std::begin(pets), std::end(pets), b.pets);
+    b.world = world;
+    return b;
+  }
+
+  bool same(const Board &a, const Board &b)
+  {
+    for (int i = 0; i < kCharacterCount; ++i)
+    {
+      if (!same(a.pets[i], b.pets[i])) { return false; }
+    }
+    return a.world.lastCallYmd == b.world.lastCallYmd;
+  }
+
+  // Only the parts that differ from other, so a message stays readable.
+  std::string describe(const Board &m, const Board &other)
+  {
+    std::string s;
+    for (int i = 0; i < kCharacterCount; ++i)
+    {
+      if (!same(m.pets[i], other.pets[i])) { s += str("%s%s's pet: %s", s.empty() ? "" : "; ", kCharacters[i].name, describe(m.pets[i]).c_str()); }
+    }
+    if (m.world.lastCallYmd != other.world.lastCallYmd) { s += str("%sworld: last call %d", s.empty() ? "" : "; ", m.world.lastCallYmd); }
+    return s.empty() ? "the same" : s;
   }
 
   int dayNumber(int ymd)
@@ -118,7 +192,7 @@ namespace fuzz
     bool rtcSet = false;
     bool voltLow = false;
     Save save = Save::None;
-    Snapshot saved = {};
+    Pet saved = {};
   };
 
   struct Plan
@@ -140,9 +214,9 @@ namespace fuzz
     int in(int lo, int hi) { return lo + (int)(next() % (uint32_t)(hi - lo + 1)); }
   };
 
-  Snapshot savedState(Rng &rng)
+  Pet savedState(Rng &rng)
   {
-    Snapshot m = {};
+    Pet m = {};
     int day = rng.in(-4, 4);
     m.progress.ymd = day == -4 ? 0 : addDays(kRtcDay, day == 4 ? 0 : day);
     int points = 0;
@@ -338,7 +412,7 @@ namespace fuzz
 
   std::string text(const Start &s)
   {
-    const Snapshot &m = s.saved;
+    const Pet &m = s.saved;
     std::string line = str("start %d %d %d %d %d %d %d %d", s.character, s.rtcSet, s.voltLow, (int)s.save, m.happiness, m.progress.ymd,
                            m.progress.gained, m.progress.protectedDay);
     for (const Count &c : kCounts) { line += str(" %d", m.progress.*c.day); }
@@ -415,11 +489,11 @@ namespace fuzz
     return v.tm_year + 1900 < 2024 ? 0 : packYmd(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday);
   }
 
-  int earned(const Snapshot &b, const Count &c) { return std::max(0, std::min({c.gain, kDailyCap - b.progress.gained, 100 - b.happiness})); }
+  int earned(const Pet &b, const Count &c) { return std::max(0, std::min({c.gain, kDailyCap - b.progress.gained, 100 - b.happiness})); }
 
-  Snapshot logged(const Snapshot &b, const Count &c)
+  Pet logged(const Pet &b, const Count &c)
   {
-    Snapshot m = b;
+    Pet m = b;
     int got = earned(b, c);
     m.happiness += got;
     m.progress.gained += got;
@@ -429,27 +503,27 @@ namespace fuzz
     return m;
   }
 
-  Snapshot closedSummary(const Snapshot &b)
+  Pet closedSummary(const Pet &b)
   {
-    Snapshot m = b;
+    Pet m = b;
     m.session = {};
     return m;
   }
 
-  Snapshot relabeled(const Snapshot &b, int day)
+  Pet relabeled(const Pet &b, int day)
   {
-    Snapshot m = b;
+    Pet m = b;
     m.progress.ymd = day;
     return m;
   }
 
-  bool relabels(const Snapshot &b, int today) { return b.progress.ymd == 0 || today < b.progress.ymd; }
+  bool relabels(const Pet &b, int today) { return b.progress.ymd == 0 || today < b.progress.ymd; }
 
-  Snapshot rolledTo(const Snapshot &b, int today)
+  Pet rolledTo(const Pet &b, int today)
   {
     if (today == 0 || today == b.progress.ymd) { return b; }
     if (relabels(b, today)) { return relabeled(b, today); }
-    Snapshot m = b;
+    Pet m = b;
     int idle = dayNumber(today) - dayNumber(b.progress.ymd) - (b.progress.protectedDay ? 1 : 0);
     m.happiness = std::max(0, b.happiness - std::max(0, idle) * kDailyDecay);
     m.progress = {today};
@@ -463,8 +537,9 @@ namespace fuzz
     FILE *trace = nullptr;
     std::string step = "boot";
     std::vector<std::string> ignored;
-    Snapshot before = {};
-    Snapshot undoBefore = {};
+    Board before = {};
+    int climberBefore = 0;
+    Pet undoBefore = {};
     bool undoSavedBefore = false;
     uint32_t undoSinceBefore = 0;
     time_t rtcBase = 0;
@@ -473,14 +548,13 @@ namespace fuzz
     uint32_t behindSince = 0;
     const char *view = "";
     std::map<std::string, int> tally;
-    int fresh = 0;
     size_t next = 0;
     std::string armedAt;
     int bootWrites = -1;
     uint64_t writesAtArm = 0;
     uint64_t writesAtLoop = 0;
     // While a cut is armed: the last state NVS read back exactly as memory held it.
-    Snapshot whole = {};
+    Board whole = {};
   };
   Run current;
 
@@ -529,13 +603,6 @@ namespace fuzz
 
   std::string rectText(const Rect &r) { return str("{%d, %d, %d, %d}", r.x, r.y, r.w, r.h); }
 
-  Snapshot readback(void)
-  {
-    Snapshot saved = {current.fresh};
-    loadProgress(saved.happiness, saved.progress, saved.session);
-    return saved;
-  }
-
   int savedCharacter(void)
   {
     Preferences prefs;
@@ -543,6 +610,17 @@ namespace fuzz
     int saved = prefs.getInt("character", sim::kFirstBoot);
     prefs.end();
     return saved >= 0 && saved < kCharacterCount ? saved : sim::kFirstBoot;
+  }
+
+  // The slot whose pet the sketch shows, for a climber index that may be kFirstBoot.
+  int slotOf(int climber) { return petSlot(climber == sim::kFirstBoot ? 0 : climber); }
+
+  // What the next boot loads, through the sketch's own load path.
+  Board readback(void)
+  {
+    Board saved;
+    loadPets(saved.pets, saved.world, slotOf(savedCharacter()));
+    return saved;
   }
 
   void checkNvs(void)
@@ -556,13 +634,13 @@ namespace fuzz
       check("nvs-matches-memory", saved == characterIndex, [&] { return str("NVS character %d, memory %d", saved, characterIndex); });
     }
     prefs.end();
-    Snapshot memory = {happiness, progress, session};
-    Snapshot saved = readback();
-    check("nvs-matches-memory", same(saved, memory),
-          [&] { return str("the next boot loads %s, memory holds %s", describe(saved).c_str(), describe(memory).c_str()); });
+    Board now = memory();
+    Board saved = readback();
+    check("nvs-matches-memory", same(saved, now),
+          [&] { return str("the next boot loads %s, memory holds %s", describe(saved, now).c_str(), describe(now, saved).c_str()); });
   }
 
-  void checkSaved(const Snapshot &now, const char *whose)
+  void checkSaved(const Pet &now, const char *whose)
   {
     check("happiness-range", now.happiness >= 0 && now.happiness <= 100, [&] { return str("%s happiness %d, want 0..100", whose, now.happiness); });
     check("gained-range", now.progress.gained >= 0 && now.progress.gained <= kDailyCap,
@@ -588,9 +666,14 @@ namespace fuzz
           [&] { return str("%s protected %d, want %d from the day's counts (%s)", whose, now.progress.protectedDay, any, describe(now).c_str()); });
   }
 
-  void checkState(const Snapshot &now)
+  void checkState(const Board &board)
   {
-    checkSaved(now, "memory");
+    for (int i = 0; i < kCharacterCount; ++i)
+    {
+      std::string whose = str("memory, %s's pet,", kCharacters[i].name);
+      checkSaved(board.pets[i], whose.c_str());
+    }
+    const Pet &now = board.pets[petSlot(characterIndex)];
     checkNvs();
 
     check("held-exists", heldExists(held), [&] {
@@ -637,12 +720,12 @@ namespace fuzz
     });
   }
 
-  const char *checkChange(const Snapshot &b, const Snapshot &a, uint32_t startMs)
+  const char *checkPetChange(const Pet &b, const Pet &a, uint32_t startMs)
   {
     int endDay = rtcDay(millis());
     if (M5.Rtc.base != current.rtcBase || M5.Rtc.baseMs != current.rtcBaseMs)
     {
-      Snapshot want = relabeled(b, endDay);
+      Pet want = relabeled(b, endDay);
       check("clock-save-relabels", same(a, want),
             [&] { return str("saving the clock to %d turned %s into %s, want %s", endDay, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
       return same(a, b) ? nullptr : "clock-relabels";
@@ -650,18 +733,18 @@ namespace fuzz
     if (same(a, b)) { return nullptr; }
     int touchDay = rtcDay(startMs);
     bool pulls = screen == Screen::Play && overlay != kOverlayClock;
-    auto thenPull = [&](const Snapshot &x) {
+    auto thenPull = [&](const Pet &x) {
       return same(a, x) || (pulls && (same(a, rolledTo(x, touchDay)) || same(a, rolledTo(x, endDay))));
     };
     for (const Count &c : kCounts)
     {
       if (a.session.*c.run != b.session.*c.run + 1) { continue; }
-      Snapshot rolled = rolledTo(b, touchDay);
+      Pet rolled = rolledTo(b, touchDay);
       check("log-counts-today", touchDay == 0 || a.progress.ymd == touchDay || a.progress.ymd == endDay,
             [&] { return str("logged %s on day %d, the clock says %d", c.name, a.progress.ymd, touchDay); });
       check("undo-snapshot", undoSaved && same(undoTo, rolled),
             [&] { return str("undo saved %d holds %s, want %s", undoSaved, describe(undoTo).c_str(), describe(rolled).c_str()); });
-      Snapshot want = logged(rolled, c);
+      Pet want = logged(rolled, c);
       check("documented-change", thenPull(want),
             [&] { return str("a log of %s from %s left %s, want %s", c.name, describe(b).c_str(), describe(a).c_str(), describe(want).c_str()); });
       int got = earned(rolled, c);
@@ -689,6 +772,24 @@ namespace fuzz
     return "ignored-changes";
   }
 
+  // Only the climber on screen has a live pet. The others are paused, and no
+  // rule here sets the world.
+  const char *checkChange(const Board &b, const Board &a, uint32_t startMs)
+  {
+    int slot = petSlot(characterIndex);
+    for (int i = 0; i < kCharacterCount; ++i)
+    {
+      if (i == slot) { continue; }
+      check("inactive-pets-paused", same(a.pets[i], b.pets[i]), [&] {
+        return str("%s's pet changed while %s was the climber: %s, was %s", kCharacters[i].name, kCharacters[characterIndex].name,
+                   describe(a.pets[i]).c_str(), describe(b.pets[i]).c_str());
+      });
+    }
+    check("documented-change", a.world.lastCallYmd == b.world.lastCallYmd,
+          [&] { return str("the world's last call moved from %d to %d", b.world.lastCallYmd, a.world.lastCallYmd); });
+    return checkPetChange(b.pets[slot], a.pets[slot], startMs);
+  }
+
   const char *view(void)
   {
     const char *screens[] = {"none", "play", "cave", "note"};
@@ -709,8 +810,8 @@ namespace fuzz
   void wrote(void)
   {
     if (sim::nvsWritesBeforeCut < 0) { return; }
-    Snapshot memory = {happiness, progress, session};
-    if (same(readback(), memory)) { current.whole = memory; }
+    Board now = memory();
+    if (same(readback(), now)) { current.whole = now; }
   }
 
   [[noreturn]] void reboot(int bootWrites)
@@ -747,22 +848,26 @@ namespace fuzz
   [[noreturn]] void powerCut(bool booting)
   {
     int landed = (int)(sim::nvsWrites - current.writesAtArm);
-    Snapshot left = readback();
+    Board left = readback();
     current.tally["cuts"] += 1;
     current.tally[str("cuts-after-%d-writes", landed)] += 1;
     if (sim::nvsWrites > current.writesAtLoop) { current.tally[booting ? "cuts-mid-boot" : "cuts-mid-loop"] += 1; }
     else if (booting) { current.tally["cuts-in-boot"] += 1; }
     check("cut-keeps-a-whole-save", same(left, current.whole), [&] {
       return str("power failed after %d writes since %s, and the next boot loads %s, but the last save NVS held whole was %s", landed,
-                 current.armedAt.c_str(), describe(left).c_str(), describe(current.whole).c_str());
+                 current.armedAt.c_str(), describe(left, current.whole).c_str(), describe(current.whole, left).c_str());
     });
-    checkSaved(left, "after the power cut, NVS holds");
+    for (int i = 0; i < kCharacterCount; ++i)
+    {
+      std::string whose = str("after the power cut, NVS holds %s's pet with", kCharacters[i].name);
+      checkSaved(left.pets[i], whose.c_str());
+    }
     reboot(booting ? -1 : current.bootWrites);
   }
 
   void afterLoop(uint32_t startMs)
   {
-    Snapshot now = {happiness, progress, session};
+    Board now = memory();
     checkState(now);
     // The board stops at a power cut, so what this loop did after it never happened;
     // cut-keeps-a-whole-save and the boot check judge what flash kept.
@@ -774,6 +879,7 @@ namespace fuzz
     if (strcmp(seen, current.view) != 0) { current.tally[std::string("views-") + seen] += 1; }
     current.view = seen;
     current.before = now;
+    current.climberBefore = characterIndex;
     current.undoBefore = undoTo;
     current.undoSavedBefore = undoSaved;
     current.undoSinceBefore = undoSince;
@@ -818,14 +924,14 @@ namespace fuzz
     return true;
   }
 
-  Snapshot stale(const Snapshot &m)
+  Pet stale(const Pet &m)
   {
-    Snapshot s = {(m.happiness + 50) % 101, {addDays(kRtcDay, -9)}};
+    Pet s = {(m.happiness + 50) % 101, {addDays(kRtcDay, -9)}};
     for (const Count &c : kCounts) { s.progress.*c.day = 7; }
     return s;
   }
 
-  void putOldKeys(Preferences &prefs, const Snapshot &m)
+  void putOldKeys(Preferences &prefs, const Pet &m)
   {
     prefs.putInt("happy", m.happiness);
     prefs.putInt("ymd", m.progress.ymd);
@@ -834,7 +940,7 @@ namespace fuzz
     for (const Count &c : kCounts) { prefs.putInt(c.key, m.progress.*c.day); }
   }
 
-  void putBlob(Preferences &prefs, const Snapshot &m, uint8_t version)
+  void putBlob(Preferences &prefs, const Pet &m, uint8_t version)
   {
     Saved blob = {};
     blob.version = version;
@@ -858,17 +964,22 @@ namespace fuzz
     prefs.end();
   }
 
-  Snapshot loads(const Start &s, int fresh)
+  // Every pet starts new, and the save fills in the pet of the saved climber.
+  Board loads(const Start &s)
   {
-    if (s.save == Save::None) { return {fresh}; }
-    if (s.save == Save::Blob || s.save == Save::BlobOverOldKeys) { return s.saved; }
-    return {s.saved.happiness, s.saved.progress};
+    Board b = freshBoard();
+    if (s.save == Save::None) { return b; }
+    Pet &p = b.pets[slotOf(s.character)];
+    p.happiness = s.saved.happiness;
+    p.progress = s.saved.progress;
+    if (s.save == Save::Blob || s.save == Save::BlobOverOldKeys) { p.session = s.saved.session; }
+    return b;
   }
 
   struct Boot
   {
     std::string from;
-    Snapshot loaded;
+    Board loaded;
     int character;
     bool clockOk;
   };
@@ -877,7 +988,7 @@ namespace fuzz
   {
     current.tally[std::string("starts-") + kSaveNames[(int)s.save]] += 1;
     std::string from = str("%s%s%s", kSaveNames[(int)s.save], s.rtcSet ? "" : ", RTC never set", s.voltLow ? ", RTC voltage low" : "");
-    return {from, loads(s, current.fresh), s.character, s.rtcSet && !s.voltLow};
+    return {from, loads(s), s.character, s.rtcSet && !s.voltLow};
   }
 
   Boot resumedBoot(const std::string &resume)
@@ -897,13 +1008,16 @@ namespace fuzz
 
   void checkBoot(const Boot &b)
   {
-    Snapshot want = b.clockOk ? rolledTo(b.loaded, rtcDay(millis())) : b.loaded;
-    if (!same(want, b.loaded)) { current.tally[relabels(b.loaded, want.progress.ymd) ? "boots-that-relabel" : "boots-that-roll"] += 1; }
-    Snapshot now = {happiness, progress, session};
+    int slot = slotOf(b.character);
+    const Pet &loaded = b.loaded.pets[slot];
+    Board want = b.loaded;
+    if (b.clockOk) { want.pets[slot] = rolledTo(loaded, rtcDay(millis())); }
+    if (!same(want, b.loaded)) { current.tally[relabels(loaded, want.pets[slot].progress.ymd) ? "boots-that-relabel" : "boots-that-roll"] += 1; }
+    Board now = memory();
     bool climber = b.character == sim::kFirstBoot ? screen == Screen::CaveGrid : characterIndex == b.character;
     check("boot-restores-save", same(now, want) && climber, [&] {
-      return str("booting from %s left %s with climber %d on screen %d, want %s with climber %d", b.from.c_str(), describe(now).c_str(),
-                 characterIndex, (int)screen, describe(want).c_str(), b.character);
+      return str("booting from %s left %s with climber %d on screen %d, want %s with climber %d", b.from.c_str(), describe(now, want).c_str(),
+                 characterIndex, (int)screen, describe(want, now).c_str(), b.character);
     });
     check("need-clock-at-boot", needClock == !b.clockOk,
           [&] { return str("needClock %d booting from %s with the RTC %s", needClock, b.from.c_str(), b.clockOk ? "set" : "unset or voltage-low"); });
@@ -915,7 +1029,6 @@ namespace fuzz
     Plan p = replayPath.empty() ? plan(seed) : load(replayPath);
     current.seed = seed;
     current.rec = &rec;
-    current.fresh = happiness;
     current.next = from;
     // A replay's step list is its input, and --out may be the folder it came from.
     if (replayPath.empty())
@@ -936,7 +1049,8 @@ namespace fuzz
     current.writesAtLoop = sim::nvsWrites;
     M5.begin();
     rec.boot();
-    current.before = {happiness, progress, session};
+    current.before = memory();
+    current.climberBefore = characterIndex;
     current.view = view();
     checkBoot(b);
     checkState(current.before);
