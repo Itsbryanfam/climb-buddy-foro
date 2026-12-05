@@ -362,8 +362,8 @@ void saveClock() {
   m5::rtc_time_t time(clockHour, clockMinute, 0);
   M5.Rtc.setDateTime(&date, &time);
   traceLine("clock set=%04d-%02d-%02dT%02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute);
-  int today = todayYmd();
-  rollToToday(happiness, progress, today);
+  // Setting the clock relabels the current day. Only real days passing decay.
+  progress.ymd = packYmd(clockYear, clockMonth, clockDay);
   remember();
   needClock = false;
   overlay = kOverlayNone;
