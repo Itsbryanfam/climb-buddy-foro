@@ -147,5 +147,29 @@ std::vector<Scenario> qaCases(void)
     {"meter-is-amber-at-31", {1, 31, true}, {wait(500), expectText("HAPPY 31"), expectPixel(50, 10, 240, 180, 60)}},
     {"meter-is-amber-at-60", {1, 60, true}, {wait(500), expectText("HAPPY 60"), expectPixel(50, 10, 240, 180, 60)}},
     {"meter-is-red-at-61", {1, 61, true}, {wait(500), expectText("HAPPY 61"), expectPixel(50, 10, 232, 72, 96)}},
+    {"a-day-with-nothing-logged-drops-10", kip, join({{wait(500)}, nextDay, {
+      expectText("HAPPY 40 DEC 5 9:00 AM Kip"), expectNvs("happy", 40),
+    }})},
+    {"a-logged-rest-protects-the-day", kip, join({{wait(500)}, openLog, {
+      tap("log.rest"), wait(300), expectText("HAPPY 54"),
+    }, nextDay, {
+      expectText("HAPPY 54 DEC 5 9:00 AM Kip"), expectNvs("happy", 54),
+    }})},
+    {"any-log-protects-the-day", kip, join({{wait(500), tap("attempt"), wait(300)}, nextDay, {
+      expectText("HAPPY 52 DEC 5 9:00 AM Kip"), expectNvs("happy", 52),
+    }})},
+    {"a-new-day-starts-today-at-0", kip, join({{wait(500), tap("attempt"), wait(300)}, nextDay, openLog, {
+      expectText("TODAY +0/40"), expectNvs("gained", 0), expectNvs("dA", 0),
+    }})},
+    {"every-empty-day-in-a-gap-drops-10", kip, {
+      wait(500), setRtc(2026, 12, 7, 9, 0), reboot(), wait(500), expectText("HAPPY 20 DEC 7 9:00 AM Kip"), expectNvs("happy", 20),
+    }},
+    {"a-gap-after-a-logged-day-drops-10-per-empty-day", kip, {
+      wait(500), tap("attempt"), wait(300), setRtc(2026, 12, 7, 9, 0), reboot(), wait(500),
+      expectText("HAPPY 32 DEC 7 9:00 AM Kip"), expectNvs("happy", 32),
+    }},
+    {"happiness-stops-at-0", {1, 15, true}, {
+      wait(500), setRtc(2026, 12, 6, 9, 0), reboot(), wait(500), expectText("HAPPY 0"), expectNvs("happy", 0),
+    }},
   };
 }
