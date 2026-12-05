@@ -42,7 +42,8 @@ bool needClock = false;
 uint32_t clockRepeatAt = 0;
 const uint32_t kClockRepeatDelayMs = 380;
 const uint32_t kClockRepeatMs = 80;
-uint32_t nextRtcAt = 0;
+uint32_t lastRtcAt = 0;
+bool rtcPulled = false;
 int clockSnapYear = 2026;
 int clockSnapMonth = 12;
 int clockSnapDay = 4;
@@ -427,11 +428,14 @@ void readRtc() {
   }
 }
 
+// Elapsed time, not a deadline: the cave and the clock sheet skip pulls for as
+// long as they stay open, and a deadline that old reads as the future.
 void pullRtc(uint32_t now) {
-  if ((int32_t)(now - nextRtcAt) < 0) {
+  if (rtcPulled && now - lastRtcAt < 500) {
     return;
   }
-  nextRtcAt = now + 500;
+  rtcPulled = true;
+  lastRtcAt = now;
   readRtc();
 }
 
@@ -632,6 +636,7 @@ void setup() {
     openClock();
   }
   paint(millis());
+  nextFrameAt = millis();
 }
 
 // loop() runs over and over for as long as the board is on.
