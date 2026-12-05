@@ -158,12 +158,19 @@ Rect petRect(const Actor &actor) {
   return {r.x + r.w / 2 - w / 2, r.y + r.h / 2 - h / 2, w, h};
 }
 
-struct Effect {
+struct Shadow {
   bool on;
   int x;
-  int y;
-  int t;
+  int ground;
+  int rise;
 };
+
+bool sameShadow(const Shadow &a, const Shadow &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.ground == b.ground && a.rise == b.rise;
+}
 
 const int kMaxShadowLift = 24;
 
@@ -171,15 +178,15 @@ int shadowHalf(int halfW, int lift) {
   return halfW * (2 * kMaxShadowLift - lift) / (2 * kMaxShadowLift);
 }
 
-Rect shadowRect(const Effect &shadow, int halfW) {
+Rect shadowRect(const Shadow &shadow, int halfW) {
   if (!shadow.on) {
     return kNoRect;
   }
-  int half = shadowHalf(halfW, shadow.t);
-  return {shadow.x - half, shadow.y - 1, 2 * half, 6};
+  int half = shadowHalf(halfW, shadow.rise);
+  return {shadow.x - half, shadow.ground - 1, 2 * half, 6};
 }
 
-void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
+void drawShadow(M5Canvas &canvas, const Shadow &shadow, int halfW) {
   int32_t cx, cy, cw, ch;
   canvas.getClipRect(&cx, &cy, &cw, &ch);
   if (rectEmpty(clipRect(shadowRect(shadow, halfW), {cx, cy, cw, ch}))) {
@@ -188,14 +195,14 @@ void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
   const uint8_t rim[] = {9, 14, 16, 16, 14, 9};
   const uint8_t core[] = {0, 8, 11, 11, 8, 0};
   uint16_t shade = rgb565(28, 18, 8);
-  int half = shadowHalf(halfW, shadow.t);
-  int fade = kMaxShadowLift - shadow.t;
+  int half = shadowHalf(halfW, shadow.rise);
+  int fade = kMaxShadowLift - shadow.rise;
   int light = 120 * fade / kMaxShadowLift;
   int dark = light + (72 * fade / kMaxShadowLift) * (255 - light) / 255;
   for (int row = 0; row < 6; row++) {
     int outer = half * rim[row] / 16;
     int inner = half * core[row] / 16;
-    int y = shadow.y - 1 + row;
+    int y = shadow.ground - 1 + row;
     canvas.fillRectAlpha(shadow.x - outer, y, outer - inner, 1, light, shade);
     canvas.fillRectAlpha(shadow.x + inner, y, outer - inner, 1, light, shade);
     if (inner > 0) {
@@ -204,7 +211,7 @@ void drawShadow(M5Canvas &canvas, const Effect &shadow, int halfW) {
   }
 }
 
-Effect shadowAt(int x, int ground, int lift, int shown) {
+Shadow shadowAt(int x, int ground, int lift, int shown) {
   int rise = (lift > 0 ? lift : 0) + kMaxShadowLift * (kTickMs - shown) / kTickMs;
   if (rise >= kMaxShadowLift) {
     return {};
@@ -216,7 +223,7 @@ int groundRow(const Step &step, uint32_t now) {
   return kSceneTop + step.ground - kSpriteH + clipFrame(*step.clip, now).opaqueBottom;
 }
 
-Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int part, uint32_t now) {
+Shadow scriptShadow(const Step &step, const Step &next, const Actor &actor, int part, uint32_t now) {
   bool from = step.ground != kNoGround;
   bool to = next.ground != kNoGround;
   int x = actor.x + kSpriteW / 2;
@@ -245,33 +252,48 @@ Effect scriptShadow(const Step &step, const Step &next, const Actor &actor, int 
 const int kDustMs = 300;
 const int kDustMotes = 6;
 
-Rect dustMote(const Effect &dust, int i, int halfW) {
+struct Dust {
+  bool on;
+  int x;
+  int ground;
+  int ageMs;
+};
+
+bool sameDust(const Dust &a, const Dust &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.ground == b.ground && a.ageMs == b.ageMs;
+}
+
+Rect dustMote(const Dust &dust, int i, int halfW) {
+  if (!dust.on) {
+    return kNoRect;
+  }
   const int reach[] = {6, 10, 14};
   const int height[] = {4, 2, 5};
   int rank = i / 2;
   int side = (i % 2) ? 1 : -1;
-  int t = dust.t;
+  int t = dust.ageMs;
   int size = t < 2 * kDustMs / 3 ? 2 : 1;
   int out = halfW / 2 + rank * 2 + reach[rank] * t * (2 * kDustMs - t) / (kDustMs * kDustMs);
   int x = dust.x + side * out - (side < 0 ? size : 0);
-  int y = dust.y - size - height[rank] * 4 * t * (kDustMs - t) / (kDustMs * kDustMs);
+  int y = dust.ground - size - height[rank] * 4 * t * (kDustMs - t) / (kDustMs * kDustMs);
   return {x, y, size, size};
 }
 
-void drawDust(M5Canvas &canvas, const Effect &dust, int halfW) {
+void drawDust(M5Canvas &canvas, const Dust &dust, int halfW) {
   uint16_t light = rgb565(240, 230, 210);
-  int alpha = 230 * (kDustMs - dust.t) / kDustMs;
+  int alpha = 230 * (kDustMs - dust.ageMs) / kDustMs;
   for (int i = 0; i < kDustMotes; i++) {
     Rect r = dustMote(dust, i, halfW);
     canvas.fillRectAlpha(r.x, r.y, r.w, r.h, alpha, light);
   }
 }
 
-void dustRects(const Effect &was, const Effect &now, int halfW, Rect rects[]) {
+void dustRects(const Dust &was, const Dust &now, int halfW, Rect rects[]) {
   for (int i = 0; i < kDustMotes; i++) {
-    Rect before = was.on ? dustMote(was, i, halfW) : kNoRect;
-    Rect after = now.on ? dustMote(now, i, halfW) : kNoRect;
-    rects[i] = unionRect(before, after);
+    rects[i] = unionRect(dustMote(was, i, halfW), dustMote(now, i, halfW));
   }
 }
 
@@ -287,7 +309,20 @@ void drawHeart(M5Canvas &canvas, int x, int y) {
   }
 }
 
-Rect heartRect(const Effect &heart) {
+struct Heart {
+  bool on;
+  int x;
+  int y;
+};
+
+bool sameHeart(const Heart &a, const Heart &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.y == b.y;
+}
+
+Rect heartRect(const Heart &heart) {
   if (!heart.on) {
     return kNoRect;
   }
@@ -295,6 +330,20 @@ Rect heartRect(const Effect &heart) {
 }
 
 const int kConfettiDots = 22;
+
+struct Confetti {
+  bool on;
+  int x;
+  int feet;
+  int sinceCheerMs;
+};
+
+bool sameConfetti(const Confetti &a, const Confetti &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.feet == b.feet && a.sinceCheerMs == b.sinceCheerMs;
+}
 
 void confettiDots(int centerX, int feetY, int t, int xs[], int ys[]) {
   uint32_t rng = 3;
@@ -321,13 +370,13 @@ void drawConfetti(M5Canvas &canvas, int centerX, int feetY, int t) {
   }
 }
 
-void confettiRects(const Effect &was, const Effect &now, Rect rects[]) {
+void confettiRects(const Confetti &was, const Confetti &now, Rect rects[]) {
   int wasX[kConfettiDots];
   int wasY[kConfettiDots];
   int nowX[kConfettiDots];
   int nowY[kConfettiDots];
-  confettiDots(was.x, was.y, was.t, wasX, wasY);
-  confettiDots(now.x, now.y, now.t, nowX, nowY);
+  confettiDots(was.x, was.feet, was.sinceCheerMs, wasX, wasY);
+  confettiDots(now.x, now.feet, now.sinceCheerMs, nowX, nowY);
   for (int i = 0; i < kConfettiDots; i++) {
     Rect before = was.on ? Rect{wasX[i], wasY[i], 2, 2} : kNoRect;
     Rect after = now.on ? Rect{nowX[i], nowY[i], 2, 2} : kNoRect;
@@ -339,17 +388,29 @@ const int kRainDrops = 36;
 const int kRainWrapRows = 190;
 const uint32_t kRainLoopMs = kRainWrapRows * kTickMs;
 
+struct Rain {
+  bool on;
+  int intoLoopMs;
+};
+
+bool sameRain(const Rain &a, const Rain &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.intoLoopMs == b.intoLoopMs;
+}
+
 void rainDrop(int i, int t, int &x, int &y) {
   x = (i * 37 + 11) % 340 - 10;
   y = kSceneTop + (i * 53 + t * (9 + (i % 4)) / kTickMs) % kRainWrapRows - 6;
 }
 
-Rect dropRect(const Effect &rain, int i) {
+Rect dropRect(const Rain &rain, int i) {
   if (!rain.on) {
     return kNoRect;
   }
   int x, y;
-  rainDrop(i, rain.t, x, y);
+  rainDrop(i, rain.intoLoopMs, x, y);
   return {x - 2, y, 4, 7};
 }
 
@@ -379,6 +440,25 @@ Rect markRect(const Mark &mark) {
 
 bool sameMark(const Mark &a, const Mark &b) {
   return a.mask == b.mask && a.x == b.x && a.y == b.y && a.ink == b.ink && a.soft == b.soft;
+}
+
+struct AmbienceLoop {
+  bool on;
+  int intoLoopMs;
+};
+
+bool sameAmbience(const AmbienceLoop &a, const AmbienceLoop &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.intoLoopMs == b.intoLoopMs;
+}
+
+Mark ambienceMark(const Ambience &place, const AmbienceLoop &loop, int i) {
+  if (!loop.on) {
+    return {};
+  }
+  return place.mark(i, loop.intoLoopMs);
 }
 
 const int kSkyBlueMargin = 4;
@@ -893,11 +973,25 @@ void drawZzz(M5Canvas &canvas, int x, int y, int bob) {
   drawPx(canvas, x + 20, y - 20 - bob, "Z", 1, kPaper);
 }
 
-Rect zzzRect(const Effect &zzz) {
+struct Zzz {
+  bool on;
+  int x;
+  int y;
+  int bob;
+};
+
+bool sameZzz(const Zzz &a, const Zzz &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.y == b.y && a.bob == b.bob;
+}
+
+Rect zzzRect(const Zzz &zzz) {
   if (!zzz.on) {
     return kNoRect;
   }
-  return {zzz.x, zzz.y - 20 - zzz.t, 20 + kGlyphPx, 20 + kGlyphPx + kShadowPx};
+  return {zzz.x, zzz.y - 20 - zzz.bob, 20 + kGlyphPx, 20 + kGlyphPx + kShadowPx};
 }
 
 void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute, ClockControl down) {
@@ -1032,15 +1126,25 @@ const int kPopHearts = 4;
 
 struct Pop {
   int kind;
-  int value;
+  int points;
   int scale;
   int x;
   int y;
 };
 
+bool samePop(const Pop &a, const Pop &b) {
+  if (a.kind != b.kind) {
+    return false;
+  }
+  if (a.kind == kPopNone) {
+    return true;
+  }
+  return a.points == b.points && a.scale == b.scale && a.x == b.x && a.y == b.y;
+}
+
 void popText(const Pop &pop, char *buf, size_t n) {
   if (pop.kind == kPopPoints) {
-    snprintf(buf, n, "+%d", pop.value);
+    snprintf(buf, n, "+%d", pop.points);
   } else {
     snprintf(buf, n, pop.kind == kPopMax ? "MAX" : "UNDONE");
   }
@@ -1099,6 +1203,13 @@ struct Chip {
   bool pressed;
 };
 
+bool sameChip(const Chip &a, const Chip &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.lineRemainingPx == b.lineRemainingPx && a.pressed == b.pressed;
+}
+
 Rect undoLineRect(int a, int b) {
   int lo = a < b ? a : b;
   int hi = a < b ? b : a;
@@ -1129,13 +1240,13 @@ struct PlayScene {
   int who;
   const uint16_t *backdrop;
   Actor actor;
-  Effect ambience;
-  Effect rain;
-  Effect heart;
-  Effect confetti;
-  Effect zzz;
-  Effect shadow;
-  Effect dust;
+  AmbienceLoop ambience;
+  Rain rain;
+  Heart heart;
+  Confetti confetti;
+  Zzz zzz;
+  Shadow shadow;
+  Dust dust;
   StatusBar status;
   ButtonBar buttons;
   Overlay overlay;
@@ -1168,7 +1279,7 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
   int painted = sending ? kMoodHappy : mood;
   scene.backdrop = who.backgrounds[painted];
   if (painted != kMoodSad) {
-    scene.ambience = {true, 0, 0, (int)(now % who.ambience.loopMs)};
+    scene.ambience = {true, (int)(now % who.ambience.loopMs)};
   }
 
   int x = who.homeX;
@@ -1186,7 +1297,7 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
     int beat = (int)(now % 2000);
     if (mood == kMoodHappy && beat >= 1000 && beat < 1750) {
       int rise = (beat - 1000) * 2 / kTickMs;
-      scene.heart = {true, x + 12, kSceneTop + who.homeFeet - who.heartLift - rise, 0};
+      scene.heart = {true, x + 12, kSceneTop + who.homeFeet - who.heartLift - rise};
     }
   }
 
@@ -1204,7 +1315,7 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
     scene.shadow = shadowAt(x, kSceneTop + who.homeFeet - kSpriteH + frame.opaqueBottom, who.homeFeet - anchor, kTickMs);
   }
   if ((gAct == kActIdle || petting) && mood == kMoodSad) {
-    scene.rain = {true, 0, 0, (int)(now % kRainLoopMs)};
+    scene.rain = {true, (int)(now % kRainLoopMs)};
   }
   if (acting && step.cheer != kNoCheer) {
     scene.confetti = {true, who.topX, who.topFeet, step.cheer * kTickMs + part};
@@ -1394,7 +1505,7 @@ bool clipInPlayfield(M5Canvas &canvas, const PlayScene &scene) {
 void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   canvas.pushImage(0, kSceneTop, kBgW, kBgH, scene.backdrop);
   if (scene.ambience.on) {
-    drawAmbience(canvas, scene.who, scene.backdrop, scene.ambience.t);
+    drawAmbience(canvas, scene.who, scene.backdrop, scene.ambience.intoLoopMs);
   }
   if (scene.shadow.on) {
     drawShadow(canvas, scene.shadow, kCharacters[scene.who].shadowHalf);
@@ -1406,16 +1517,16 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
     drawDust(canvas, scene.dust, kCharacters[scene.who].shadowHalf);
   }
   if (scene.rain.on) {
-    drawRain(canvas, scene.rain.t);
+    drawRain(canvas, scene.rain.intoLoopMs);
   }
   if (scene.heart.on) {
     drawHeart(canvas, scene.heart.x, scene.heart.y);
   }
   if (scene.confetti.on) {
-    drawConfetti(canvas, scene.confetti.x, scene.confetti.y, scene.confetti.t);
+    drawConfetti(canvas, scene.confetti.x, scene.confetti.feet, scene.confetti.sinceCheerMs);
   }
   if (scene.zzz.on) {
-    drawZzz(canvas, scene.zzz.x, scene.zzz.y, scene.zzz.t);
+    drawZzz(canvas, scene.zzz.x, scene.zzz.y, scene.zzz.bob);
   }
   if (scene.pop.kind != kPopNone) {
     drawPop(canvas, scene.pop);
@@ -1500,14 +1611,6 @@ bool sameActor(const Actor &a, const Actor &b) {
   return a.frame == b.frame && a.x == b.x && a.y == b.y && a.flip == b.flip;
 }
 
-bool sameEffect(const Effect &a, const Effect &b) {
-  return a.on == b.on && a.x == b.x && a.y == b.y && a.t == b.t;
-}
-
-bool samePop(const Pop &a, const Pop &b) {
-  return a.kind == b.kind && a.value == b.value && a.scale == b.scale && a.x == b.x && a.y == b.y;
-}
-
 bool sameStatus(const StatusBar &a, const StatusBar &b) {
   return a.happiness == b.happiness && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute;
 }
@@ -1572,52 +1675,51 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     if (!sameActor(was.actor, now.actor)) {
       addMoved(damage, now, actorRect(was.actor), actorRect(now.actor));
     }
-    if (!sameEffect(was.ambience, now.ambience)) {
+    if (!sameAmbience(was.ambience, now.ambience)) {
       const Ambience &place = kCharacters[now.who].ambience;
       for (int i = 0; i < place.marks; i++) {
-        Mark before = was.ambience.on ? place.mark(i, was.ambience.t) : Mark{};
-        Mark after = now.ambience.on ? place.mark(i, now.ambience.t) : Mark{};
+        Mark before = ambienceMark(place, was.ambience, i);
+        Mark after = ambienceMark(place, now.ambience, i);
         if (!sameMark(before, after)) {
           addMoved(damage, now, markRect(before), markRect(after));
         }
       }
     }
-    if (!sameEffect(was.shadow, now.shadow)) {
+    if (!sameShadow(was.shadow, now.shadow)) {
       int halfW = kCharacters[now.who].shadowHalf;
       addMoved(damage, now, shadowRect(was.shadow, halfW), shadowRect(now.shadow, halfW));
     }
-    if (!sameEffect(was.dust, now.dust)) {
+    if (!sameDust(was.dust, now.dust)) {
       Rect motes[kDustMotes];
       dustRects(was.dust, now.dust, kCharacters[now.who].shadowHalf, motes);
       for (int i = 0; i < kDustMotes; i++) {
         addSceneDamage(damage, now, motes[i]);
       }
     }
-    if (!sameEffect(was.rain, now.rain)) {
+    if (!sameRain(was.rain, now.rain)) {
       for (int i = 0; i < kRainDrops; i++) {
         addMoved(damage, now, dropRect(was.rain, i), dropRect(now.rain, i));
       }
     }
-    if (!sameEffect(was.heart, now.heart)) {
+    if (!sameHeart(was.heart, now.heart)) {
       addMoved(damage, now, heartRect(was.heart), heartRect(now.heart));
     }
-    if (!sameEffect(was.confetti, now.confetti)) {
+    if (!sameConfetti(was.confetti, now.confetti)) {
       Rect dots[kConfettiDots];
       confettiRects(was.confetti, now.confetti, dots);
       for (int i = 0; i < kConfettiDots; i++) {
         addSceneDamage(damage, now, dots[i]);
       }
     }
-    if (!sameEffect(was.zzz, now.zzz)) {
+    if (!sameZzz(was.zzz, now.zzz)) {
       addMoved(damage, now, zzzRect(was.zzz), zzzRect(now.zzz));
     }
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));
     }
-    if (was.undo.on != now.undo.on || was.undo.pressed != now.undo.pressed) {
-      addSceneDamage(damage, now, kUndoRect);
-    } else if (was.undo.lineRemainingPx != now.undo.lineRemainingPx) {
-      addSceneDamage(damage, now, undoLineRect(was.undo.lineRemainingPx, now.undo.lineRemainingPx));
+    if (!sameChip(was.undo, now.undo)) {
+      bool lineOnly = was.undo.on && now.undo.on && was.undo.pressed == now.undo.pressed;
+      addSceneDamage(damage, now, lineOnly ? undoLineRect(was.undo.lineRemainingPx, now.undo.lineRemainingPx) : kUndoRect);
     }
     if (was.status.happiness != now.status.happiness) {
       addDamage(damage, kStatusRect);
