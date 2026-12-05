@@ -130,6 +130,7 @@ For each phase of the scripted tour, it prints how many frames reached the scree
 - To compare with another commit, run `python3 tools/sim/bench.py --ref main --out /tmp/main`, then `python3 tools/sim/bench.py --compare /tmp/main/summary.json /tmp/now/summary.json`.
 - To check that a change leaves the picture exactly as it was, run `python3 tools/sim/bench.py --parity --a main`.
 - To check that the partial redraw misses nothing, run `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW`. Each paint draws only what its `Scene` value holds, so anything new on screen needs a field in `Scene` and a rect in `sceneDamage`. This check fails when one is missing.
+- To check that the sketch still behaves when time passes in the middle of one loop, as it does on the device, run `python3 tools/sim/bench.py --tick-per-read --out /tmp/tick` and look at the shots in `/tmp/tick/shots`. The climber should still climb after a send.
 - To refresh the pictures in `sprites/previews`, run `python3 tools/sim/previews.py`.
 - To compile the firmware without the Arduino IDE, run `tools/compile.sh`. It needs `arduino-cli` with the M5Stack board package and M5Unified, which these commands install:
 
