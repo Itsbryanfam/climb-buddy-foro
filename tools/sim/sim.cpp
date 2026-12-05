@@ -103,6 +103,7 @@ namespace sim
     {"clock.min+", 270, 90, {254, 70, 40, 40}},
     {"clock.ampm+", 270, 130, {254, 110, 40, 40}},
     {"clock.save", 229, 170, {164, 150, 130, 40}},
+    {"clock.cancel", 91, 170, {26, 150, 130, 40}},
   };
 #endif
 
@@ -137,6 +138,7 @@ namespace sim
     std::string name;
     Seed seed;
     std::vector<Action> steps;
+    bool tour = true; // false: only for tools/sim/previews.py, not measured by bench.py
   };
 
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
@@ -146,6 +148,7 @@ namespace sim
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
 
   const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
+  const char *kSelectTargets[] = {"select.dusty", "select.kip", "select.craggy", "select.momo"};
 
   std::vector<Scenario> scenarios(void)
   {
@@ -186,6 +189,23 @@ namespace sim
         tap("send"), label("send"), wait(6000),
         label("idle-sad"), wait(3000),
       }});
+    }
+    for (int c = 0; c < 4; ++c)
+    {
+      std::string n = kNames[c];
+      all.push_back({"preview-" + n, {c, 50, true}, {
+        label("okay"), wait(4000), shot("okay"),
+        tap("attempt"), label("attempt"), wait(4500),
+        tap("send"), label("send"), wait(1500), shot("send"), wait(4500),
+        label("happy"), wait(4000), shot("happy"),
+        tap("log"), label("log"), wait(600), shot("log"),
+        tap("log.end"), label("summary"), wait(600), shot("summary"),
+        tap("summary.close"), label("idle"), wait(400),
+        tap("log"), wait(400), tap("log.clock"), label("clock"), wait(600), shot("clock"),
+        tap("clock.cancel"), label("idle"), wait(400),
+        hold("scene-right", 700), label("select"), wait(1200), shot("select"),
+        tap(kSelectTargets[c]), label("select-info"), wait(1200), shot("select-info"),
+      }, false});
     }
     return all;
   }
@@ -386,7 +406,7 @@ int main(int argc, char **argv)
     else if (a == "--fixed-step") { fixedStep = true; }
     else if (a == "--list")
     {
-      for (auto &s : sim::scenarios()) { printf("%s\n", s.name.c_str()); }
+      for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.tour ? "" : " (preview)"); }
       return 0;
     }
     else { only.push_back(a); }
@@ -417,6 +437,7 @@ int main(int argc, char **argv)
     fclose(f);
     for (auto &s : list)
     {
+      if (!s.tour) { continue; }
       std::string cmd = std::string(argv[0]) + " --out " + out + (videoFps ? " --video " + std::to_string(videoFps) : "") + (fixedStep ? " --fixed-step" : "") + " " + s.name;
       if (system(cmd.c_str()) != 0) { return 1; }
     }
