@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+const int kSceneTop = 20;
+
 // Where each climber stands, walks, and climbs.
 //
 // Numbers are in the 320x180 background, not the full screen.
