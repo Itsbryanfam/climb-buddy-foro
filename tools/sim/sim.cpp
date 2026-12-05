@@ -660,7 +660,7 @@ namespace layout
     return withoutShadows(runs);
   }
 
-  std::string heldName(const Held &h)
+  std::string touchAreaName(const Held &h)
   {
     switch (h.part)
     {
@@ -701,7 +701,7 @@ namespace layout
       {
         Held h = heldAt(x, y);
         if (!holding(h)) { continue; }
-        Rect &area = areas[heldName(h)];
+        Rect &area = areas[touchAreaName(h)];
         area = unionRect(area, {x, y, 1, 1});
       }
     }
