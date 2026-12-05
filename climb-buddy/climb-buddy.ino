@@ -16,6 +16,7 @@
 
 #include <M5Unified.h>
 #include <Preferences.h>
+#include "switches.h"
 #include "play.h"
 #include "day.h"
 #include "trace.h"
