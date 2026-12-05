@@ -89,9 +89,10 @@ inline void unpackYmd(int ymd, int &y, int &m, int &d) {
   d = ymd % 100;
 }
 
+// The RTC flags a voltage drop on its backup supply. Its date is garbage then.
 inline bool clockOk() {
   m5::rtc_datetime_t dt = M5.Rtc.getDateTime();
-  return dt.date.isValid() && dt.time.isValid() && dt.date.year >= 2024;
+  return dt.date.isValid() && dt.time.isValid() && dt.date.year >= 2024 && !M5.Rtc.getVoltLow();
 }
 
 inline int todayYmd() {
