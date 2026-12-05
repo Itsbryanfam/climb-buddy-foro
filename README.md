@@ -98,7 +98,7 @@ Mood:
 
 In the okay and happy moods each place has a little life of its own. A hawk circles high over Dusty's canyon. Two birds cross Kip's sky now and then and fly behind Half Dome. Motes drift down Craggy's light ray and now and then glint. Two gulls wheel over Momo's bay.
 
-Turning the board off keeps the climber, the happiness number, and today's counts. The session counts start over when you close the summary.
+Turning the board off keeps the climber, the happiness number, today's counts, and the session counts. The session counts start over only when you close the summary.
 
 ## The cast
 
