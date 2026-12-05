@@ -2,9 +2,10 @@
 
 #include <math.h>
 #include <M5Unified.h>
+#include "calendar.h"
 #include "characters.h"
-#include "day.h"
 #include "motion.h"
+#include "rewards.h"
 #include "trace.h"
 #include "generated/ui_art.h"
 #include "generated/select_art.h"

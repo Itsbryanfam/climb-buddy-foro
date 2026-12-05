@@ -1056,10 +1056,17 @@ namespace qa
   // way the next boot reads them.
   std::vector<std::pair<std::string, int>> savedFields(void)
   {
-    int happy = -1;
-    Progress p = {};
-    Session s = {};
-    loadProgress(happy, p, s);
+    Preferences prefs;
+    prefs.begin("climb-buddy", true);
+    int climber = prefs.getInt("character", 0);
+    prefs.end();
+    int slot = petSlot(climber >= 0 && climber < kCharacterCount ? climber : 0);
+    Pet board[kCharacterCount];
+    World w;
+    loadPets(board, w, slot);
+    int happy = board[slot].happiness;
+    const Progress &p = board[slot].progress;
+    const Session &s = board[slot].session;
     return {
       {"happy", happy}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
       {"dA", p.attempts}, {"dS", p.sends}, {"dW", p.warm}, {"dT", p.train}, {"dE", p.endure}, {"dR", p.rest},
