@@ -661,6 +661,7 @@ void loop() {
   bool changed = handleTouch(millis());
   uint32_t now = millis();
   if (!changed && (int32_t)(now - nextFrameAt) < 0) {
+    delay(1);
     return;
   }
   nextFrameAt = now + 33;
