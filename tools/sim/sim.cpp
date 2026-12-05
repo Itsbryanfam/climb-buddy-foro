@@ -234,7 +234,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored };
 
   struct Action
   {
@@ -280,6 +280,11 @@ namespace sim
   // Drawn but faded, like a button that does nothing right now.
   Action expectDimmedText(const char *text) { return {Op::ExpectDimmedText, 0, text}; }
   Action expectNvs(const char *key, int value) { return {Op::ExpectNvs, 0, key, nullptr, {value}}; }
+  // Raw NVS keys, for what the firmware writes and for a board saved by older firmware.
+  Action expectStored(const char *key, bool present) { return {Op::ExpectStored, 0, key, nullptr, {present}}; }
+  Action storeInt(const char *key, int value) { return {Op::Store, 0, key, nullptr, {value, 4}}; }
+  Action storeUChar(const char *key, int value) { return {Op::Store, 0, key, nullptr, {value, 1}}; }
+  Action eraseStored(const char *key) { return {Op::EraseStored, 0, key}; }
   Action expectPixel(int x, int y, int r, int g, int b) { return {Op::ExpectPixel, 0, nullptr, nullptr, {x, y, r, g, b}}; }
   // Some pixel in the box has the color. Moving things are checked this way,
   // because the last paint before the check lands anywhere in a 33 ms frame.
@@ -1045,6 +1050,11 @@ namespace qa
       saw = nvsValue(a.arg);
       ok = saw == std::to_string(a.n[0]);
     }
+    else if (a.op == Op::ExpectStored)
+    {
+      snprintf(want, sizeof(want), "expectStored(\"%s\", %s)", a.arg, a.n[0] ? "true" : "false");
+      ok = (storedValue(a.arg) != "no value") == (a.n[0] != 0);
+    }
     else if (a.op == Op::ExpectPixel)
     {
       snprintf(want, sizeof(want), "expectPixel(%d, %d, %d, %d, %d)", a.n[0], a.n[1], a.n[2], a.n[3], a.n[4]);
@@ -1295,6 +1305,14 @@ int main(int argc, char **argv)
     case Op::SetRtc: qa::setRtc(s); break;
     case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
     case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
+    case Op::Store:
+    {
+      std::vector<uint8_t> bytes(s.n[1]);
+      memcpy(bytes.data(), &s.n[0], bytes.size());
+      sim::nvs()["climb-buddy"][s.arg] = bytes;
+      break;
+    }
+    case Op::EraseStored: sim::nvs()["climb-buddy"].erase(s.arg); break;
     case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
     default: qa::expect(rec, s, i); break;
 #else

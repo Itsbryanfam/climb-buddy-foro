@@ -283,6 +283,24 @@ std::vector<Scenario> qaCases(void)
       expectText("HAPPY 60 DEC 5 12:00 AM Kip"), expectNoText("UNDO"), tap("undo"), wait(300),
       expectNoText("UNDONE"), expectText("HAPPY 60"), expectNvs("ymd", 20261205), expectNvs("happy", 60),
     }},
+    {"a-save-writes-one-blob-and-no-separate-keys", newBoard, join({firstBoot, {
+      tap("attempt"), wait(300), expectText("HAPPY 52"), expectNvs("dA", 1),
+      expectStored("state", true), expectStored("character", true), expectStored("happy", false), expectStored("ymd", false),
+      expectStored("gained", false), expectStored("prot", false), expectStored("dA", false), expectStored("dR", false),
+    }})},
+    {"an-old-save-loads-every-field-and-moves-to-the-blob", kip, join({{
+      wait(500), eraseStored("state"),
+      storeInt("happy", 70), storeInt("ymd", 20261204), storeInt("gained", 9), storeUChar("prot", 1),
+      storeInt("dA", 1), storeInt("dS", 0), storeInt("dW", 1), storeInt("dT", 0), storeInt("dE", 0), storeInt("dR", 1),
+      reboot(), wait(500), expectText("HAPPY 70 DEC 4 3:05 PM Kip"), expectStored("state", true),
+      eraseStored("happy"), eraseStored("ymd"), eraseStored("gained"), eraseStored("prot"), eraseStored("dA"),
+      eraseStored("dS"), eraseStored("dW"), eraseStored("dT"), eraseStored("dE"), eraseStored("dR"),
+      reboot(), wait(500), expectText("HAPPY 70 DEC 4 3:05 PM Kip"),
+      expectNvs("gained", 9), expectNvs("prot", 1), expectNvs("dA", 1), expectNvs("dW", 1), expectNvs("dR", 1),
+    }, openLog, {
+      expectText("TODAY +9/40"), tap("log.done"), wait(300),
+      setRtc(2026, 12, 5, 9, 0), wait(1000), expectText("HAPPY 70 DEC 5 9:00 AM Kip"),
+    }})},
     {"saving-a-later-date-moves-today-there-without-decay", kip, join({{
       wait(500), tap("attempt"), wait(300), tap("send"), wait(300), expectText("HAPPY 62"),
     }, openClock, {
