@@ -1,7 +1,7 @@
 #pragma once
 
 // The date, the daily cap, and what is saved across restarts.
-// Session counts live in RAM and are cleared when the summary is closed.
+// Session counts are saved too, and cleared only when the summary is closed.
 
 #include <M5Unified.h>
 #include <Preferences.h>
@@ -127,9 +127,10 @@ inline void saveProgress(int happiness, const Progress &progress, const Session 
   prefs.end();
 }
 
-inline void loadProgress(int &happiness, Progress &progress) {
+inline void loadProgress(int &happiness, Progress &progress, Session &session) {
   Preferences prefs;
   progress = {};
+  session = {};
   if (!prefs.begin("climb-buddy", true)) {
     return;
   }
@@ -137,6 +138,7 @@ inline void loadProgress(int &happiness, Progress &progress) {
   if (prefs.getBytes("state", &saved, sizeof(saved)) == sizeof(saved) && saved.version == kSaveVersion) {
     happiness = saved.happiness;
     progress = saved.progress;
+    session = saved.session;
   } else {
     happiness = prefs.getInt("happy", happiness);
     progress.ymd = prefs.getInt("ymd", 0);

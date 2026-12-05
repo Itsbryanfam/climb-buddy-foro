@@ -462,6 +462,7 @@ void release(const Held &h) {
     pet();
   } else if (h.part == HeldPart::Summary) {
     session = {};
+    remember();
     overlay = kOverlayNone;
   } else if (h.part == HeldPart::Clock) {
     applyClock(h.clock);
@@ -584,7 +585,7 @@ void setup() {
     screen = Screen::CaveGrid;
     pickIndex = 0;
   }
-  loadProgress(happiness, progress);
+  loadProgress(happiness, progress, session);
   if (!clockOk()) {
     needClock = true;
   } else {
