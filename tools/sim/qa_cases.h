@@ -303,6 +303,10 @@ std::vector<Scenario> qaCases(void)
     }, openLog, {
       expectText("TODAY +0/40"), tap("log.done"), wait(300), tap("attempt"), wait(300), expectText("+2"), expectText("HAPPY 62"),
     }})},
+    {"a-log-just-after-the-date-turns-counts-for-the-new-day", kip, {
+      wait(700), setRtc(2026, 12, 5, 9, 0), tap("send"), wait(1000),
+      expectText("HAPPY 50 DEC 5 9:00 AM Kip"), expectNvs("ymd", 20261205), expectNvs("gained", 10), expectNvs("dS", 1),
+    }},
     {"a-pet-left-on-past-midnight-drops-10-for-an-empty-day", kip, {
       wait(500), setRtc(2026, 12, 4, 23, 59), wait(61000), expectText("HAPPY 40 DEC 5 12:00 AM Kip"), expectNvs("happy", 40),
     }},
