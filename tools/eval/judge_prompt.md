@@ -4,7 +4,7 @@ You are judging two versions of a pocket pet for rock climbers. It runs on a pal
 
 A good pocket pet for a climber:
 
-- **Feels alive.** It has moods and moments of its own, and it changes with the time of day and with how it is treated.
+- **Feels alive.** It has moods and moments of its own, and it responds to how it is treated.
 - **Asks for care at sensible moments.** It reaches out when attention is due and leaves the climber alone when it is not.
 - **Rewards real climbing.** Logging an actual session feels worth doing, and idle tapping is not the way to get ahead.
 - **Is pleasant to carry and use.** It is easy to read, quick to respond and never annoying, and its battery lasts.
