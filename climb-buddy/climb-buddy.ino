@@ -76,7 +76,7 @@ bool undoOpen(uint32_t now) {
   return undoSaved && now - undoSince < kUndoMs;
 }
 
-// A finger on the chip as it goes holds nothing.
+// A finger still on the chip when it closes holds nothing.
 void closeUndo() {
   undoSaved = false;
   if (held.part == HeldPart::Undo) {
