@@ -1443,6 +1443,8 @@ void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
   canvas.fillRect(track.x, track.y, chip.lineRemainingPx, track.h, kName);
 }
 
+#include "presence.h"
+
 enum class Screen { None, Play, CaveGrid, CaveNote };
 
 struct CaveScene {
