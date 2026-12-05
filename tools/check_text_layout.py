@@ -328,6 +328,39 @@ def check_undo(undo, scene, slices):
         fail("UNDO chip is not %dpx inside the scene's top right" % CHIP_MARGIN)
 
 
+def check_energy(energy, scene, undo):
+    """The gauge reads like the status bar's meter, clear of the UNDO chip, and REST? sits in its bubble."""
+    plate = tuple(energy["plate"])
+    tx, ty, tw, th = energy["track"]
+    shown = sorted(texts(energy["texts"]), key=lambda t: t.x)
+    check_strays("energy gauge", shown, [plate])
+    if [t.text for t in shown] != ["ENERGY", "100"]:
+        fail("energy gauge shows %s, not ENERGY and the number" % [t.text for t in shown])
+        return
+    label, number = shown
+    for t in shown:
+        inside(ink(t), plate, PAD, "energy gauge %r glyphs" % t.text)
+        if abs((2 * t.y + CAP * t.scale) - (2 * plate[1] + plate[3])) > 1:
+            fail("energy gauge %r cap top %d is not centered in its plate" % (t.text, t.y))
+    if tx - (label.x + advance(label)) < PAD:
+        fail("energy gauge label does not end %dpx before its meter" % PAD)
+    if number.x - (tx + tw) < PAD:
+        fail("energy gauge number does not start %dpx after its meter" % PAD)
+    inside((tx, ty, tx + tw, ty + th), plate, PAD, "energy gauge meter")
+    sx, sy, sw, sh = scene
+    if plate[0] < sx + CHIP_MARGIN or plate[1] < sy + CHIP_MARGIN:
+        fail("energy gauge is not %dpx inside the scene's top left" % CHIP_MARGIN)
+    if overlap(plate, tuple(undo["chip"])):
+        fail("energy gauge overlaps the UNDO chip")
+    bubble = tuple(energy["bubble"])
+    asks = texts(energy["bubble_texts"])
+    check_strays("REST? bubble", asks, [bubble])
+    if len(asks) != 1:
+        fail("REST? bubble shows %s" % [t.text for t in asks])
+    else:
+        check_line("REST? bubble", bubble, asks[0])
+
+
 def check_summary(summary, panel, slices):
     inner = inset(panel, slices["panel"])
     shown = texts(summary["texts"])
@@ -460,6 +493,8 @@ def main():
     check_bar(layout["bar"], slices)
     check_log(layout["log"], panel, slices)
     check_undo(layout["undo"], tuple(layout["scene"]), slices)
+    if "energy" in layout:
+        check_energy(layout["energy"], tuple(layout["scene"]), layout["undo"])
     check_summary(layout["summary"], panel, slices)
     check_clock(layout["clock"], slices)
     check_cave(layout["cave"], slices)

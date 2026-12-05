@@ -440,6 +440,14 @@ namespace sim
       tap("log.play"), label("play"), wait(600), shot("play"),
       tap("sheet.back"), label("log"), wait(500), shot("log"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    all.push_back({"tired-kip", {1, 50, true}, {
+      label("idle"), wait(1500),
+      tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
+      tap("log"), label("log"), wait(500), tap("log.endurance"), label("boost"), wait(2000),
+      tap("log"), label("log"), wait(500), tap("log.training"), label("boost"), wait(2000),
+      label("tired"), wait(5500), shot("tired"),
+      tap("log"), label("log"), wait(500), tap("log.rest"), label("rest"), wait(2500), shot("rested"),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
     // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
     // this second release lands 1 ms after the first attempt ends, before a paint settles it.
     all.push_back({"race-kip", {1, 50, true}, {
@@ -1131,6 +1139,21 @@ namespace layout
     putRect(undoLineRect(0, kUndoLineW));
     printf(", \"texts\": ");
     putTexts(printedBy([](M5Canvas &canvas) { drawChip(canvas, 0, {true, kUndoLineW, false}); }));
+
+    if (kEnergy)
+    {
+      const Bubble bubble = {true, kScreenW / 2, kButtonY / 2, true};
+      printf("},\n  \"energy\": {\"plate\": ");
+      putRect(kEnergyRect);
+      printf(", \"track\": ");
+      putRect(kEnergyTrack);
+      printf(", \"texts\": ");
+      putTexts(printedBy([](M5Canvas &canvas) { drawEnergyGauge(canvas, {true, kEnergyFull}); }));
+      printf(", \"bubble\": ");
+      putRect({bubble.x, bubble.y, kBubbleW, kBubbleH});
+      printf(", \"bubble_texts\": ");
+      putTexts(printedBy([&](M5Canvas &canvas) { drawBubble(canvas, bubble); }));
+    }
 
     printf("},\n  \"summary\": {\"date\": ");
     putRect(summaryDateRect());
