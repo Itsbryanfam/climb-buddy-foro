@@ -65,22 +65,23 @@ namespace sim
   {
     std::string text;
     int x, y, scale, end;
+    uint16_t color;
   };
   std::vector<Printed> *printed = nullptr;
 
-  void notePrinted(int x, int y, int scale, char c, int advance)
+  void notePrinted(int x, int y, int scale, char c, int advance, uint16_t color)
   {
     if (!printed->empty())
     {
       Printed &run = printed->back();
-      if (run.y == y && run.scale == scale && run.end == x)
+      if (run.y == y && run.scale == scale && run.end == x && run.color == color)
       {
         run.text += c;
         run.end += advance;
         return;
       }
     }
-    printed->push_back({std::string(1, c), x, y, scale, x + advance});
+    printed->push_back({std::string(1, c), x, y, scale, x + advance, color});
   }
 
   // The sketch prints every label in Press Start 2P. Standing in for that font
@@ -93,7 +94,9 @@ namespace sim
                     lgfx::FontMetrics *metrics, int32_t &filledX) const override
     {
       size_t advance = lgfx::GFXfont::drawChar(gfx, x, y, c, style, metrics, filledX);
-      if (printed) { notePrinted(gfx->getCursorX(), gfx->getCursorY(), (int)style->size_x, (char)c, (int)advance); }
+      uint32_t rgb = style->fore_rgb888;
+      uint16_t color = (uint16_t)(((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F));
+      if (printed) { notePrinted(gfx->getCursorX(), gfx->getCursorY(), (int)style->size_x, (char)c, (int)advance, color); }
       return advance;
     }
   };
