@@ -6,6 +6,8 @@
 //   tools/sim/build/sim --all ...                also run the preview scenarios this layout supports
 //   tools/sim/build/sim --tick-per-read ...      every millis() call advances the clock 1 ms, so code that
 //                                                stamps time after it read `now` shows its bug
+//   tools/sim/build/sim --layout                 print the sketch's boxes, labels, and touch areas as JSON
+//                                                for tools/check_text_layout.py
 //
 // Output, per scenario, in --out:
 //   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
@@ -22,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -53,7 +56,52 @@ uint32_t millis(void)
 void delay(uint32_t ms) { sim::clockMs += ms; }
 SimM5 M5;
 
+#include "generated/press_start_2p.h"
+
+namespace sim
+{
+  struct Printed
+  {
+    std::string text;
+    int x, y, scale, end;
+  };
+  std::vector<Printed> *printed = nullptr;
+
+  void notePrinted(int x, int y, int scale, char c, int advance)
+  {
+    if (!printed->empty())
+    {
+      Printed &run = printed->back();
+      if (run.y == y && run.scale == scale && run.end == x)
+      {
+        run.text += c;
+        run.end += advance;
+        return;
+      }
+    }
+    printed->push_back({std::string(1, c), x, y, scale, x + advance});
+  }
+
+  // The sketch prints every label in Press Start 2P. Standing in for that font
+  // lets --layout record where each label lands, at the cursor the sketch set.
+  // Drawing goes through unchanged.
+  struct LayoutFont : lgfx::GFXfont
+  {
+    explicit LayoutFont(const lgfx::GFXfont &font) : lgfx::GFXfont(font) {}
+    size_t drawChar(lgfx::LGFXBase *gfx, int32_t x, int32_t y, uint16_t c, const lgfx::TextStyle *style,
+                    lgfx::FontMetrics *metrics, int32_t &filledX) const override
+    {
+      size_t advance = lgfx::GFXfont::drawChar(gfx, x, y, c, style, metrics, filledX);
+      if (printed) { notePrinted(gfx->getCursorX(), gfx->getCursorY(), (int)style->size_x, (char)c, (int)advance); }
+      return advance;
+    }
+  };
+  const LayoutFont layoutFont(PressStart2P);
+}
+
+#define PressStart2P sim::layoutFont
 #include "sketch.cpp"
+#undef PressStart2P
 
 #define CLIMB_BUDDY_UI_LOG_LIST 1
 #define CLIMB_BUDDY_UI_LOG_TILES 2
@@ -443,6 +491,247 @@ namespace sim
   }
 }
 
+// --layout prints no geometry of its own. Every box and position comes from the
+// sketch's functions, constants, and tables, or from where its draw code put a label.
+namespace layout
+{
+  using sim::Printed;
+
+  // drawPx prints each label twice: its shadow kShadowPx down and right, then the label.
+  std::vector<Printed> withoutShadows(const std::vector<Printed> &runs)
+  {
+    std::vector<Printed> labels;
+    for (size_t i = 0; i < runs.size(); ++i)
+    {
+      const Printed &run = runs[i];
+      bool shadow = i + 1 < runs.size() && runs[i + 1].text == run.text && runs[i + 1].x == run.x - kShadowPx &&
+                    runs[i + 1].y == run.y - kShadowPx;
+      if (!shadow) { labels.push_back(run); }
+    }
+    return labels;
+  }
+
+  template <typename Draw>
+  std::vector<Printed> printedBy(Draw draw)
+  {
+    static M5Canvas canvas(&M5.Display);
+    if (canvas.width() == 0) { canvas.createSprite(kScreenW, kScreenH); }
+    std::vector<Printed> runs;
+    sim::printed = &runs;
+    draw(canvas);
+    sim::printed = nullptr;
+    return withoutShadows(runs);
+  }
+
+  std::string heldName(const Held &h)
+  {
+    switch (h.part)
+    {
+    case HeldPart::Bar: return h.bar == BarButton::Attempt ? "bar ATTEMPT" : h.bar == BarButton::Log ? "bar LOG" : "bar SEND";
+    case HeldPart::Log:
+      for (const LogTileFace &face : kLogTiles)
+      {
+        if (face.tile == h.tile) { return std::string("log ") + face.label; }
+      }
+      break;
+    case HeldPart::Clock:
+      if (h.clock == ClockControl::Save) { return "clock SAVE"; }
+      if (h.clock == ClockControl::Cancel) { return "clock CANCEL"; }
+      for (const ClockStepper &stepper : kClockSteppers)
+      {
+        if (h.clock == stepper.minus) { return std::string("clock ") + stepper.label + " -"; }
+        if (h.clock == stepper.plus) { return std::string("clock ") + stepper.label + " +"; }
+      }
+      break;
+    case HeldPart::Cave:
+      if (h.cave == CaveButton::GridBack) { return "cave BACK"; }
+      if (h.cave == CaveButton::NoteBack) { return "note BACK"; }
+      if (h.cave == CaveButton::NoteConfirm) { return "note CONFIRM"; }
+      return std::string("cave ") + kSelectNames[plateClimber(h.cave)];
+    case HeldPart::Summary: return "summary";
+    case HeldPart::Pet: return std::string("pet ") + kCharacters[characterIndex].name;
+    case HeldPart::Undo: return "UNDO chip";
+    case HeldPart::None: break;
+    }
+    return "unnamed";
+  }
+
+  void probeTouch(std::map<std::string, Rect> &areas)
+  {
+    for (int y = 0; y < kScreenH; ++y)
+    {
+      for (int x = 0; x < kScreenW; ++x)
+      {
+        Held h = heldAt(x, y);
+        if (!holding(h)) { continue; }
+        Rect &area = areas[heldName(h)];
+        area = unionRect(area, {x, y, 1, 1});
+      }
+    }
+  }
+
+  std::map<std::string, Rect> touchAreas(void)
+  {
+    std::map<std::string, Rect> areas;
+    screen = Screen::Play;
+    for (int c = 0; c < kCharacterCount; ++c)
+    {
+      characterIndex = c;
+      overlay = kOverlayNone;
+      undoSaved = true;
+      undoSince = millis();
+      shown = buildScene(millis());
+      probeTouch(areas);
+    }
+    for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock})
+    {
+      overlay = sheet;
+      probeTouch(areas);
+    }
+    selectCanReturn = true;
+    screen = Screen::CaveGrid;
+    probeTouch(areas);
+    screen = Screen::CaveNote;
+    probeTouch(areas);
+    return areas;
+  }
+
+  void putRect(const Rect &r) { printf("[%d, %d, %d, %d]", r.x, r.y, r.w, r.h); }
+
+  void putTexts(const std::vector<Printed> &labels)
+  {
+    printf("[");
+    for (size_t i = 0; i < labels.size(); ++i)
+    {
+      const Printed &l = labels[i];
+      printf("%s{\"text\": \"%s\", \"x\": %d, \"y\": %d, \"scale\": %d}", i ? ", " : "", l.text.c_str(), l.x, l.y, l.scale);
+    }
+    printf("]");
+  }
+
+  void print(void)
+  {
+    // The widest values each screen can show.
+    const When widest = {2099, 9, 30, 12, 59};
+    const int widestHappiness = 100;
+    const int widestCount = 999;
+    const Summary counts = {widestCount, widestCount, widestCount, widestCount, widestCount, widestCount};
+
+    printf("{\n  \"slices\": {\"button\": %d, \"panel\": %d, \"lime\": %d},\n", kBtnSlice, kPanelSlice, kLimeSlice);
+    printf("  \"scene\": ");
+    putRect(kSceneRect);
+    printf(",\n  \"panel\": ");
+    putRect(kPanelRect);
+
+    printf(",\n  \"status\": [");
+    for (int c = 0; c < kCharacterCount; ++c)
+    {
+      const Character &who = kCharacters[c];
+      char when[24];
+      formatWhen(when, sizeof(when), widest.month, widest.day, widest.hour, widest.minute);
+      printf("%s\n    {\"name\": \"%s\", \"when\": \"%s\", \"rect\": ", c ? "," : "", who.name, when);
+      putRect(kStatusRect);
+      printf(", \"texts\": ");
+      putTexts(printedBy([&](M5Canvas &canvas) {
+        drawStatus(canvas, who, widestHappiness, widest.month, widest.day, widest.hour, widest.minute);
+      }));
+      printf("}");
+    }
+
+    printf("\n  ],\n  \"bar\": {\"buttons\": [");
+    const BarButton bar[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
+    for (const BarButton &button : bar)
+    {
+      printf("%s", &button == bar ? "" : ", ");
+      putRect(buttonRect(button));
+    }
+    printf("], \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, false, BarButton::None); }));
+    printf(", \"open_texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, true, BarButton::None); }));
+
+    printf("},\n  \"log\": {\"tiles\": [");
+    for (const LogTileFace &face : kLogTiles)
+    {
+      printf("%s{\"label\": \"%s\", \"rect\": ", &face == kLogTiles ? "" : ", ", face.label);
+      putRect(logTileRect(face.tile));
+      printf("}");
+    }
+    printf("], \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawLogMenu(canvas, 0, {kDailyCap, LogTile::None}); }));
+
+    printf("},\n  \"undo\": {\"chip\": ");
+    putRect(kUndoRect);
+    printf(", \"line\": ");
+    putRect(undoLineRect(0, kUndoLineW));
+    printf(", \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawChip(canvas, 0, {true, kUndoLineW, false}); }));
+
+    printf("},\n  \"summary\": {\"date\": ");
+    putRect(summaryDateRect());
+    printf(", \"foot\": ");
+    putRect(summaryFootRect());
+    printf(", \"texts\": ");
+    putTexts(printedBy([&](M5Canvas &canvas) { drawSummary(canvas, 0, {counts, kDailyCap, widest, false}); }));
+
+    printf("},\n  \"clock\": {\"fields\": [");
+    for (const ClockStepper &stepper : kClockSteppers)
+    {
+      printf("%s{\"label\": \"%s\", \"minus\": ", &stepper == kClockSteppers ? "" : ", ", stepper.label);
+      putRect(stepperRect(stepper.field, false));
+      printf(", \"plus\": ");
+      putRect(stepperRect(stepper.field, true));
+      printf("}");
+    }
+    printf("], \"buttons\": [");
+    putRect(clockControlRect(ClockControl::Cancel));
+    printf(", ");
+    putRect(clockControlRect(ClockControl::Save));
+    printf("], \"texts\": ");
+    putTexts(printedBy([&](M5Canvas &canvas) { drawClock(canvas, 0, {widest, ClockControl::None}); }));
+
+    printf("},\n  \"cave\": {\"title\": ");
+    putRect({kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH});
+    printf(", \"back\": ");
+    putRect(caveButtonRect(CaveButton::GridBack));
+    printf(", \"plates\": [");
+    for (int i = 0; i < kCharacterCount; ++i)
+    {
+      printf("%s{\"label\": \"%s\", \"rect\": ", i ? ", " : "", kSelectNames[i]);
+      putRect(caveButtonRect(plateOf(i)));
+      printf("}");
+    }
+    printf("], \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawSelect(canvas, {0, false, true, CaveButton::None}, false); }));
+
+    printf("},\n  \"note\": [");
+    for (int i = 0; i < kCharacterCount; ++i)
+    {
+      printf("%s\n    {\"name\": \"%s\", \"kind\": \"%s\", \"blurb\": [\"%s\", \"%s\"], \"climber\": ", i ? "," : "",
+             kSelectNames[i], kSelectKinds[i], kSelectBlurbs[i][0], kSelectBlurbs[i][1]);
+      putRect(infoClimberRect(false));
+      printf(", \"buttons\": [");
+      putRect(caveButtonRect(CaveButton::NoteBack));
+      printf(", ");
+      putRect(caveButtonRect(CaveButton::NoteConfirm));
+      printf("], \"texts\": ");
+      putTexts(printedBy([&](M5Canvas &canvas) { drawSelectInfo(canvas, i, false, CaveButton::None); }));
+      printf("}");
+    }
+
+    printf("\n  ],\n  \"touch\": [");
+    bool first = true;
+    for (const auto &area : touchAreas())
+    {
+      printf("%s\n    {\"name\": \"%s\", \"rect\": ", first ? "" : ",", area.first.c_str());
+      putRect(area.second);
+      printf("}");
+      first = false;
+    }
+    printf("\n  ]\n}\n");
+  }
+}
+
 int main(int argc, char **argv)
 {
   using sim::Scenario;
@@ -461,6 +750,11 @@ int main(int argc, char **argv)
     else if (a == "--fixed-step") { fixedStep = true; }
     else if (a == "--all") { everything = true; }
     else if (a == "--tick-per-read") { sim::tickPerRead = true; }
+    else if (a == "--layout")
+    {
+      layout::print();
+      return 0;
+    }
     else if (a == "--list")
     {
       for (auto &s : sim::scenarios()) { printf("%s%s\n", s.name.c_str(), s.measuredByBench ? "" : " (preview)"); }
