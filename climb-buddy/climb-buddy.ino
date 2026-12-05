@@ -497,6 +497,8 @@ void release(const Held &h) {
   } else if (h.part == HeldPart::Log) {
     logTile(h.tile);
   } else if (h.part == HeldPart::Undo) {
+    // A date that turned since the last pull closes the undo first.
+    readRtc();
     if (undoOpen(millis())) {
       undo();
     }
