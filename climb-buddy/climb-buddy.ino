@@ -172,6 +172,15 @@ Summary currentSummary() {
   return summary;
 }
 
+StatsBoard currentStatsBoard() {
+  const Pet &p = pet();
+  // The birth date is day 1, and a clock set back before it still shows day 1.
+  int together = p.growth.bornYmd != 0 && p.progress.ymd != 0 ? daysBetween(p.growth.bornYmd, p.progress.ymd) + 1 : 1;
+  const Stats &s = p.stats;
+  return {p.growth.stage, p.growth.loggedDays, together < 1 ? 1 : together, s.totalAttempts + s.totalSends, s.totalSends,
+          s.streak, s.bestStreak, s.weekGain, s.bestWeek};
+}
+
 void remember() {
   savePets(pets, world);
 }
@@ -583,7 +592,7 @@ Scene buildScene(uint32_t now) {
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   } else if (overlay == kOverlayStats) {
-    play.overlay.stats = {held.part == HeldPart::Back};
+    play.overlay.stats = {held.part == HeldPart::Back, currentStatsBoard()};
   } else if (overlay == kOverlayGame) {
     play.overlay.game = {held.part == HeldPart::Back};
   }

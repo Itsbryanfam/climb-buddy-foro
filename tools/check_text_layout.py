@@ -300,6 +300,9 @@ def check_sheets(sheets, panel, slices):
     for sheet in sheets:
         where = "%s sheet" % sheet["title"]
         shown = texts(sheet["texts"])
+        # A sheet with content checks it on its own, under the title line.
+        if "content" in sheet:
+            shown = outside(shown, [tuple(sheet["content"])])
         back = tuple(sheet["back"])
         title = check_title_line(where, shown, inner, back, slices, inner[1] + inner[3])
         if title and title.text != sheet["title"]:
@@ -307,6 +310,101 @@ def check_sheets(sheets, panel, slices):
         if [t.text for t in texts_in(shown, inset(back, slices["button"]))] != ["BACK"]:
             fail("%s chip does not read BACK" % where)
         check_strays(where, [t for t in shown if t is not title], [inset(back, slices["button"])])
+
+
+STATS_LABELS = [["DAYS TOGETHER"], ["CLIMBS", "SENDS"], ["STREAK", "BEST"], ["THIS WEEK", "BEST"]]
+
+
+def edges(box):
+    x, y, w, h = box
+    return (x, y, x + w, y + h)
+
+
+def shadowed(t):
+    x0, y0, x1, y1 = ink(t)
+    return (x0, y0, x1 + SHADOW, y1 + SHADOW)
+
+
+def check_stats_row(where, row, cell, label_text, shown):
+    """A label on the cell's left and its value flush right, both centered down the row."""
+    got = sorted(texts_in(shown, cell), key=lambda t: t.x)
+    if [t.text for t in got[:1]] != [label_text] or len(got) != 2:
+        fail("%s cell %s shows %s, not %s and a value" % (where, cell, [t.text for t in got], label_text))
+        return
+    label, value = got
+    if label.x != cell[0]:
+        fail("%s %s is not on its cell's left edge" % (where, label.text))
+    if value.x + advance(value) != cell[0] + cell[2]:
+        fail("%s %s value %r is not flush with its cell's right edge" % (where, label.text, value.text))
+    if value.x - (label.x + advance(label)) < VALUE_GAP:
+        fail("%s %s runs into its value %r" % (where, label.text, value.text))
+    for t in got:
+        if t.y != row[1] + (row[3] - CAP) // 2:
+            fail("%s %r is not centered down its row" % (where, t.text))
+        inside(shadowed(t), row, 0, "%s %r glyphs" % (where, t.text))
+
+
+def check_stats_growth(where, stats, stage, shown):
+    """The stage's name over the next stage and its days, right of the badge, above the bar."""
+    text_box, badge, bar = tuple(stats["text"]), tuple(stats["badge"]), tuple(stats["bar"])
+    names = [t for t in shown if t.scale > 1]
+    line = sorted((t for t in texts_in(shown, text_box) if t.scale == 1), key=lambda t: t.x)
+    if [t.text for t in names] != [stage] or len(line) != 2 or line[0].y != line[1].y:
+        fail("%s stage block shows %s over %s" % (where, [t.text for t in names], [t.text for t in line]))
+        return
+    name, (left, right) = names[0], line
+    if name.x != text_box[0] or left.x != text_box[0]:
+        fail("%s stage name and next stage do not start at the block's left edge %d" % (where, text_box[0]))
+    if right.x + advance(right) != text_box[0] + text_box[2]:
+        fail("%s %r is not flush with the block's right edge" % (where, right.text))
+    if right.x - (left.x + advance(left)) < VALUE_GAP:
+        fail("%s %r runs into %r" % (where, left.text, right.text))
+    if left.y - shadowed(name)[3] < LINE_GAP:
+        fail("%s next stage is closer than %dpx under the stage name" % (where, LINE_GAP))
+    if bar[1] - max(shadowed(left)[3], shadowed(right)[3]) < LINE_GAP:
+        fail("%s bar is closer than %dpx under the next stage" % (where, LINE_GAP))
+    for t in [name, left, right]:
+        inside(shadowed(t), text_box, 0, "%s %r glyphs" % (where, t.text))
+    inside(edges(bar), text_box, 0, "%s bar" % where)
+    inside(edges(badge), tuple(stats["growth"]), 0, "%s badge" % where)
+    if overlap(badge, text_box):
+        fail("%s badge overlaps the stage name" % where)
+
+
+def check_stats(stats, panel, slices):
+    """The STATS sheet's content, drawn with each stage's widest values."""
+    if not stats:
+        return
+    inner = inset(panel, slices["panel"])
+    content, growth = tuple(stats["content"]), tuple(stats["growth"])
+    inside(edges(content), inner, PAD, "STATS content")
+    rows = [tuple(r[0]) for r in stats["rows"]]
+    cells = [[tuple(c) for c in r[1:] if c[2] > 0] for r in stats["rows"]]
+    if len({b[1] - a[1] for a, b in zip(rows, rows[1:])}) != 1 or len({r[3] for r in rows}) != 1:
+        fail("STATS rows are not evenly spaced: %s" % rows)
+    for row, row_cells in zip(rows, cells):
+        inside(edges(row), content, 0, "STATS row")
+        for a, b in zip(row_cells, row_cells[1:]):
+            if b[0] - (a[0] + a[2]) < VALUE_GAP:
+                fail("STATS cells %s and %s are closer than %dpx" % (a, b, VALUE_GAP))
+    if growth[2] > 0:
+        inside(edges(growth), content, 0, "STATS stage block")
+        if rows[0][1] - (growth[1] + growth[3]) < LINE_GAP:
+            fail("STATS rows start closer than %dpx under the stage block" % LINE_GAP)
+    for sample in stats["samples"]:
+        where = "STATS for %s" % sample["stage"]
+        shown = texts(sample["texts"])
+        boxes = []
+        for row, row_cells, labels in zip(rows, cells, STATS_LABELS):
+            for cell, label_text in zip(row_cells, labels):
+                check_stats_row(where, row, cell, label_text, shown)
+                boxes.append(cell)
+        if growth[2] > 0:
+            check_stats_growth(where, stats, sample["stage"], shown)
+            boxes.append(tuple(stats["text"]))
+        elif any(t.scale > 1 for t in shown):
+            fail("%s shows a stage without growth" % where)
+        check_strays(where, shown, boxes)
 
 
 def check_undo(undo, scene, slices):
@@ -465,6 +563,7 @@ def main():
     check_cave(layout["cave"], slices)
     check_note(layout["note"], slices)
     check_sheets(layout["sheets"], panel, slices)
+    check_stats(layout.get("stats"), panel, slices)
     check_touch(layout["touch"])
     if failures:
         print("text layout: %d problem(s)" % len(failures))

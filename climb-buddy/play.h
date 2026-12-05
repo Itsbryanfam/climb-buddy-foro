@@ -993,9 +993,11 @@ void drawLogMenu(M5Canvas &canvas, int theme, const LogSheet &sheet) {
 }
 
 #include "gear.h"
+#include "stats_sheet.h"
 
 struct StatsSheet {
   bool backDown;
+  StatsBoard board;
 };
 
 struct GameSheet {
@@ -1010,6 +1012,7 @@ void drawBackChip(M5Canvas &canvas, int theme, bool pressed) {
 void drawStats(M5Canvas &canvas, int theme, const StatsSheet &sheet) {
   drawSheetTitle(canvas, theme, "STATS");
   drawBackChip(canvas, theme, sheet.backDown);
+  drawStatsBoard(canvas, theme, sheet.board);
 }
 
 void drawGame(M5Canvas &canvas, int theme, const GameSheet &sheet) {
@@ -1917,6 +1920,10 @@ void addClockDamage(Damage &damage, const ClockSheet &was, const ClockSheet &now
 }
 
 void addStatsDamage(Damage &damage, const StatsSheet &was, const StatsSheet &now) {
+  if (!sameStatsBoard(was.board, now.board)) {
+    addDamage(damage, kPanelRect);
+    return;
+  }
   if (was.backDown != now.backDown) {
     addDamage(damage, backChipRect());
   }
