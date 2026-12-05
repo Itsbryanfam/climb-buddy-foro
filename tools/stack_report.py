@@ -7,8 +7,9 @@ from setup() and from loop(), both called from the core's loopTask. Compares
 the result with CONFIG_ARDUINO_LOOP_STACK_SIZE in the installed core's
 sdkconfig.
 
-    tools/stack_report.py           the sketch in climb-buddy/
-    tools/stack_report.py --all     list every reason the bound may be low
+    tools/stack_report.py                  the sketch in climb-buddy/
+    tools/stack_report.py --all            list every reason the bound may be low
+    tools/stack_report.py --max-used 50    exit 1 when the worst case uses more than 50% of the stack
 """
 import argparse
 import os
@@ -199,6 +200,7 @@ def clip(name, width=90):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--all", action="store_true", help="list every reason, not just the top ten")
+    parser.add_argument("--max-used", type=int, metavar="PERCENT", help="exit 1 when the worst case uses more of the stack")
     args = parser.parse_args()
 
     sketch = Path(__file__).resolve().parent.parent / "climb-buddy"
@@ -247,6 +249,11 @@ def main():
     print("\n  Not modelled: the interrupt context frame saved on the task stack, linker --wrap"
           "\n  redirects, and FreeRTOS's own use of the stack when the task blocks or is preempted.")
 
+    if args.max_used is not None and 100 * worst > args.max_used * stack:
+        print(f"\nFAIL: the worst case uses more than {args.max_used}% of the stack")
+        return 1
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
