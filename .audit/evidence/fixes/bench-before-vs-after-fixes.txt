@@ -1,0 +1,85 @@
+phase        metric                   worktree     worktree      ratio
+attempt      frames/s                     26.1         26.2       1.0x
+attempt      changed frames/s             26.0         26.2       1.0x
+attempt      unchanged frames %              0            0       1.0x
+attempt      SPI KB/s                    122.9        123.4       1.0x
+attempt      changed KB/s                 64.6         64.6       1.0x
+attempt      SPI busy %                    2.5          2.5       1.0x
+boost        frames/s                     28.3         28.7       1.0x
+boost        changed frames/s             28.1         28.7       1.0x
+boost        unchanged frames %              1            0       infx
+boost        SPI KB/s                    197.9        204.3       1.0x
+boost        changed KB/s                108.4        111.3       1.0x
+boost        SPI busy %                    4.1          4.2       1.0x
+boot         frames/s                     10.9         13.3       0.8x
+boot         changed frames/s             10.9         13.3       0.8x
+boot         unchanged frames %              0            0       1.0x
+boot         SPI KB/s                   3284.9       3982.6       0.8x
+boot         changed KB/s               1639.4       1987.6       0.8x
+boot         SPI busy %                   67.3         81.6       0.8x
+clock        frames/s                      6.2          6.2       1.0x
+clock        changed frames/s              6.2          6.2       1.0x
+clock        unchanged frames %              0            0       1.0x
+clock        SPI KB/s                     73.8         73.8       1.0x
+clock        changed KB/s                 43.7         43.8       1.0x
+clock        SPI busy %                    1.5          1.5       1.0x
+idle-happy   frames/s                     27.4         27.2       1.0x
+idle-happy   changed frames/s             27.3         27.0       1.0x
+idle-happy   unchanged frames %              0            1       0.5x
+idle-happy   SPI KB/s                    169.5        167.9       1.0x
+idle-happy   changed KB/s                 92.3         93.1       1.0x
+idle-happy   SPI busy %                    3.5          3.4       1.0x
+idle-okay    frames/s                     16.6         16.5       1.0x
+idle-okay    changed frames/s             16.6         16.5       1.0x
+idle-okay    unchanged frames %              0            0       1.0x
+idle-okay    SPI KB/s                     16.7         17.8       0.9x
+idle-okay    changed KB/s                  8.4          9.2       0.9x
+idle-okay    SPI busy %                    0.3          0.4       0.9x
+idle-sad     frames/s                     30.4         29.5       1.0x
+idle-sad     changed frames/s             30.4         29.5       1.0x
+idle-sad     unchanged frames %              0            0       1.0x
+idle-sad     SPI KB/s                     91.0         89.3       1.0x
+idle-sad     changed KB/s                 46.8         46.1       1.0x
+idle-sad     SPI busy %                    1.9          1.8       1.0x
+log          frames/s                      3.3          3.3       1.0x
+log          changed frames/s              3.3          3.3       1.0x
+log          unchanged frames %              0            0       1.0x
+log          SPI KB/s                    197.9        197.7       1.0x
+log          changed KB/s                176.8        176.7       1.0x
+log          SPI busy %                    4.1          4.0       1.0x
+rest         frames/s                     26.6         26.2       1.0x
+rest         changed frames/s             26.3         26.1       1.0x
+rest         unchanged frames %              1            0       2.0x
+rest         SPI KB/s                    135.2        135.9       1.0x
+rest         changed KB/s                 78.7         78.9       1.0x
+rest         SPI busy %                    2.8          2.8       1.0x
+select       frames/s                      2.6          2.9       0.9x
+select       changed frames/s              2.6          2.9       0.9x
+select       unchanged frames %              0            0       1.0x
+select       SPI KB/s                    104.7        121.9       0.9x
+select       changed KB/s                 27.4         31.8       0.9x
+select       SPI busy %                    2.1          2.5       0.9x
+select-info  frames/s                      3.8          3.8       1.0x
+select-info  changed frames/s              3.8          3.8       1.0x
+select-info  unchanged frames %              0            0       1.0x
+select-info  SPI KB/s                    281.5        281.5       1.0x
+select-info  changed KB/s                106.9        106.9       1.0x
+select-info  SPI busy %                    5.8          5.8       1.0x
+send         frames/s                     29.7         29.3       1.0x
+send         changed frames/s             29.7         29.3       1.0x
+send         unchanged frames %              0            0       1.0x
+send         SPI KB/s                    144.6        143.8       1.0x
+send         changed KB/s                 73.0         72.8       1.0x
+send         SPI busy %                    3.0          2.9       1.0x
+summary      frames/s                      2.2          2.2       1.0x
+summary      changed frames/s              2.2          2.2       1.0x
+summary      unchanged frames %              0            0       1.0x
+summary      SPI KB/s                     82.8         82.7       1.0x
+summary      changed KB/s                 33.3         29.2       1.1x
+summary      SPI busy %                    1.7          1.7       1.0x
+ALL          frames/s                     23.7         23.5       1.0x
+ALL          changed frames/s             23.7         23.5       1.0x
+ALL          unchanged frames %              0            0       1.0x
+ALL          SPI KB/s                    132.3        132.8       1.0x
+ALL          changed KB/s                 70.4         70.7       1.0x
+ALL          SPI busy %                    2.7          2.7       1.0x

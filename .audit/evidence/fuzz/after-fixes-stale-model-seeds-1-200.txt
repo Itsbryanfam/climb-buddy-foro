@@ -1,0 +1,14 @@
+200 seeds, 1.10 device-hours, 31 clean
+exercised: attempts 79, endurances 3, rests 5, rollovers 45, rtc-jumps 71, sends 86, summary-closes 4, trainings 10, undos 31, views-cave 165, views-clock 8, views-log 61, views-note 173, views-play 141, views-summary 7, warm-ups 6
+
+nvs-matches-memory: 128 seeds (1 3 8 9 10 11 12 13 16 17 18 20 ...)
+  fuzz-1 violates nvs-matches-memory at step 1 (wait 317), 121 ms: NVS happy 14, memory 24
+
+documented-change: 38 seeds (4 5 6 7 14 15 19 22 23 31 39 48 ...)
+  fuzz-4 violates documented-change at step 61 (wait 222), 27199 ms: happiness 27, day 20261204 gained 0, day/session attempts 0/0 sends 0/0 warm-ups 0/0 trainings 0/0 endurances 0/0 rests 0/0 -> happiness 27, day 20271129 gained 0, day/session attempts 0/0 sends 0/0 warm-ups 0/0 trainings 0/0 endurances 0/0 rests 0/0 matches no log, undo (window closed), summary close, or rollover to 20271129
+
+log-counts-today: 2 seeds (71 87)
+  fuzz-71 violates log-counts-today at step 113 (wait 136), 52402 ms: logged sends on day 20261205, the clock says 20261208
+
+held-exists: 1 seeds (116)
+  fuzz-116 violates held-exists at step 92 (touch 281 46 62), 31073 ms: held part 7 bar 0 tile 0 clock 0 cave 0 on screen 1 overlay 0, undo open 0
