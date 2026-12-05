@@ -54,6 +54,7 @@ def gif(out, scenario, segments, label, seconds, path):
     frames = [Image.open(out / "video" / ("%s-%05d.ppm" % (scenario, i))).convert("RGB")
               for i in range((start + step - 1) // step, end // step)]
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=step, loop=0)
+    subprocess.run(["gifsicle", "-O3", "--no-warnings", "--batch", str(path)], check=True)
 
 
 def sheet(rows, cols, tiles, path, title=None):
@@ -76,6 +77,8 @@ def sheet(rows, cols, tiles, path, title=None):
 
 
 def main():
+    if not shutil.which("gifsicle"):
+        sys.exit("previews.py needs gifsicle to shrink the GIFs without changing a frame: apt install gifsicle")
     with tempfile.TemporaryDirectory() as work:
         sketch = ROOT / "climb-buddy"
         sim = bench.build(sketch, "previews", bench.ui_version(sketch))
