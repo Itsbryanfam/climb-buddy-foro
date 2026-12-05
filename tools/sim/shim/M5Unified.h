@@ -190,7 +190,7 @@ namespace sim
       p.size = 1;
       while (find(p.id) != slots.end()) { p.id += 1; }
       slots.insert(newerFirst ? slots.begin() : slots.end(), p);
-      event("touch", "%d %d", x, y);
+      event("touch", "%d %d %d", x, y, p.id);
       return p.id;
     }
     void move(uint16_t id, int16_t x, int16_t y)
@@ -198,12 +198,12 @@ namespace sim
       auto p = find(id);
       p->x = x;
       p->y = y;
-      event("move", "%d %d", x, y);
+      event("move", "%d %d %d", x, y, id);
     }
     void lift(uint16_t id)
     {
       auto p = find(id);
-      event("release", "%d %d", p->x, p->y);
+      event("release", "%d %d %d", p->x, p->y, id);
       slots.erase(p);
     }
 
