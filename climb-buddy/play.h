@@ -1008,10 +1008,12 @@ Rect clockValueRect(ClockField field) {
   return {cx + kClockBtn, clockStackTop(field) + kCapPx + 4, kClockColW - 2 * kClockBtn, kCapPx + 1};
 }
 
+const int kZzzStep = 10;
+
 void drawZzz(M5Canvas &canvas, int x, int y, int bob) {
   drawPx(canvas, x, y - bob, "z", 1, kPaper);
-  drawPx(canvas, x + 10, y - 10 - bob, "z", 1, kPaper);
-  drawPx(canvas, x + 20, y - 20 - bob, "Z", 1, kPaper);
+  drawPx(canvas, x + kZzzStep, y - kZzzStep - bob, "z", 1, kPaper);
+  drawPx(canvas, x + 2 * kZzzStep, y - 2 * kZzzStep - bob, "Z", 1, kPaper);
 }
 
 struct Zzz {
@@ -1032,7 +1034,7 @@ Rect zzzRect(const Zzz &zzz) {
   if (!zzz.on) {
     return kNoRect;
   }
-  return {zzz.x, zzz.y - 20 - zzz.bob, 20 + kGlyphPx, 20 + kGlyphPx + kShadowPx};
+  return {zzz.x, zzz.y - 2 * kZzzStep - zzz.bob, 2 * kZzzStep + kGlyphPx, 2 * kZzzStep + kGlyphPx + kShadowPx};
 }
 
 struct ClockSheet {
@@ -1589,8 +1591,23 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   }
 }
 
-const int kNonParticleDamage = 23;
-const int kDamageCap = 2 * (kRainDrops + kMotes) + kConfettiDots + kDustMotes + kNonParticleDamage;
+const int kMovedDamage = 2;
+const int kBackdropDamage = 1;
+const int kActorDamage = kMovedDamage;
+const int kAmbienceDamage = kMovedDamage * kMotes;
+const int kShadowDamage = kMovedDamage;
+const int kDustDamage = kDustMotes;
+const int kRainDamage = kMovedDamage * kRainDrops;
+const int kHeartDamage = kMovedDamage;
+const int kConfettiDamage = kConfettiDots;
+const int kZzzDamage = kMovedDamage;
+const int kPopDamage = kMovedDamage;
+const int kChipDamage = 1;
+const int kStatusDamage = 1;
+const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
+const int kButtonDamage = kMovedDamage;
+const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
+    + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
