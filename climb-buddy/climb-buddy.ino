@@ -639,7 +639,7 @@ void setup() {
     openClock();
   }
   paint(millis());
-  nextFrameAt = millis();
+  nextFrameAt = millis() + 33;
 }
 
 // loop() runs over and over for as long as the board is on.
