@@ -3,7 +3,7 @@ Fun interactable game-like program meant to keep climbers accountable. M5Stack C
 
 A tiny climbing pet for the M5Stack Core2. Pick one of four climbers. Each one lives in a painted place, at the size the art was drawn (nothing is scaled up). Log attempts, sends, and the work around them. Happiness goes up, the mood changes, and a send makes that climber climb to a higher spot and cheer.
 
-The pictures are stored in the sketch, so no SD card is needed. The climber, the happiness number, and today's counts are saved on the board.
+The pictures are stored in the sketch, so no SD card is needed. The climber, the happiness number, today's counts, and the session counts are saved on the board.
 
 ![The four places](sprites/previews/scenes.png)
 
@@ -57,9 +57,9 @@ To build with `tools/compile.sh` instead, run `DEFS=-DCLIMB_BUDDY_TRACE tools/co
 
 Each line starts with `cb`, then the milliseconds since boot, then a word that names the line. To keep one kind of line, read the port with `arduino-cli` and filter it, for example `arduino-cli monitor -p /dev/ttyUSB0 -q --config baudrate=115200 | grep ' sec '`.
 
-- `boot` comes once, at power on. `board` is the board the sketch was built for. `heap` is free internal RAM in bytes. `psram` is the PSRAM size and `psram_free` is the part still free. `canvas` says where the screen buffer landed, `psram` or internal `ram`. `stack` is the loop task's stack size in bytes.
+- `boot` comes once, at power on. `board` is the board the sketch was built for. `heap` is free internal RAM in bytes. `psram` is the PSRAM size and `psram_free` is the part still free. `canvas` says where the screen buffer landed, `psram` or internal `ram`, or `none` when there was no room for it. `stack` is the loop task's stack size in bytes.
 - `sec` comes once a second. `paints` counts paints. `rects` and `px` count the rectangles and pixels sent to the screen. `slowest_us` is the longest paint in microseconds. `loop_us` is the average time of one pass through `loop()`. `heap` is free internal RAM. `stack_free` is the least free stack the loop task has had since boot. A value near 0 means the stack is close to overflowing.
-- `touch down` has the finger's `x` and `y`, and `on`, the control under it. `touch up` has `on`, the control that the lift acts on, and `ms`, how long the finger was down. `on=none` means the finger slid off.
+- `touch down` has the finger's `x` and `y`, and `on`, the control under it. `touch up` has `on`, the control that the lift acts on, and `ms`, how long the finger was down. `none` means no control: the finger slid off, or landed on an empty spot (`log:none`, `clock:none`, and `cave:none` on the sheets and the cave).
 - `drawn` follows each touch. `us` is the time from the start of the loop that read the touch to the end of the next paint.
 - `log` names what you logged, with the `points` it earned and `happy` after. `undo` has `happy` after. `pet` has no fields.
 - `day` comes when the clock reaches a later date than the saved day: at boot, while the board runs, or just before a log. It has the old date `from`, the new date `to`, the days that cost happiness `decay_days`, and `happy` after. Saving the clock moves the day without a `day` line.
@@ -84,13 +84,13 @@ The three circles printed on the bezel below the screen work as ATTEMPT, LOG, an
 - Tap **SEND** to log a send. Happiness goes up by 10. The climber climbs, cheers, then comes back.
 - Tap **LOG** to open the log sheet. Its four big tiles are warm-up (+3), training (+5), endurance (+5), and rest (+4). Anything you log, including rest, protects that day from the daily drop. Under them, **SESSION** shows this session's counts and the happiness gained today. Tap the summary to close it. The session counts reset. The daily totals stay saved. **CLIMBER** opens the cave. **CLOCK** opens the time screen filled in with the clock's current time. **TODAY +N/40** at the top right is today's happiness from logging, and it turns gold at the cap. While the sheet is open the middle button reads **CLOSE**, and ATTEMPT and SEND are dimmed and do nothing. Under the summary and the clock all three are dimmed.
 - Every log floats the points it actually earned up from above the climber, and only those count toward TODAY. A send shows a big **+10**. When the daily cap or a full meter leaves nothing to earn, it shows **MAX**.
-- For 5 seconds after a log, an **UNDO** chip sits at the top right of the scene, with a gold line that drains. Tap it to take the log back. Happiness, today's progress, and the session counts return to what they were, the climber stops, and **UNDONE** floats up. Only the last log can be undone. Opening the log sheet, the summary, the clock, or the cave ends the chance.
+- For 5 seconds after a log, an **UNDO** chip sits at the top right of the scene, with a gold line that drains. Tap it to take the log back. Happiness, today's progress, and the session counts return to what they were, the climber stops, and **UNDONE** floats up. Only the last log can be undone. Opening the log sheet, the summary, the clock, or the cave ends the chance, and so does midnight.
 - Tap the climber to pet it. It hops, two hearts float up, and no numbers change. Taps elsewhere in the scene do nothing.
 - With no sheet open, press and hold anywhere on the screen for about half a second to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
 
 Logging can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10, at midnight if the board is on or at the next boot if it is off. Those two numbers live in `rewards.h`.
 
-The clock is the Core2's built-in clock. If it has never been set, or its backup battery ran down, the board asks for the date and time after you pick a climber, and before the pet starts. That first time, CANCEL is dimmed, so the pet never starts on a made-up date. A clock that already has a date is left alone on boot. Setting the clock never costs happiness: today's progress moves to the date you save. Month, day, and year are on the left. Hour (1–12), minute, and AM/PM are on the right. Each field has its own minus and plus button. Holding a button keeps stepping. SAVE stores it. CANCEL leaves the old time in place. The top bar and the session summary use the same 12-hour clock and month names. Open it again from **CLOCK** on the log sheet.
+The clock is the Core2's built-in clock. If it has never been set, or its backup battery ran down, the board asks for the date and time after you pick a climber, and before the pet starts. That first time, CANCEL is dimmed, so the pet never starts on a made-up date. After the battery ran down, the screen starts from the last day the board saved, at noon, since the clock's own date is garbage then. A clock that already has a date is left alone on boot. Setting the clock never costs happiness: today's progress moves to the date you save. Month, day, and year are on the left. Hour (1–12), minute, and AM/PM are on the right. Each field has its own minus and plus button. Holding a button keeps stepping. SAVE stores it. CANCEL leaves the old time in place. The top bar and the session summary use the same 12-hour clock and month names. Open it again from **CLOCK** on the log sheet.
 
 Mood:
 
@@ -148,15 +148,15 @@ Each frame stays on screen for 125 milliseconds, then the next one in the list p
 
 `tools/sim` builds the sketch on a Linux computer with the same M5GFX drawing code the Core2 runs, then plays scripted taps on a virtual clock. Touch handling is M5Unified's own code. The panel, the clock, and the RTC are simulated, so the same script always draws the same frames. It needs `git`, `g++`, Python 3, and Pillow.
 
-To run every check, from the repo folder run `tools/qa.sh`. It prints PASS or FAIL for each check and keeps each check's full output in `/tmp/climb-buddy-checks`. A full run takes a few minutes. `tools/qa.sh --quick` skips the sanitizers and the Core2 builds. Each check also runs on its own:
+To run every check, from the repo folder run `tools/qa.sh`. It prints PASS or FAIL for each check and keeps each check's full output in `/tmp/climb-buddy-checks`. A full run takes a few minutes. A full run needs `arduino-cli` (see below) and fails without it. `tools/qa.sh --quick` skips the sanitizers and the Core2 builds. Each check also runs on its own:
 
-- `tools/check_generated.sh` rebuilds the art headers in a scratch folder and fails if `climb-buddy/generated` is out of date.
+- `tools/check_generated.sh` rebuilds the art headers and the rock frames into empty folders and fails if `climb-buddy/generated` or `art/ui` differs, including a file the scripts no longer make.
 - `python3 tools/check_text_layout.py` fails when a label spills out of its box or sits off center.
 - `python3 tools/sim/qa.py` plays the acceptance cases in `tools/sim/qa_cases.h`, which cover every rule in "How to use this version", including reboots, clock changes, and midnight. A failing case prints the step, the text on screen, the saved values, and a screenshot path. Name cases to run only those, for example `python3 tools/sim/qa.py attempt-adds-2 send-adds-10`.
 - `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW` checks that the partial redraw misses nothing. Each paint draws only what its `Scene` value holds, so anything new on screen needs a field in `Scene` and a rect in `sceneDamage`. This check fails when one is missing.
 - `python3 tools/sim/fuzz.py --seeds 1-200` plays random taps, slides, holds, pauses, and clock jumps from 200 seeds. After every loop it checks that happiness, today's counts, the saved values, and the screen all follow the rules. A finding prints the seed and the step. Add `--shrink` to cut it down to a short step list, and play that back with `tools/sim/build/fuzz/sim --fuzz-replay <file> fuzz-<seed>`.
 - Put `SIM_SANITIZE=1` in front of any simulator command to build it with AddressSanitizer and UndefinedBehaviorSanitizer. The run then stops at the first read or write out of bounds or undefined operation, which on the board would show as garbage pixels or a random reset.
-- `python3 tools/stack_report.py --max-used 50` builds for the Core2 and prints the deepest stack use of `setup()` and `loop()`. It fails above half of the loop task's 8 KB stack.
+- `python3 tools/stack_report.py --max-used 50` builds for the Core2 and prints the deepest stack use of `setup()` and `loop()` that the compiler can see. It fails above half of the loop task's 8 KB stack. The figure is a lower bound: calls through virtual methods and into precompiled libraries are left out, and the report lists them.
 
 To measure speed, run `python3 tools/sim/bench.py --out /tmp/now`. For each phase of the scripted tour, it prints how many frames reached the screen each second, how much data crossed the display bus, and how fast taps got a visible response. Add `--cpu` to count CPU instructions with valgrind, or `--video 25` to save a GIF of each scenario.
 
