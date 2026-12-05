@@ -5,6 +5,7 @@
   Tap Attempt or the left side to log an attempt.
   Tap Send or the right side to log a send.
   Tap Log for warm-up, training, endurance, rest, the session, climber, and clock.
+  Tap UNDO, top right, within 5 seconds to take back the last log.
   Hold for half a second to choose a different climber.
 
   Point values live in rewards.h. Where they stand is in layout.h.
@@ -52,6 +53,17 @@ const uint32_t kPopMs = 900;
 const int kPopRise = 28;
 Pop popStart = {};
 uint32_t popAt = 0;
+
+// One level of undo: the numbers just before the last log, for kUndoMs.
+const uint32_t kUndoMs = 5000;
+struct Snapshot {
+  int happiness;
+  Progress progress;
+  Session session;
+};
+Snapshot undoTo = {};
+bool canUndo = false;
+uint32_t undoSince = 0;
 
 int loadCharacter() {
   Preferences prefs;
@@ -116,10 +128,24 @@ int popRise(uint32_t age) {
 }
 
 // Every log earns its points here, after its motion has begun, so every
-// log shows what it earned above the climber.
+// log shows what it earned above the climber and can be undone.
 void gain(int amount, int scale) {
+  undoTo = {happiness, progress, session};
+  canUndo = true;
+  undoSince = millis();
   int got = applyGain(happiness, progress, amount);
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
+}
+
+// Puts back the numbers from just before the last log and stops its motion.
+void undo() {
+  happiness = undoTo.happiness;
+  progress = undoTo.progress;
+  session = undoTo.session;
+  canUndo = false;
+  cancelAction();
+  remember();
+  startPop(kPopUndone, 0, 1);
 }
 
 void logAttempt() {
@@ -337,6 +363,9 @@ Held heldAt(int x, int y) {
   if (overlay == kOverlayLog) {
     return {kHeldPanel, logTileAt(x, y)};
   }
+  if (canUndo && undoChipAt(x, y)) {
+    return {kHeldUndo, 1};
+  }
   return {kHeldScene, x < kMidX ? 1 : 2};
 }
 
@@ -362,6 +391,11 @@ void release(const Held &h) {
       applyClock(h.index);
     } else {
       logTile(h.index);
+    }
+  } else if (h.part == kHeldUndo) {
+    // The chip can run out between the last paint and the release.
+    if (canUndo) {
+      undo();
     }
   } else if (selectMode == kSelectInfo) {
     if (h.index == 1) {
@@ -420,6 +454,10 @@ Scene buildScene(uint32_t now) {
     scene.pop = popStart;
     scene.pop.y -= popRise(now - popAt);
   }
+  if (canUndo) {
+    uint32_t left = kUndoMs - (now - undoSince);
+    scene.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == kHeldUndo};
+  }
   scene.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
   scene.buttons = {overlay == kOverlayLog, held.part == kHeldBar ? held.index : 0};
   scene.overlay.kind = overlay;
@@ -446,6 +484,11 @@ void paint(uint32_t now) {
       pullRtc(now);
     }
     settleAction(characterIndex, now);
+  }
+  // A panel or the cave can change what the snapshot would put back, so
+  // opening one drops it, as running out of time does.
+  if (overlay != kOverlayNone || selectMode != kSelectOff || now - undoSince >= kUndoMs) {
+    canUndo = false;
   }
   Scene next = buildScene(now);
   showScene(canvas, next, sceneDamage(shown, next));

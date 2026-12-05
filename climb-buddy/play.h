@@ -704,6 +704,7 @@ const int kHeldBar = 1;    // 1 ATTEMPT, 2 LOG, 3 SEND
 const int kHeldPanel = 2;  // the open panel's control, numbered as Overlay.down
 const int kHeldCave = 3;   // grid: 1..4 a climber, 5 BACK. Note: 1 BACK, 2 CONFIRM
 const int kHeldScene = 4;  // 1 left half, 2 right half
+const int kHeldUndo = 5;   // 1 the UNDO chip
 const int kCaveBack = 5;
 
 struct Held {
@@ -715,10 +716,11 @@ struct Held {
 const int kPopNone = 0;
 const int kPopPoints = 1;
 const int kPopMax = 2;
+const int kPopUndone = 3;
 
-// A note floating up from above the climber: the points a log earned, or
-// MAX when the daily cap left none. x is the center and y the top of the
-// text. Off is all zero, so it equals any other pop that is off.
+// A note floating up from above the climber: the points a log earned, MAX
+// when the daily cap left none, or UNDONE. x is the center and y the top of
+// the text. Off is all zero, so it equals any other pop that is off.
 struct Pop {
   int kind;
   int value;
@@ -731,7 +733,7 @@ void popText(const Pop &pop, char *buf, size_t n) {
   if (pop.kind == kPopPoints) {
     snprintf(buf, n, "+%d", pop.value);
   } else {
-    snprintf(buf, n, "MAX");
+    snprintf(buf, n, pop.kind == kPopMax ? "MAX" : "UNDONE");
   }
 }
 
@@ -765,9 +767,45 @@ void drawPop(M5Canvas &canvas, const Pop &pop) {
       canvas.print(text);
     }
   }
-  canvas.setTextColor(kName);
+  canvas.setTextColor(pop.kind == kPopUndone ? kPaper : kName);
   canvas.setCursor(left, pop.y);
   canvas.print(text);
+}
+
+// The UNDO chip at the top right of the scene. left is how much of its
+// draining line remains, in pixels. Off is all zero.
+const Rect kUndoRect = {252, 24, 64, 36};
+const int kUndoLineW = 36;
+const int kUndoLabelY = kUndoRect.y + kBtnSlice + 4;
+const int kUndoLineY = kUndoLabelY + kCapPx + 4;
+
+struct Chip {
+  bool on;
+  int left;
+  bool pressed;
+};
+
+bool undoChipAt(int x, int y) {
+  const Rect &r = kUndoRect;
+  return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+}
+
+// The stretch of the draining line between two lengths.
+Rect undoLineRect(int a, int b) {
+  int lo = a < b ? a : b;
+  int hi = a < b ? b : a;
+  return {kUndoRect.x + (kUndoRect.w - kUndoLineW) / 2 + lo, kUndoLineY, hi - lo, 2};
+}
+
+void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
+  const Rect &r = kUndoRect;
+  drawFill(canvas, theme, r.x, r.y, r.w, r.h, kBtnSlice, chip.pressed);
+  drawFrame(canvas, theme, false, r.x, r.y, r.w, r.h);
+  int nudge = chip.pressed ? 1 : 0;
+  drawCenteredText(canvas, r.x + kBtnSlice, kUndoLabelY + nudge, r.w - 2 * kBtnSlice, kCapPx, "UNDO", 1, chip.pressed ? kName : kPaper);
+  Rect track = undoLineRect(0, kUndoLineW);
+  canvas.fillRect(track.x, track.y, track.w, track.h, scale565(themeFill(theme), 1, 2));
+  canvas.fillRect(track.x, track.y, chip.left, track.h, kName);
 }
 
 // screen is kSelectOff for play, kSelectGrid or kSelectInfo for the cave,
@@ -794,6 +832,7 @@ struct Scene {
   bool canReturn;
   int caveDown;
   Pop pop;
+  Chip undo;
 };
 
 // The play screen's backdrop, climber, and effects at `now`. Call
@@ -1051,6 +1090,9 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.pop.kind != kPopNone) {
     drawPop(canvas, scene.pop);
   }
+  if (scene.undo.on) {
+    drawChip(canvas, scene.who, scene.undo);
+  }
   const StatusBar &status = scene.status;
   drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
@@ -1191,6 +1233,11 @@ Damage sceneDamage(const Scene &was, const Scene &now) {
     }
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));
+    }
+    if (was.undo.on != now.undo.on || was.undo.pressed != now.undo.pressed) {
+      addSceneDamage(damage, now, kUndoRect);
+    } else if (was.undo.left != now.undo.left) {
+      addSceneDamage(damage, now, undoLineRect(was.undo.left, now.undo.left));
     }
     if (!sameStatus(was.status, now.status)) {
       addDamage(damage, kStatusRect);

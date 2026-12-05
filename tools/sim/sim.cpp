@@ -244,7 +244,8 @@ namespace sim
     // A shot right after a hold shows the last frame drawn with the finger down.
     all.push_back({"ux-kip", {1, 50, true}, {
       label("idle"), wait(3000),
-      tap("send"), label("send"), wait(300), shot("send"), wait(5500),
+      tap("send"), label("send"), wait(300), shot("send"), wait(1500), shot("undo-chip"),
+      tap("undo"), label("undo"), wait(300), shot("undone"), wait(1500),
       tap("log"), label("log"), wait(600),
       hold("log.training", 400), shot("log-held"),
       label("boost"), wait(1500), shot("boost"),
