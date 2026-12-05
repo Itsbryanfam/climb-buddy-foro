@@ -104,6 +104,14 @@ class TracedPreferences : public Preferences {
     writeUs += micros() - from;
     return wrote;
   }
+  size_t putBytes(const char *key, const void *value, size_t len) {
+    uint8_t old[128];
+    changed += len > sizeof(old) || !isKey(key) || getBytes(key, old, sizeof(old)) != len || memcmp(old, value, len) != 0;
+    uint32_t from = micros();
+    size_t wrote = Preferences::putBytes(key, value, len);
+    writeUs += micros() - from;
+    return wrote;
+  }
   void end() {
     Preferences::end();
     traceLine("nvs keys=%d us=%u", changed, (unsigned)writeUs);

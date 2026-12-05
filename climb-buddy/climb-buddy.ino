@@ -174,7 +174,7 @@ Summary currentSummary() {
 }
 
 void remember() {
-  saveProgress(happiness, progress);
+  saveProgress(happiness, progress, session);
 }
 
 Pop popOver(const Actor &actor, int kind, int points, int scale) {
