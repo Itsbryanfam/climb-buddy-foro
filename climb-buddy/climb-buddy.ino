@@ -27,6 +27,8 @@ Screen screen = Screen::Play;
 bool selectCanReturn = false;
 int overlay = kOverlayNone;
 Held held = {};
+const int kNoOwner = -1;
+int ownerId = kNoOwner;
 
 Progress progress = {};
 Session session = {};
@@ -122,24 +124,26 @@ const char *heldName(const Held &h) {
   return "none";
 }
 
-void traceTouch(const m5::Touch_Class::touch_detail_t &t, const Held &h) {
-  // M5Unified moves base_msec to the release on a tap, so the press time is kept here.
-  static uint32_t downAt = 0;
-  if (t.wasPressed()) {
-    downAt = millis();
-    traceTouched();
-    traceLine("touch down x=%d y=%d on=%s", t.x, t.y, heldName(h));
-  } else if (t.wasReleased()) {
-    traceTouched();
-    traceLine("touch up on=%s ms=%u", heldName(h), (unsigned)(millis() - downAt));
-  }
+// M5Unified moves base_msec to the release on a tap, so the press time is kept here.
+uint32_t traceDownAt = 0;
+
+void traceTouchDown(const m5::Touch_Class::touch_detail_t &t, const Held &h) {
+  traceDownAt = millis();
+  traceTouched();
+  traceLine("touch down x=%d y=%d on=%s", t.x, t.y, heldName(h));
+}
+
+void traceTouchUp(const Held &h) {
+  traceTouched();
+  traceLine("touch up on=%s ms=%u", heldName(h), (unsigned)(millis() - traceDownAt));
 }
 
 void traceLog(const char *what) {
   traceLine("log %s points=%d happy=%d", what, progress.gained - undoTo.progress.gained, happiness);
 }
 #else
-#define traceTouch(...)
+#define traceTouchDown(...)
+#define traceTouchUp(...)
 #define traceLog(...)
 #endif
 
@@ -618,10 +622,33 @@ void setup() {
 
 // loop() runs over and over for as long as the board is on.
 bool handleTouch(uint32_t now) {
-  auto t = M5.Touch.getDetail();
-  if (!t.isPressed()) {
-    traceTouch(t, held);
-    if (!t.wasReleased() || !holding(held)) {
+  const m5::Touch_Class::touch_detail_t *pressed = nullptr;
+  const m5::Touch_Class::touch_detail_t *owner = nullptr;
+  for (int i = 0; i < M5.Touch.getCount(); ++i) {
+    const auto &t = M5.Touch.getDetail(i);
+    if (t.wasPressed()) {
+      pressed = &t;
+    } else if (t.isPressed() && t.id == ownerId) {
+      owner = &t;
+    }
+  }
+  // The newest press owns the touch. A finger that was already down does nothing more, even when it lifts.
+  if (pressed) {
+    Held was = held;
+    ownerId = pressed->id;
+    held = heldAt(pressed->x, pressed->y);
+    traceTouchDown(*pressed, held);
+    clockRepeatAt = now + kClockRepeatDelayMs;
+    return !sameHeld(held, was);
+  }
+  // getDetail(i) can repeat a finger still down in place of one that just lifted, so a missing owner has lifted.
+  if (!owner) {
+    if (ownerId == kNoOwner) {
+      return false;
+    }
+    ownerId = kNoOwner;
+    traceTouchUp(held);
+    if (!holding(held)) {
       return false;
     }
     Held was = held;
@@ -631,19 +658,12 @@ bool handleTouch(uint32_t now) {
     }
     return true;
   }
-  if (t.wasPressed()) {
-    Held was = held;
-    held = heldAt(t.x, t.y);
-    traceTouch(t, held);
-    clockRepeatAt = now + kClockRepeatDelayMs;
-    return !sameHeld(held, was);
-  }
   bool acted = false;
-  if (holding(held) && !sameHeld(heldAt(t.x, t.y), held)) {
+  if (holding(held) && !sameHeld(heldAt(owner->x, owner->y), held)) {
     held = {};
     acted = true;
   }
-  if (t.wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
+  if (owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
     held = {};
     openCave();
     acted = true;
