@@ -1,0 +1,5 @@
+300 seeds, 5.10 device-hours, 295 clean
+exercised: attempts 895, boots-that-relabel 96, boots-that-roll 57, cancels-while-the-clock-is-required 110, clock-relabels 107, endurances 78, gains-held-at-100 57, logs-that-roll 17, maxes 716, relabels 94, rests 70, rollovers 296, rtc-jumps 515, rtc-jumps-back 185, sends 950, starts-blob 65, starts-blob-over-old-keys 55, starts-foreign-blob-over-old-keys 45, starts-needing-the-clock 113, starts-nothing 62, starts-old-keys 68, summary-closes 71, trainings 91, undos 287, views-cave 1325, views-clock 114, views-log 824, views-note 1220, views-play 1456, views-summary 87, warm-ups 71
+
+held-exists: 5 seeds (52 141 224 277 291)
+  fuzz-52 violates held-exists at step 148 (touch 261 56 211), 59562 ms: held part 7 bar 0 tile 0 clock 0 cave 0 on screen 1 overlay 0, undo open 0 at the paint

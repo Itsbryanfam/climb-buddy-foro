@@ -1,0 +1,5 @@
+Tap response (ms from touch-down to a visible change), simulator with the corrected time model (2b35aa3):
+  with the idle delay(1): 55 taps, median 5, max 8, histogram [(2, 4), (3, 9), (4, 11), (5, 11), (6, 9), (7, 9), (8, 2)]
+  without it: 55 taps, median 5, max 8, histogram [(2, 4), (3, 9), (4, 11), (5, 11), (6, 9), (7, 9), (8, 2)]
+  tour frames.csv identical with and without delay(1)
+Before the fixes (bench-post-fuzz, old time model): median 4, max 8.
