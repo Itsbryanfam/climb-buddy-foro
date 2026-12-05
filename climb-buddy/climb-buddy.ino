@@ -651,8 +651,8 @@ void sleepAtHome(PlayScene &scene, uint32_t now) {
   scene.zzz = {true, scene.actor.x + frame.headX + 6, scene.actor.y + frame.headY - 2, (int)((now / 120) % 6)};
 }
 
-// Night changes the climber stageClimber placed, so this runs right after it
-// wherever the climber is staged.
+// Night and the headlamp change the climber stageClimber placed, so this runs
+// right after it wherever the climber is staged.
 void stagePresence(PlayScene &scene, uint32_t now) {
   if (nightScene()) {
     scene.backdrop = kNightPlaces[scene.who];
@@ -660,6 +660,9 @@ void stagePresence(PlayScene &scene, uint32_t now) {
     if (gAct == kActIdle || gAct == kActRest) {
       sleepAtHome(scene, now);
     }
+  }
+  if (kHeadlamp && nightHour(sceneHour()) && (gAct == kActTry || gAct == kActClimb)) {
+    scene.lamp = {true};
   }
 }
 

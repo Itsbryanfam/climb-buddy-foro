@@ -1463,6 +1463,7 @@ struct PlayScene {
   Heart heart;
   Confetti confetti;
   Zzz zzz;
+  Lamp lamp;
   Shadow shadow;
   Dust dust;
   StatusBar status;
@@ -1732,9 +1733,11 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.shadow.on) {
     drawShadow(canvas, scene.shadow, kCharacters[scene.who].shadowHalf);
   }
+  drawBeam(canvas, scene.lamp, scene.actor);
   if (scene.actor.frame && meetsClip(canvas, actorRect(scene.actor))) {
     blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
+  drawLamp(canvas, scene.lamp, scene.actor);
   if (scene.dust.on) {
     drawDust(canvas, scene.dust, kCharacters[scene.who].shadowHalf);
   }
@@ -1794,13 +1797,14 @@ const int kRainDamage = kMovedDamage * kRainDrops;
 const int kHeartDamage = kMovedDamage;
 const int kConfettiDamage = kConfettiDots;
 const int kZzzDamage = kMovedDamage;
+const int kLampDamage = 2 * kMovedDamage;
 const int kPopDamage = kMovedDamage;
 const int kChipDamage = 1;
 const int kStatusDamage = 1;
 const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
 const int kButtonDamage = kMovedDamage;
 const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
-    + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage;
+    + kHeartDamage + kConfettiDamage + kZzzDamage + kLampDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -2008,6 +2012,10 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     }
     if (!sameZzz(was.zzz, now.zzz)) {
       addMoved(damage, now, zzzRect(was.zzz), zzzRect(now.zzz));
+    }
+    if (was.lamp.on != now.lamp.on || (now.lamp.on && !sameActor(was.actor, now.actor))) {
+      addMoved(damage, now, lampRect(was.lamp, was.actor), lampRect(now.lamp, now.actor));
+      addMoved(damage, now, beamRect(was.lamp, was.actor), beamRect(now.lamp, now.actor));
     }
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));
