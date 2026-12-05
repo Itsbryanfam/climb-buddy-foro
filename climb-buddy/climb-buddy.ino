@@ -130,7 +130,8 @@ int popRise(uint32_t age) {
   return (int)(kPopRise * (1.0f - left * left * left));
 }
 
-void gain(int amount, int scale) {
+void logAct(int act, int amount, int scale) {
+  beginAct(act);
   undoTo = {happiness, progress, session};
   undoSaved = true;
   undoSince = millis();
@@ -149,23 +150,19 @@ void undo() {
 }
 
 void pet() {
-  if (gAct == kActIdle) {
-    beginPet();
-  }
+  beginAct(kActPet);
   startPop(kPopHearts, 0, 1);
 }
 
 void logAttempt() {
-  beginTry();
-  gain(kGainAttempt, 1);
+  logAct(kActTry, kGainAttempt, 1);
   progress.attempts += 1;
   session.attempts += 1;
   remember();
 }
 
 void logSend() {
-  beginSend();
-  gain(kGainSend, 2);
+  logAct(kActClimb, kGainSend, 2);
   progress.sends += 1;
   session.sends += 1;
   remember();
@@ -173,23 +170,19 @@ void logSend() {
 
 void logTile(LogTile tile) {
   if (tile == LogTile::WarmUp) {
-    beginBoost();
-    gain(kGainWarmup, 1);
+    logAct(kActBoost, kGainWarmup, 1);
     progress.warm += 1;
     session.warm += 1;
   } else if (tile == LogTile::Training) {
-    beginBoost();
-    gain(kGainTraining, 1);
+    logAct(kActBoost, kGainTraining, 1);
     progress.train += 1;
     session.train += 1;
   } else if (tile == LogTile::Endurance) {
-    beginBoost();
-    gain(kGainEndurance, 1);
+    logAct(kActBoost, kGainEndurance, 1);
     progress.endure += 1;
     session.endure += 1;
   } else if (tile == LogTile::Rest) {
-    beginRest();
-    gain(kGainRest, 1);
+    logAct(kActRest, kGainRest, 1);
     progress.rest += 1;
     session.rest += 1;
   } else if (tile == LogTile::Session) {
@@ -461,11 +454,8 @@ Scene buildScene(uint32_t now) {
 }
 
 void paint(uint32_t now) {
-  if (screen == Screen::Play) {
-    if (overlay != kOverlayClock) {
-      pullRtc(now);
-    }
-    settleAction(characterIndex, now);
+  if (screen == Screen::Play && overlay != kOverlayClock) {
+    pullRtc(now);
   }
   if (overlay != kOverlayNone || screen != Screen::Play || now - undoSince >= kUndoMs) {
     undoSaved = false;
