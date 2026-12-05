@@ -244,7 +244,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep };
 
   struct Action
   {
@@ -312,6 +312,16 @@ namespace sim
   // stalls the board past the wrap, as a slow flash write can. Needs a seed
   // that boots within a minute of the wrap.
   Action stallAcrossWrap(void) { return {Op::StallAcrossWrap, 0, nullptr}; }
+  // The board tips. The accelerometer reads x, y and z in thousandths of g:
+  // 0, 0, 1000 lying face up, 0, 0, -1000 face down.
+  Action tilt(int x, int y, int z) { return {Op::Tilt, 0, nullptr, nullptr, {x, y, z}}; }
+  // A tone loud enough to hear started since the last expectTone(), or none did.
+  Action expectTone(bool sounded) { return {Op::ExpectTone, 0, nullptr, nullptr, {sounded}}; }
+  // The vibration motor started since the last expectBuzz(), or it did not.
+  Action expectBuzz(bool buzzed) { return {Op::ExpectBuzz, 0, nullptr, nullptr, {buzzed}}; }
+  // The backlight's level now, 0 to 255. It reads 0 while the panel sleeps.
+  Action expectBacklight(int level) { return {Op::ExpectBacklight, 0, nullptr, nullptr, {level}}; }
+  Action expectAsleep(bool asleep) { return {Op::ExpectAsleep, 0, nullptr, nullptr, {asleep}}; }
 
   const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
   const char *kSelectTargets[] = {"select.dusty", "select.kip", "select.craggy", "select.momo"};
@@ -701,6 +711,14 @@ namespace sim
       event("wake", "%s", woke);
       watchPaint();
       CALLGRIND_TOGGLE_COLLECT;
+    }
+
+    // The script's clock jumped ahead while the board slept. It slept through
+    // the jump too, so a jump past the end of its timer wakes it on the next turn.
+    void sleptThrough(long long seconds)
+    {
+      if (!asleep || sleepLeftMs == kNoTimer || seconds <= 0) { return; }
+      sleepLeftMs -= std::min<uint64_t>(sleepLeftMs, (uint64_t)seconds * 1000);
     }
 
     void setLabel(const char *next)
@@ -1249,6 +1267,10 @@ namespace qa
     return storedValue(key);
   }
 
+  // The tones and buzzes counted at the last expectTone() and expectBuzz().
+  uint32_t tonesChecked = 0;
+  uint32_t buzzesChecked = 0;
+
   void expect(sim::Recorder &rec, const Action &a, size_t step)
   {
     char want[160];
@@ -1294,6 +1316,28 @@ namespace qa
         for (int x = a.n[0]; x < a.n[0] + a.n[2] && !ok; ++x) { ok = M5.Display.panel.rgb565At(x, y) == wanted; }
       }
     }
+    else if (a.op == Op::ExpectTone || a.op == Op::ExpectBuzz)
+    {
+      bool tone = a.op == Op::ExpectTone;
+      snprintf(want, sizeof(want), "%s(%s)", tone ? "expectTone" : "expectBuzz", a.n[0] ? "true" : "false");
+      uint32_t &checked = tone ? tonesChecked : buzzesChecked;
+      uint32_t now = tone ? M5.Speaker.tones : M5.Power.buzzes;
+      saw = std::to_string(now - checked) + (tone ? " tones" : " buzzes") + " since the last check";
+      ok = (now != checked) == (a.n[0] != 0);
+      checked = now;
+    }
+    else if (a.op == Op::ExpectBacklight)
+    {
+      snprintf(want, sizeof(want), "expectBacklight(%d)", a.n[0]);
+      saw = "backlight " + std::to_string(M5.Display.panel.brightness);
+      ok = M5.Display.panel.brightness == a.n[0];
+    }
+    else if (a.op == Op::ExpectAsleep)
+    {
+      snprintf(want, sizeof(want), "expectAsleep(%s)", a.n[0] ? "true" : "false");
+      saw = rec.asleep ? "asleep" : "awake";
+      ok = rec.asleep == (a.n[0] != 0);
+    }
     if (ok) { return; }
     rec.shot("fail");
     printf("%s step %zu: %s\n", rec.scenario.c_str(), step + 1, want);
@@ -1329,11 +1373,21 @@ namespace qa
     sim::clockMs = 1;
   }
 
-  void setRtc(const Action &a)
+  void setRtc(sim::Recorder &rec, const Action &a)
   {
+    time_t was = M5.Rtc.now();
     m5::rtc_date_t date(a.n[0], a.n[1], a.n[2], -1);
     m5::rtc_time_t time(a.n[3], a.n[4], 0);
     M5.Rtc.setDateTime(&date, &time);
+    long long jumped = (long long)(M5.Rtc.now() - was);
+    sim::event("jump", "%lld", jumped);
+    rec.sleptThrough(jumped);
+  }
+
+  void tilt(const Action &a)
+  {
+    for (int i = 0; i < 3; ++i) { M5.Imu.accel[i] = a.n[i] / 1000.0f; }
+    sim::event("tilt", "%d %d %d", a.n[0], a.n[1], a.n[2]);
   }
 
   void reboot(sim::Recorder &rec, const std::string &out, size_t next, bool fixedStep)
@@ -1347,7 +1401,8 @@ namespace qa
     fclose(rec.events);
     fflush(stdout);
     std::string from = std::to_string(next);
-    std::vector<const char *> args = {"sim", "--out", out.c_str(), "--resume", state.c_str(), from.c_str()};
+    std::string earlier = std::to_string(rec.earlierBootsMs + sim::clockMs);
+    std::vector<const char *> args = {"sim", "--out", out.c_str(), "--resume", state.c_str(), from.c_str(), "--earlier-ms", earlier.c_str()};
     if (fixedStep) { args.push_back("--fixed-step"); }
     args.push_back(rec.scenario.c_str());
     args.push_back(nullptr);
@@ -1491,7 +1546,8 @@ int main(int argc, char **argv)
     case Op::Label: rec.setLabel(s.arg); break;
     case Op::Shot: rec.shot(s.arg); break;
 #ifdef SIM_QA
-    case Op::SetRtc: qa::setRtc(s); break;
+    case Op::SetRtc: qa::setRtc(rec, s); break;
+    case Op::Tilt: qa::tilt(s); break;
     case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
     case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
     case Op::Store:
