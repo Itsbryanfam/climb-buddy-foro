@@ -366,6 +366,8 @@ namespace fuzz
     fail(invariant, detail());
   }
 
+  uint32_t paintedAt(void) { return nextFrameAt - 33; }
+
   bool heldExists(const Held &h)
   {
     if (!holding(h)) { return true; }
@@ -377,7 +379,7 @@ namespace fuzz
     case HeldPart::Summary: return play && overlay == kOverlaySummary;
     case HeldPart::Clock: return play && overlay == kOverlayClock;
     case HeldPart::Pet: return play && overlay == kOverlayNone;
-    case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(millis());
+    case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(paintedAt());
     case HeldPart::Cave:
       if (screen == Screen::CaveNote) { return h.cave == CaveButton::NoteBack || h.cave == CaveButton::NoteConfirm; }
       return screen == Screen::CaveGrid && (h.cave <= CaveButton::MomoPlate || (h.cave == CaveButton::GridBack && selectCanReturn));
@@ -445,8 +447,8 @@ namespace fuzz
     checkNvs();
 
     check("held-exists", heldExists(held), [&] {
-      return str("held part %d bar %d tile %d clock %d cave %d on screen %d overlay %d, undo open %d", (int)held.part,
-                 (int)held.bar, (int)held.tile, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(millis()));
+      return str("held part %d bar %d tile %d clock %d cave %d on screen %d overlay %d, undo open %d at the paint", (int)held.part,
+                 (int)held.bar, (int)held.tile, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(paintedAt()));
     });
     check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayClock,
           [&] { return str("overlay %d on screen %d", overlay, (int)screen); });
@@ -457,11 +459,10 @@ namespace fuzz
     check("clock-valid", clockOkNow, [&] { return str("clock %04d-%02d-%02d %02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute); });
 
     if (shown.screen != Screen::Play) { return; }
-    uint32_t paintedAt = nextFrameAt - 33;
-    bool open = undoSaved && paintedAt - undoSince < kUndoMs;
+    bool open = undoOpen(paintedAt());
     check("undo-chip", shown.play.undo.on == open, [&] {
       return str("chip %s on screen, undo %s at the frame painted at %u ms (saved %d since %u)", shown.play.undo.on ? "shown" : "hidden",
-                 open ? "open" : "closed", paintedAt, undoSaved, undoSince);
+                 open ? "open" : "closed", paintedAt(), undoSaved, undoSince);
     });
     Rect actor = actorRect(shown.play.actor);
     check("actor-on-screen", inside(actor, kWholeScreen), [&] { return str("actor %s, screen %s", rectText(actor).c_str(), rectText(kWholeScreen).c_str()); });
