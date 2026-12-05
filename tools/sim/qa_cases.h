@@ -222,5 +222,54 @@ std::vector<Scenario> qaCases(void)
     }, openLog, {
       expectText("TODAY +2/40"),
     }})},
+    {"clock-minute-wraps-from-59-to-0", kip, join({{wait(500), setRtc(2026, 12, 4, 15, 59), wait(700)}, openClock, {
+      expectText("4 59"), tap("clock.min+"), wait(300), expectText("4 00"), expectText("DEC 3"),
+      tap("clock.min-"), wait(300), expectText("4 59"),
+    }})},
+    {"clock-hour-wraps-from-12-to-1", kip, join({{wait(500), setRtc(2026, 12, 4, 12, 30), wait(700)}, openClock, {
+      expectText("DEC 12"), expectText("2026 PM"), tap("clock.hour+"), wait(300), expectText("DEC 1"), expectText("2026 PM"),
+      tap("clock.hour-"), wait(300), expectText("DEC 12"), expectText("2026 PM"),
+    }})},
+    {"clock-am-pm-flips", kip, join({{wait(500)}, openClock, {
+      expectText("2026 PM"), tap("clock.ampm+"), wait(300), expectText("2026 AM"), expectText("DEC 3"),
+      tap("clock.ampm-"), wait(300), expectText("2026 PM"),
+    }})},
+    {"clock-has-no-feb-29-in-a-non-leap-year", kip, join({{wait(500), setRtc(2028, 2, 29, 10, 0), wait(700)}, openClock, {
+      expectText("FEB 10"), expectText("29 00"), tap("clock.year+"), wait(300), expectText("2029 AM"), expectText("28 00"),
+      tap("clock.day+"), wait(300), expectText("1 00"), tap("clock.day-"), wait(300), expectText("28 00"),
+    }})},
+    {"holding-a-clock-button-keeps-stepping", kip, join({{wait(500)}, openClock, {
+      expectText("4 05"), hold("clock.min+", 1500), wait(300), expectNoText("4 05"), expectNoText("4 06"), expectNoText("4 07"),
+    }})},
+    {"clock-cancel-leaves-the-old-time", kip, join({{wait(500)}, openClock, {
+      tap("clock.min+"), wait(300), tap("clock.hour+"), wait(300), expectText("4 06"), expectText("DEC 4"),
+      tap("clock.cancel"), wait(30), expectText("HAPPY 50 DEC 4 3:05 PM Kip"), wait(700), expectText("HAPPY 50 DEC 4 3:05 PM Kip"),
+    }, openClock, {
+      expectText("4 05"), expectText("DEC 3"),
+    }})},
+    {"clock-cancel-on-first-boot-leaves-the-clock-unset", newBoard, join({toClock, {
+      tap("clock.min+"), wait(300), tap("clock.hour+"), wait(300), expectText("4 01"), expectText("DEC 1"),
+      tap("clock.cancel"), wait(1500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"),
+      reboot(), wait(500), expectText("CANCEL SAVE"), expectText("4 00"), expectText("DEC 12"),
+    }})},
+    {"clock-save-stores-the-time", kip, join({{wait(500)}, openClock, {
+      tap("clock.hour+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
+      reboot(), wait(500), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
+    }})},
+    {"turning-off-keeps-climber-happiness-and-day-counts", kip, join({{
+      wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
+    }, openLog, {
+      tap("log.rest"), wait(1000), expectText("HAPPY 66"), reboot(), wait(500),
+      expectText("HAPPY 66 DEC 4 3:05 PM Kip"), expectNvs("dA", 1), expectNvs("dS", 1), expectNvs("dR", 1),
+    }, openLog, {
+      expectText("TODAY +16/40"), tap("log.end"), wait(300),
+      expectText("Attempts 0"), expectText("Sends 0"), expectText("Rest 0"), expectText("Today +16"),
+    }})},
+    {"bezel-circles-act-as-attempt-log-and-send", kip, {
+      wait(500), tap("bezel.left"), wait(300), expectText("+2"), expectText("HAPPY 52"),
+      tap("bezel.right"), wait(300), expectText("+10"), expectText("HAPPY 62"), wait(1000),
+      tap("bezel.middle"), wait(300), expectText("CLOSE"), expectText("TODAY +12/40"),
+      tap("bezel.left"), wait(300), expectText("HAPPY 62"), tap("bezel.middle"), wait(300), expectText("ATTEMPT LOG SEND"),
+    }},
   };
 }
