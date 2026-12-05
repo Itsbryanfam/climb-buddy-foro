@@ -1,0 +1,536 @@
+cb 0 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 1000 sec paints=30 rects=9 px=129280 slowest_us=148 loop_us=1090 heap=0 stack_free=0
+cb 2000 sec paints=30 rects=8 px=52480 slowest_us=70 loop_us=1022 heap=0 stack_free=0
+cb 2564 touch down x=120 y=150 on=cave:KIP
+cb 2564 drawn us=10
+cb 2654 touch up on=cave:KIP ms=90
+cb 2654 drawn us=589
+cb 3000 sec paints=31 rects=13 px=168330 slowest_us=588 loop_us=1074 heap=0 stack_free=0
+cb 4000 sec paints=30 rects=6 px=74880 slowest_us=325 loop_us=1030 heap=0 stack_free=0
+cb 4155 touch down x=224 y=193 on=note:CONFIRM
+cb 4155 drawn us=38
+cb 4242 touch up on=note:CONFIRM ms=87
+cb 4245 nvs keys=1 us=0
+cb 4245 drawn us=163
+cb 5000 sec paints=31 rects=5 px=116736 slowest_us=323 loop_us=1053 heap=0 stack_free=0
+cb 5042 touch down x=270 y=50 on=clock:HOUR+
+cb 5042 drawn us=20
+cb 5132 touch up on=clock:HOUR+ ms=90
+cb 5132 drawn us=55
+cb 5432 touch down x=270 y=50 on=clock:HOUR+
+cb 5432 drawn us=14
+cb 5522 touch up on=clock:HOUR+ ms=90
+cb 5522 drawn us=51
+cb 5822 touch down x=270 y=90 on=clock:MIN+
+cb 5822 drawn us=14
+cb 6000 sec paints=34 rects=11 px=14640 slowest_us=54 loop_us=1007 heap=0 stack_free=0
+cb 7000 sec paints=36 rects=20 px=29200 slowest_us=28 loop_us=1020 heap=0 stack_free=0
+cb 7322 touch up on=clock:MIN+ ms=1500
+cb 7322 drawn us=13
+cb 7622 touch down x=270 y=130 on=clock:AM/PM+
+cb 7622 drawn us=12
+cb 7712 touch up on=clock:AM/PM+ ms=90
+cb 7712 drawn us=42
+cb 8000 sec paints=34 rects=14 px=19800 slowest_us=41 loop_us=1012 heap=0 stack_free=0
+cb 8012 touch down x=229 y=170 on=clock:SAVE
+cb 8012 drawn us=22
+cb 8102 touch up on=clock:SAVE ms=90
+cb 8102 clock set=2026-12-04T02:14
+cb 8132 nvs keys=10 us=2
+cb 8132 drawn us=64
+cb 9000 sec paints=31 rects=21 px=72328 slowest_us=58 loop_us=1078 heap=0 stack_free=0
+cb 10000 sec paints=30 rects=13 px=10320 slowest_us=5 loop_us=1013 heap=0 stack_free=0
+cb 11000 sec paints=30 rects=21 px=16988 slowest_us=5 loop_us=1021 heap=0 stack_free=0
+cb 12000 sec paints=31 rects=13 px=10320 slowest_us=5 loop_us=1013 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=2
+cb 1012 sec paints=29 rects=6 px=76928 slowest_us=116 loop_us=1095 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=11 px=5737 slowest_us=9 loop_us=1013 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=11 px=181 slowest_us=1 loop_us=1011 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=12 px=2965 slowest_us=7 loop_us=1013 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=9 px=2925 slowest_us=7 loop_us=1010 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=8 px=5724 slowest_us=7 loop_us=1010 heap=0 stack_free=0
+cb 6095 touch down x=52 y=220 on=ATTEMPT
+cb 6095 drawn us=14
+cb 6185 touch up on=ATTEMPT ms=90
+cb 6185 log ATTEMPT points=2 happy=52
+cb 6197 nvs keys=4 us=1
+cb 6197 drawn us=106
+cb 7012 sec paints=30 rects=53 px=149002 slowest_us=100 loop_us=1097 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=44 px=79170 slowest_us=12 loop_us=1058 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=61 px=86360 slowest_us=14 loop_us=1062 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=18 px=57779 slowest_us=67 loop_us=1039 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=17 px=2952 slowest_us=10 loop_us=1017 heap=0 stack_free=0
+cb 11189 touch down x=266 y=220 on=SEND
+cb 11189 drawn us=14
+cb 11279 touch up on=SEND ms=90
+cb 11279 log SEND points=10 happy=62
+cb 11288 nvs keys=3 us=2
+cb 11288 drawn us=107
+cb 12012 sec paints=31 rects=60 px=162498 slowest_us=101 loop_us=1092 heap=0 stack_free=0
+cb 13012 sec paints=31 rects=44 px=84815 slowest_us=10 loop_us=1063 heap=0 stack_free=0
+cb 14012 sec paints=30 rects=80 px=74135 slowest_us=15 loop_us=1057 heap=0 stack_free=0
+cb 15012 sec paints=30 rects=225 px=46854 slowest_us=17 loop_us=1044 heap=0 stack_free=0
+cb 16012 sec paints=31 rects=360 px=57335 slowest_us=25 loop_us=1049 heap=0 stack_free=0
+cb 17012 sec paints=30 rects=61 px=100911 slowest_us=16 loop_us=1062 heap=0 stack_free=0
+cb 18012 sec paints=30 rects=71 px=91544 slowest_us=15 loop_us=1058 heap=0 stack_free=0
+cb 19013 sec paints=31 rects=59 px=101512 slowest_us=15 loop_us=1063 heap=0 stack_free=0
+cb 20013 sec paints=30 rects=70 px=89273 slowest_us=14 loop_us=1057 heap=0 stack_free=0
+cb 21013 sec paints=30 rects=61 px=98186 slowest_us=13 loop_us=1062 heap=0 stack_free=0
+cb 22013 sec paints=30 rects=75 px=89240 slowest_us=11 loop_us=1055 heap=0 stack_free=0
+cb 23013 sec paints=31 rects=61 px=98440 slowest_us=11 loop_us=1061 heap=0 stack_free=0
+cb 23276 touch down x=52 y=220 on=ATTEMPT
+cb 23276 drawn us=15
+cb 23367 touch up on=ATTEMPT ms=91
+cb 23367 log ATTEMPT points=2 happy=64
+cb 23376 nvs keys=3 us=0
+cb 23376 drawn us=61
+cb 24013 sec paints=31 rects=69 px=106639 slowest_us=54 loop_us=1077 heap=0 stack_free=0
+cb 25013 sec paints=30 rects=40 px=79876 slowest_us=11 loop_us=1057 heap=0 stack_free=0
+cb 26013 sec paints=30 rects=60 px=89003 slowest_us=13 loop_us=1063 heap=0 stack_free=0
+cb 27013 sec paints=31 rects=65 px=97178 slowest_us=14 loop_us=1062 heap=0 stack_free=0
+cb 27369 touch down x=160 y=220 on=LOG
+cb 27369 drawn us=23
+cb 27460 touch up on=LOG ms=91
+cb 27460 drawn us=187
+cb 28013 sec paints=30 rects=40 px=108775 slowest_us=186 loop_us=1055 heap=0 stack_free=0
+cb 28258 touch down x=94 y=74 on=log:WARM-UP
+cb 28258 drawn us=24
+cb 28348 touch up on=log:WARM-UP ms=90
+cb 28348 log WARM-UP points=3 happy=67
+cb 28357 nvs keys=3 us=1
+cb 28357 drawn us=105
+cb 29013 sec paints=31 rects=54 px=135584 slowest_us=99 loop_us=1082 heap=0 stack_free=0
+cb 30013 sec paints=31 rects=67 px=94920 slowest_us=14 loop_us=1059 heap=0 stack_free=0
+cb 30347 touch down x=160 y=220 on=LOG
+cb 30347 drawn us=10
+cb 30438 touch up on=LOG ms=91
+cb 30438 drawn us=185
+cb 30936 touch down x=226 y=122 on=log:REST
+cb 30936 drawn us=23
+cb 31013 sec paints=32 rects=27 px=111255 slowest_us=183 loop_us=1057 heap=0 stack_free=0
+cb 31026 touch up on=log:REST ms=90
+cb 31026 log REST points=4 happy=71
+cb 31035 nvs keys=3 us=2
+cb 31035 drawn us=105
+cb 32013 sec paints=30 rects=43 px=83744 slowest_us=101 loop_us=1067 heap=0 stack_free=0
+cb 33013 sec paints=30 rects=61 px=80636 slowest_us=14 loop_us=1052 heap=0 stack_free=0
+cb 33030 touch down x=160 y=220 on=LOG
+cb 33030 drawn us=11
+cb 33116 touch up on=LOG ms=86
+cb 33116 drawn us=184
+cb 33619 touch down x=72 y=167 on=log:SESSION
+cb 33619 drawn us=20
+cb 33709 touch up on=log:SESSION ms=90
+cb 33709 drawn us=136
+cb 34013 sec paints=33 rects=14 px=147113 slowest_us=183 loop_us=1067 heap=0 stack_free=0
+cb 35013 sec paints=30 rects=0 px=0 slowest_us=1 loop_us=1000 heap=0 stack_free=0
+cb 35206 touch down x=160 y=120 on=summary
+cb 35206 drawn us=21
+cb 35296 touch up on=summary ms=90
+cb 35296 drawn us=58
+cb 36013 sec paints=31 rects=44 px=115772 slowest_us=58 loop_us=1063 heap=0 stack_free=0
+cb 36296 touch down x=260 y=110 on=none
+cb 36319 drawn us=12
+cb 36999 touch up on=none ms=703
+cb 37013 sec paints=31 rects=50 px=185083 slowest_us=139 loop_us=1098 heap=0 stack_free=0
+cb 37028 drawn us=4
+cb 38013 sec paints=30 rects=8 px=52480 slowest_us=72 loop_us=1022 heap=0 stack_free=0
+cb 38496 touch down x=34 y=17 on=cave:BACK
+cb 38496 drawn us=8
+cb 38586 touch up on=cave:BACK ms=90
+cb 38586 drawn us=90
+cb 39013 sec paints=31 rects=30 px=144864 slowest_us=89 loop_us=1071 heap=0 stack_free=0
+cb 40013 sec paints=31 rects=81 px=99337 slowest_us=13 loop_us=1062 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=2
+cb 1012 sec paints=29 rects=18 px=90456 slowest_us=106 loop_us=1109 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=54 px=13888 slowest_us=6 loop_us=1027 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=66 px=14412 slowest_us=6 loop_us=1030 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=66 px=14790 slowest_us=5 loop_us=1030 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=64 px=14367 slowest_us=4 loop_us=1030 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=70 px=14144 slowest_us=6 loop_us=1031 heap=0 stack_free=0
+cb 6095 touch down x=52 y=220 on=ATTEMPT
+cb 6095 drawn us=16
+cb 6185 touch up on=ATTEMPT ms=90
+cb 6185 log ATTEMPT points=2 happy=52
+cb 6197 nvs keys=4 us=3
+cb 6197 drawn us=114
+cb 7012 sec paints=30 rects=91 px=88743 slowest_us=107 loop_us=1074 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=97 px=18463 slowest_us=10 loop_us=1030 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=98 px=16772 slowest_us=10 loop_us=1031 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=46 px=10856 slowest_us=7 loop_us=1022 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=71 px=68710 slowest_us=67 loop_us=1048 heap=0 stack_free=0
+cb 11186 touch down x=266 y=220 on=SEND
+cb 11186 drawn us=18
+cb 11276 touch up on=SEND ms=90
+cb 11276 log SEND points=10 happy=62
+cb 11285 nvs keys=3 us=3
+cb 11285 drawn us=105
+cb 12013 sec paints=32 rects=50 px=105013 slowest_us=99 loop_us=1069 heap=0 stack_free=0
+cb 13013 sec paints=30 rects=86 px=19751 slowest_us=10 loop_us=1030 heap=0 stack_free=0
+cb 14013 sec paints=30 rects=104 px=14511 slowest_us=13 loop_us=1030 heap=0 stack_free=0
+cb 15013 sec paints=30 rects=99 px=17993 slowest_us=9 loop_us=1030 heap=0 stack_free=0
+cb 16013 sec paints=31 rects=88 px=18475 slowest_us=9 loop_us=1031 heap=0 stack_free=0
+cb 17013 sec paints=30 rects=100 px=16694 slowest_us=9 loop_us=1031 heap=0 stack_free=0
+cb 18013 sec paints=30 rects=157 px=11827 slowest_us=11 loop_us=1030 heap=0 stack_free=0
+cb 19013 sec paints=31 rects=354 px=13376 slowest_us=10 loop_us=1031 heap=0 stack_free=0
+cb 20013 sec paints=30 rects=165 px=22136 slowest_us=10 loop_us=1028 heap=0 stack_free=0
+cb 21013 sec paints=30 rects=41 px=20187 slowest_us=10 loop_us=1024 heap=0 stack_free=0
+cb 22013 sec paints=31 rects=107 px=24430 slowest_us=7 loop_us=1030 heap=0 stack_free=0
+cb 23013 sec paints=30 rects=88 px=20806 slowest_us=10 loop_us=1030 heap=0 stack_free=0
+cb 23276 touch down x=52 y=220 on=ATTEMPT
+cb 23276 drawn us=19
+cb 23366 touch up on=ATTEMPT ms=90
+cb 23366 log ATTEMPT points=2 happy=64
+cb 23375 nvs keys=3 us=2
+cb 23375 drawn us=58
+cb 24013 sec paints=31 rects=109 px=35483 slowest_us=51 loop_us=1048 heap=0 stack_free=0
+cb 25013 sec paints=30 rects=125 px=19097 slowest_us=10 loop_us=1030 heap=0 stack_free=0
+cb 26013 sec paints=30 rects=128 px=18152 slowest_us=10 loop_us=1030 heap=0 stack_free=0
+cb 27013 sec paints=31 rects=112 px=10079 slowest_us=10 loop_us=1031 heap=0 stack_free=0
+cb 27367 touch down x=160 y=220 on=LOG
+cb 27367 drawn us=21
+cb 27457 touch up on=LOG ms=90
+cb 27457 drawn us=188
+cb 28013 sec paints=30 rects=59 px=76280 slowest_us=186 loop_us=1042 heap=0 stack_free=0
+cb 28255 touch down x=94 y=74 on=log:WARM-UP
+cb 28255 drawn us=24
+cb 28345 touch up on=log:WARM-UP ms=90
+cb 28345 log WARM-UP points=3 happy=67
+cb 28354 nvs keys=3 us=2
+cb 28354 drawn us=102
+cb 29013 sec paints=31 rects=48 px=95144 slowest_us=97 loop_us=1063 heap=0 stack_free=0
+cb 30013 sec paints=31 rects=58 px=22695 slowest_us=6 loop_us=1027 heap=0 stack_free=0
+cb 30346 touch down x=160 y=220 on=LOG
+cb 30346 drawn us=10
+cb 30436 touch up on=LOG ms=90
+cb 30436 drawn us=180
+cb 30939 touch down x=226 y=122 on=log:REST
+cb 30939 drawn us=27
+cb 31013 sec paints=32 rects=22 px=81506 slowest_us=178 loop_us=1043 heap=0 stack_free=0
+cb 31029 touch up on=log:REST ms=90
+cb 31029 log REST points=4 happy=71
+cb 31038 nvs keys=3 us=2
+cb 31038 drawn us=102
+cb 32013 sec paints=30 rects=34 px=83590 slowest_us=98 loop_us=1064 heap=0 stack_free=0
+cb 33013 sec paints=30 rects=44 px=19379 slowest_us=5 loop_us=1024 heap=0 stack_free=0
+cb 33025 touch down x=160 y=220 on=LOG
+cb 33025 drawn us=10
+cb 33115 touch up on=LOG ms=90
+cb 33115 drawn us=180
+cb 33618 touch down x=72 y=167 on=log:SESSION
+cb 33618 drawn us=19
+cb 33708 touch up on=log:SESSION ms=90
+cb 33708 drawn us=133
+cb 34013 sec paints=33 rects=11 px=137035 slowest_us=178 loop_us=1062 heap=0 stack_free=0
+cb 35013 sec paints=30 rects=0 px=0 slowest_us=1 loop_us=1000 heap=0 stack_free=0
+cb 35205 touch down x=160 y=120 on=summary
+cb 35205 drawn us=18
+cb 35295 touch up on=summary ms=90
+cb 35295 drawn us=57
+cb 36013 sec paints=31 rects=42 px=70114 slowest_us=57 loop_us=1044 heap=0 stack_free=0
+cb 36297 touch down x=260 y=110 on=none
+cb 36318 drawn us=6
+cb 36995 touch up on=none ms=698
+cb 36996 drawn us=1
+cb 37013 sec paints=31 rects=41 px=120996 slowest_us=138 loop_us=1067 heap=0 stack_free=0
+cb 38013 sec paints=30 rects=8 px=52480 slowest_us=72 loop_us=1022 heap=0 stack_free=0
+cb 38497 touch down x=34 y=17 on=cave:BACK
+cb 38497 drawn us=8
+cb 38587 touch up on=cave:BACK ms=90
+cb 38587 drawn us=88
+cb 39013 sec paints=31 rects=25 px=113852 slowest_us=87 loop_us=1057 heap=0 stack_free=0
+cb 40013 sec paints=31 rects=66 px=22848 slowest_us=9 loop_us=1028 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=3
+cb 1012 sec paints=29 rects=45 px=76844 slowest_us=110 loop_us=1108 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=30 px=30 slowest_us=1 loop_us=1015 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=45 px=2906 slowest_us=10 loop_us=1019 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=35 px=2896 slowest_us=9 loop_us=1018 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=45 px=72 slowest_us=1 loop_us=1017 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=43 px=74 slowest_us=2 loop_us=1018 heap=0 stack_free=0
+cb 6097 touch down x=52 y=220 on=ATTEMPT
+cb 6097 drawn us=14
+cb 6187 touch up on=ATTEMPT ms=90
+cb 6187 log ATTEMPT points=2 happy=52
+cb 6199 nvs keys=4 us=1
+cb 6199 drawn us=105
+cb 7012 sec paints=30 rects=85 px=149658 slowest_us=99 loop_us=1100 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=87 px=86735 slowest_us=16 loop_us=1061 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=93 px=91337 slowest_us=13 loop_us=1063 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=54 px=57660 slowest_us=67 loop_us=1047 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=37 px=44 slowest_us=3 loop_us=1018 heap=0 stack_free=0
+cb 11187 touch down x=266 y=220 on=SEND
+cb 11187 drawn us=15
+cb 11277 touch up on=SEND ms=90
+cb 11277 log SEND points=10 happy=62
+cb 11286 nvs keys=3 us=2
+cb 11286 drawn us=107
+cb 12012 sec paints=31 rects=103 px=157156 slowest_us=102 loop_us=1095 heap=0 stack_free=0
+cb 13012 sec paints=31 rects=79 px=91240 slowest_us=15 loop_us=1066 heap=0 stack_free=0
+cb 14012 sec paints=30 rects=95 px=86048 slowest_us=18 loop_us=1061 heap=0 stack_free=0
+cb 15012 sec paints=30 rects=233 px=57450 slowest_us=20 loop_us=1046 heap=0 stack_free=0
+cb 16012 sec paints=31 rects=421 px=68058 slowest_us=24 loop_us=1049 heap=0 stack_free=0
+cb 17012 sec paints=30 rects=95 px=78088 slowest_us=24 loop_us=1055 heap=0 stack_free=0
+cb 18012 sec paints=30 rects=94 px=78544 slowest_us=10 loop_us=1058 heap=0 stack_free=0
+cb 19012 sec paints=31 rects=91 px=75130 slowest_us=14 loop_us=1055 heap=0 stack_free=0
+cb 20012 sec paints=30 rects=81 px=72566 slowest_us=11 loop_us=1054 heap=0 stack_free=0
+cb 21012 sec paints=30 rects=87 px=78032 slowest_us=10 loop_us=1055 heap=0 stack_free=0
+cb 22014 sec paints=31 rects=94 px=78758 slowest_us=11 loop_us=1056 heap=0 stack_free=0
+cb 23014 sec paints=30 rects=85 px=75146 slowest_us=10 loop_us=1054 heap=0 stack_free=0
+cb 23275 touch down x=52 y=220 on=ATTEMPT
+cb 23275 drawn us=16
+cb 23365 touch up on=ATTEMPT ms=90
+cb 23365 log ATTEMPT points=2 happy=64
+cb 23374 nvs keys=3 us=3
+cb 23374 drawn us=60
+cb 24014 sec paints=31 rects=104 px=104676 slowest_us=54 loop_us=1078 heap=0 stack_free=0
+cb 25014 sec paints=30 rects=79 px=87391 slowest_us=13 loop_us=1060 heap=0 stack_free=0
+cb 26014 sec paints=30 rects=97 px=93606 slowest_us=15 loop_us=1063 heap=0 stack_free=0
+cb 27014 sec paints=31 rects=85 px=75377 slowest_us=13 loop_us=1054 heap=0 stack_free=0
+cb 27367 touch down x=160 y=220 on=LOG
+cb 27367 drawn us=22
+cb 27458 touch up on=LOG ms=91
+cb 27458 drawn us=187
+cb 28014 sec paints=30 rects=51 px=102722 slowest_us=186 loop_us=1053 heap=0 stack_free=0
+cb 28256 touch down x=94 y=74 on=log:WARM-UP
+cb 28256 drawn us=23
+cb 28346 touch up on=log:WARM-UP ms=90
+cb 28346 log WARM-UP points=3 happy=67
+cb 28355 nvs keys=3 us=0
+cb 28355 drawn us=104
+cb 29014 sec paints=31 rects=66 px=129822 slowest_us=99 loop_us=1081 heap=0 stack_free=0
+cb 30014 sec paints=31 rects=96 px=76059 slowest_us=15 loop_us=1058 heap=0 stack_free=0
+cb 30345 touch down x=160 y=220 on=LOG
+cb 30345 drawn us=11
+cb 30435 touch up on=LOG ms=90
+cb 30435 drawn us=184
+cb 30938 touch down x=226 y=122 on=log:REST
+cb 30938 drawn us=21
+cb 31014 sec paints=32 rects=40 px=98999 slowest_us=183 loop_us=1053 heap=0 stack_free=0
+cb 31028 touch up on=log:REST ms=90
+cb 31028 log REST points=4 happy=71
+cb 31037 nvs keys=3 us=2
+cb 31037 drawn us=107
+cb 32014 sec paints=30 rects=80 px=83652 slowest_us=103 loop_us=1070 heap=0 stack_free=0
+cb 33014 sec paints=30 rects=82 px=61810 slowest_us=13 loop_us=1049 heap=0 stack_free=0
+cb 33027 touch down x=160 y=220 on=LOG
+cb 33027 drawn us=11
+cb 33117 touch up on=LOG ms=90
+cb 33117 drawn us=182
+cb 33615 touch down x=72 y=167 on=log:SESSION
+cb 33615 drawn us=24
+cb 33705 touch up on=log:SESSION ms=90
+cb 33705 drawn us=136
+cb 34014 sec paints=33 rects=11 px=136183 slowest_us=181 loop_us=1063 heap=0 stack_free=0
+cb 35014 sec paints=30 rects=0 px=0 slowest_us=1 loop_us=1000 heap=0 stack_free=0
+cb 35207 touch down x=160 y=120 on=summary
+cb 35207 drawn us=20
+cb 35297 touch up on=summary ms=90
+cb 35297 drawn us=57
+cb 36014 sec paints=31 rects=64 px=105002 slowest_us=57 loop_us=1061 heap=0 stack_free=0
+cb 36295 touch down x=260 y=110 on=none
+cb 36320 drawn us=11
+cb 36998 touch up on=none ms=703
+cb 37014 sec paints=31 rects=76 px=165731 slowest_us=137 loop_us=1091 heap=0 stack_free=0
+cb 37027 drawn us=3
+cb 38014 sec paints=30 rects=8 px=52480 slowest_us=72 loop_us=1022 heap=0 stack_free=0
+cb 38495 touch down x=34 y=17 on=cave:BACK
+cb 38495 drawn us=9
+cb 38585 touch up on=cave:BACK ms=90
+cb 38585 drawn us=89
+cb 39014 sec paints=31 rects=43 px=138783 slowest_us=88 loop_us=1070 heap=0 stack_free=0
+cb 40014 sec paints=31 rects=94 px=78547 slowest_us=10 loop_us=1058 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=2
+cb 1012 sec paints=29 rects=13 px=77019 slowest_us=112 loop_us=1101 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=13 px=223 slowest_us=1 loop_us=1011 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=12 px=3031 slowest_us=9 loop_us=1013 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=12 px=222 slowest_us=1 loop_us=1011 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=12 px=3036 slowest_us=8 loop_us=1013 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=14 px=242 slowest_us=1 loop_us=1011 heap=0 stack_free=0
+cb 6099 touch down x=52 y=220 on=ATTEMPT
+cb 6099 drawn us=14
+cb 6189 touch up on=ATTEMPT ms=90
+cb 6189 log ATTEMPT points=2 happy=52
+cb 6201 nvs keys=4 us=1
+cb 6201 drawn us=104
+cb 7012 sec paints=30 rects=49 px=97793 slowest_us=98 loop_us=1079 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=70 px=81583 slowest_us=13 loop_us=1053 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=44 px=60700 slowest_us=68 loop_us=1044 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=18 px=220 slowest_us=2 loop_us=1014 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=16 px=178 slowest_us=3 loop_us=1013 heap=0 stack_free=0
+cb 11188 touch down x=266 y=220 on=SEND
+cb 11188 drawn us=12
+cb 11278 touch up on=SEND ms=90
+cb 11278 log SEND points=10 happy=62
+cb 11287 nvs keys=3 us=2
+cb 11287 drawn us=107
+cb 12012 sec paints=31 rects=57 px=155334 slowest_us=101 loop_us=1090 heap=0 stack_free=0
+cb 13012 sec paints=31 rects=47 px=86785 slowest_us=14 loop_us=1051 heap=0 stack_free=0
+cb 14012 sec paints=30 rects=128 px=58782 slowest_us=15 loop_us=1048 heap=0 stack_free=0
+cb 15012 sec paints=30 rects=295 px=45058 slowest_us=19 loop_us=1042 heap=0 stack_free=0
+cb 16012 sec paints=31 rects=258 px=59744 slowest_us=25 loop_us=1048 heap=0 stack_free=0
+cb 17012 sec paints=30 rects=36 px=51269 slowest_us=11 loop_us=1037 heap=0 stack_free=0
+cb 18012 sec paints=30 rects=60 px=66030 slowest_us=12 loop_us=1048 heap=0 stack_free=0
+cb 19012 sec paints=31 rects=45 px=55507 slowest_us=11 loop_us=1043 heap=0 stack_free=0
+cb 20012 sec paints=30 rects=60 px=65872 slowest_us=12 loop_us=1048 heap=0 stack_free=0
+cb 21012 sec paints=30 rects=35 px=52103 slowest_us=12 loop_us=1036 heap=0 stack_free=0
+cb 22012 sec paints=30 rects=58 px=69042 slowest_us=11 loop_us=1050 heap=0 stack_free=0
+cb 23012 sec paints=31 rects=34 px=52118 slowest_us=10 loop_us=1040 heap=0 stack_free=0
+cb 23276 touch down x=52 y=220 on=ATTEMPT
+cb 23276 drawn us=15
+cb 23366 touch up on=ATTEMPT ms=90
+cb 23366 log ATTEMPT points=2 happy=64
+cb 23375 nvs keys=3 us=3
+cb 23375 drawn us=59
+cb 24012 sec paints=31 rects=55 px=48159 slowest_us=53 loop_us=1054 heap=0 stack_free=0
+cb 25012 sec paints=30 rects=49 px=98831 slowest_us=13 loop_us=1060 heap=0 stack_free=0
+cb 26012 sec paints=30 rects=83 px=22624 slowest_us=13 loop_us=1028 heap=0 stack_free=0
+cb 27012 sec paints=31 rects=47 px=55498 slowest_us=12 loop_us=1041 heap=0 stack_free=0
+cb 27368 touch down x=160 y=220 on=LOG
+cb 27368 drawn us=13
+cb 27459 touch up on=LOG ms=91
+cb 27459 drawn us=187
+cb 28012 sec paints=30 rects=33 px=94730 slowest_us=186 loop_us=1049 heap=0 stack_free=0
+cb 28257 touch down x=94 y=74 on=log:WARM-UP
+cb 28257 drawn us=27
+cb 28347 touch up on=log:WARM-UP ms=90
+cb 28347 log WARM-UP points=3 happy=67
+cb 28356 nvs keys=3 us=1
+cb 28356 drawn us=105
+cb 29012 sec paints=31 rects=55 px=132643 slowest_us=100 loop_us=1081 heap=0 stack_free=0
+cb 30012 sec paints=31 rects=64 px=76869 slowest_us=14 loop_us=1053 heap=0 stack_free=0
+cb 30347 touch down x=160 y=220 on=LOG
+cb 30347 drawn us=11
+cb 30438 touch up on=LOG ms=91
+cb 30438 drawn us=183
+cb 30936 touch down x=226 y=122 on=log:REST
+cb 30936 drawn us=24
+cb 31012 sec paints=32 rects=26 px=93564 slowest_us=182 loop_us=1049 heap=0 stack_free=0
+cb 31026 touch up on=log:REST ms=90
+cb 31026 log REST points=4 happy=71
+cb 31035 nvs keys=3 us=0
+cb 31035 drawn us=105
+cb 32012 sec paints=30 rects=49 px=83840 slowest_us=100 loop_us=1070 heap=0 stack_free=0
+cb 33012 sec paints=30 rects=44 px=51167 slowest_us=12 loop_us=1040 heap=0 stack_free=0
+cb 33027 touch down x=160 y=220 on=LOG
+cb 33027 drawn us=10
+cb 33118 touch up on=LOG ms=91
+cb 33118 drawn us=182
+cb 33616 touch down x=72 y=167 on=log:SESSION
+cb 33616 drawn us=20
+cb 33706 touch up on=log:SESSION ms=90
+cb 33706 drawn us=135
+cb 34012 sec paints=33 rects=19 px=139600 slowest_us=182 loop_us=1070 heap=0 stack_free=0
+cb 35012 sec paints=30 rects=3 px=51 slowest_us=1 loop_us=1003 heap=0 stack_free=0
+cb 35205 touch down x=160 y=120 on=summary
+cb 35205 drawn us=19
+cb 35295 touch up on=summary ms=90
+cb 35295 drawn us=58
+cb 36012 sec paints=31 rects=37 px=94134 slowest_us=57 loop_us=1055 heap=0 stack_free=0
+cb 36299 touch down x=260 y=110 on=none
+cb 36318 drawn us=11
+cb 36997 touch up on=none ms=698
+cb 36998 drawn us=2
+cb 37012 sec paints=31 rects=41 px=152110 slowest_us=138 loop_us=1083 heap=0 stack_free=0
+cb 38012 sec paints=30 rects=8 px=52480 slowest_us=71 loop_us=1022 heap=0 stack_free=0
+cb 38499 touch down x=34 y=17 on=cave:BACK
+cb 38499 drawn us=8
+cb 38589 touch up on=cave:BACK ms=90
+cb 38589 drawn us=89
+cb 39012 sec paints=31 rects=24 px=133746 slowest_us=89 loop_us=1064 heap=0 stack_free=0
+cb 40012 sec paints=31 rects=54 px=59346 slowest_us=11 loop_us=1046 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=3
+cb 1012 sec paints=29 rects=945 px=114672 slowest_us=119 loop_us=1124 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=1044 px=40788 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=1012 px=41925 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=1012 px=42023 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=1009 px=42145 slowest_us=20 loop_us=1033 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=1046 px=41021 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 6095 touch down x=266 y=220 on=SEND
+cb 6095 drawn us=29
+cb 6185 touch up on=SEND ms=90
+cb 6185 log SEND points=10 happy=30
+cb 6197 nvs keys=4 us=1
+cb 6197 drawn us=117
+cb 7012 sec paints=30 rects=227 px=172691 slowest_us=111 loop_us=1102 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=46 px=81761 slowest_us=11 loop_us=1062 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=93 px=71812 slowest_us=18 loop_us=1057 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=246 px=47389 slowest_us=20 loop_us=1044 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=475 px=101363 slowest_us=71 loop_us=1067 heap=0 stack_free=0
+cb 12012 sec paints=31 rects=1044 px=42623 slowest_us=27 loop_us=1034 heap=0 stack_free=0
+cb 13012 sec paints=30 rects=1012 px=39569 slowest_us=21 loop_us=1031 heap=0 stack_free=0
+cb 14012 sec paints=30 rects=1011 px=45441 slowest_us=23 loop_us=1035 heap=0 stack_free=0
+cb 15012 sec paints=31 rects=1044 px=43144 slowest_us=21 loop_us=1034 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=1
+cb 1012 sec paints=29 rects=946 px=112067 slowest_us=111 loop_us=1123 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=1046 px=38810 slowest_us=16 loop_us=1031 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=1016 px=38252 slowest_us=16 loop_us=1030 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=1015 px=38064 slowest_us=16 loop_us=1030 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=1014 px=38206 slowest_us=16 loop_us=1030 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=1047 px=38800 slowest_us=16 loop_us=1031 heap=0 stack_free=0
+cb 6095 touch down x=266 y=220 on=SEND
+cb 6095 drawn us=26
+cb 6185 touch up on=SEND ms=90
+cb 6185 log SEND points=10 happy=30
+cb 6197 nvs keys=4 us=2
+cb 6197 drawn us=113
+cb 7012 sec paints=30 rects=252 px=106672 slowest_us=107 loop_us=1074 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=105 px=18752 slowest_us=19 loop_us=1030 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=121 px=15798 slowest_us=9 loop_us=1031 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=83 px=18604 slowest_us=9 loop_us=1030 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=80 px=17228 slowest_us=9 loop_us=1030 heap=0 stack_free=0
+cb 12012 sec paints=31 rects=117 px=16697 slowest_us=9 loop_us=1033 heap=0 stack_free=0
+cb 13012 sec paints=30 rects=165 px=12370 slowest_us=8 loop_us=1030 heap=0 stack_free=0
+cb 14012 sec paints=30 rects=350 px=13159 slowest_us=9 loop_us=1030 heap=0 stack_free=0
+cb 15012 sec paints=31 rects=887 px=90316 slowest_us=64 loop_us=1057 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=2
+cb 1012 sec paints=29 rects=943 px=114660 slowest_us=111 loop_us=1124 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=1044 px=41133 slowest_us=22 loop_us=1033 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=1014 px=42284 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=1011 px=42690 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=1009 px=43130 slowest_us=23 loop_us=1033 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=1045 px=41027 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 6095 touch down x=266 y=220 on=SEND
+cb 6095 drawn us=28
+cb 6185 touch up on=SEND ms=90
+cb 6185 log SEND points=10 happy=30
+cb 6197 nvs keys=4 us=1
+cb 6197 drawn us=119
+cb 7012 sec paints=30 rects=263 px=170090 slowest_us=112 loop_us=1102 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=80 px=87872 slowest_us=11 loop_us=1063 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=107 px=84384 slowest_us=18 loop_us=1061 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=251 px=57832 slowest_us=22 loop_us=1046 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=413 px=122088 slowest_us=71 loop_us=1072 heap=0 stack_free=0
+cb 12012 sec paints=31 rects=1043 px=42911 slowest_us=29 loop_us=1034 heap=0 stack_free=0
+cb 13012 sec paints=30 rects=1015 px=39800 slowest_us=22 loop_us=1031 heap=0 stack_free=0
+cb 14012 sec paints=30 rects=1003 px=46023 slowest_us=22 loop_us=1034 heap=0 stack_free=0
+cb 15012 sec paints=31 rects=1047 px=43482 slowest_us=21 loop_us=1034 heap=0 stack_free=0
+cb 12 boot board=sim heap=0 psram=0 psram_free=0 canvas=ram stack=0
+cb 33 nvs keys=7 us=3
+cb 1012 sec paints=29 rects=945 px=114202 slowest_us=108 loop_us=1124 heap=0 stack_free=0
+cb 2012 sec paints=31 rects=1043 px=41107 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 3012 sec paints=30 rects=1014 px=42413 slowest_us=22 loop_us=1033 heap=0 stack_free=0
+cb 4012 sec paints=30 rects=1014 px=37064 slowest_us=13 loop_us=1030 heap=0 stack_free=0
+cb 5012 sec paints=30 rects=1010 px=42264 slowest_us=27 loop_us=1033 heap=0 stack_free=0
+cb 6012 sec paints=31 rects=1046 px=41082 slowest_us=21 loop_us=1033 heap=0 stack_free=0
+cb 6095 touch down x=266 y=220 on=SEND
+cb 6095 drawn us=28
+cb 6185 touch up on=SEND ms=90
+cb 6185 log SEND points=10 happy=30
+cb 6197 nvs keys=4 us=0
+cb 6197 drawn us=119
+cb 7012 sec paints=30 rects=230 px=166958 slowest_us=113 loop_us=1098 heap=0 stack_free=0
+cb 8012 sec paints=30 rects=46 px=83100 slowest_us=13 loop_us=1052 heap=0 stack_free=0
+cb 9012 sec paints=31 rects=149 px=55624 slowest_us=15 loop_us=1048 heap=0 stack_free=0
+cb 10012 sec paints=30 rects=316 px=45069 slowest_us=21 loop_us=1042 heap=0 stack_free=0
+cb 11012 sec paints=30 rects=715 px=93837 slowest_us=69 loop_us=1060 heap=0 stack_free=0
+cb 12012 sec paints=31 rects=1042 px=45608 slowest_us=27 loop_us=1035 heap=0 stack_free=0
+cb 13012 sec paints=30 rects=1015 px=39792 slowest_us=21 loop_us=1031 heap=0 stack_free=0
+cb 14012 sec paints=30 rects=1014 px=39696 slowest_us=22 loop_us=1031 heap=0 stack_free=0
+cb 15012 sec paints=31 rects=1044 px=40849 slowest_us=21 loop_us=1033 heap=0 stack_free=0
