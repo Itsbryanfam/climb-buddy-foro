@@ -685,11 +685,14 @@ bool handleTouch(uint32_t now) {
     held = {};
     acted = true;
   }
-  // A thumb holding the board rests on the bezel below the glass, so a hold there presses nothing.
-  if (owner->wasHold() && owner->base_y >= kScreenH) {
+  // A thumb holding the board rests on the bezel below the glass, so a press there
+  // that outlasts a hold presses nothing. Timed from touch-down, because a thumb
+  // that shifts more than 8 px turns into a flick, which never reports a hold.
+  bool onBezel = owner->base_y >= kScreenH;
+  if (onBezel && holding(held) && now - owner->base_msec >= kHoldMs) {
     held = {};
     acted = true;
-  } else if (owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
+  } else if (!onBezel && owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
     held = {};
     openCave();
     acted = true;
