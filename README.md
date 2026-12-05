@@ -71,6 +71,8 @@ Mood:
 - **Okay** from 31 to 60. A calm idle: Dusty blinks, Kip walks the ledge, Craggy chalks up, Momo sits.
 - **Happy** above 60. They pace or bounce, hop on the beat, and a little heart pops up. The sky is the bright version.
 
+In the okay and happy moods each place has a little life of its own. A hawk circles high over Dusty's canyon. Two birds cross Kip's sky now and then and fly behind Half Dome. Motes drift down Craggy's light ray and now and then glint. Two gulls wheel over Momo's bay.
+
 Turning the board off keeps the climber, the happiness number, and today's counts. The session counts start over when you close the summary.
 
 ## The cast
