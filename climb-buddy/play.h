@@ -1298,10 +1298,10 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
   uint32_t elapsed = now - gActStart;
   Step step = {};
   step.clip = &who.happy;
-  bool acting = (gAct == kActTry || gAct == kActClimb) && actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs), step);
+  bool acting = (gAct == kActTry || gAct == kActClimb) && actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs), step) == Script::Running;
   Step next = step;
   Step later;
-  if (acting && actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs) + 1, later)) {
+  if (acting && actionStep(who, whoIndex, gAct, (int)(elapsed / kTickMs) + 1, later) == Script::Running) {
     next = later;
   }
   int part = (int)(elapsed % kTickMs);
@@ -1336,10 +1336,9 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
   if (acting) {
     scene.actor = scriptActor(step, next, part, now);
     scene.shadow = scriptShadow(step, next, scene.actor, part, now);
-    Step landing;
-    int age = lastLanding(who, whoIndex, (int)(elapsed / kTickMs), part, kDustMs, landing);
-    if (age >= 0) {
-      scene.dust = {true, landing.x, groundRow(landing, now), age};
+    Landing landing = lastLanding(who, whoIndex, (int)(elapsed / kTickMs), part, kDustMs);
+    if (landing.found) {
+      scene.dust = {true, landing.step.x, groundRow(landing.step, now), landing.ageMs};
     }
   } else {
     const ArtFrame &frame = clipFrame(*clip, now);
