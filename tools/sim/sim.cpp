@@ -18,9 +18,10 @@
 //   segments.csv how long each labeled phase of a scenario lasted
 //   shots/*.ppm  named screenshots, and with --video FPS a steady frame sequence
 //
-// Time model: every loop() costs 1 ms. A loop that pushes pixels also
-// blocks for the SPI transfer at the Core2's 40 MHz write clock. CPU time
-// spent composing is not charged, so frame times are a lower bound.
+// Time model: every loop() costs 1 ms, or what it spent in delay() if it
+// called delay(). A loop that pushes pixels also blocks for the SPI transfer
+// at the Core2's 40 MHz write clock. CPU time spent composing is not
+// charged, so frame times are a lower bound.
 
 #include <algorithm>
 #include <cerrno>
@@ -44,6 +45,7 @@
 namespace sim
 {
   uint32_t clockMs = 0;
+  uint32_t delayedMs = 0;
   bool tickPerRead = false;
   uint64_t nvsWrites = 0;
   std::map<std::string, Namespace> &nvs(void)
@@ -58,7 +60,11 @@ uint32_t millis(void)
   if (sim::tickPerRead) { sim::clockMs += 1; }
   return sim::clockMs;
 }
-void delay(uint32_t ms) { sim::clockMs += ms; }
+void delay(uint32_t ms)
+{
+  sim::clockMs += ms;
+  sim::delayedMs += ms;
+}
 SimM5 M5;
 
 #ifdef SIM_LAYOUT
@@ -513,6 +519,7 @@ namespace sim
     {
       PanelCounters before = M5.Display.panel.count;
       uint32_t startMs = clockMs;
+      uint32_t delayedBefore = delayedMs;
       watchPaint();
       CALLGRIND_TOGGLE_COLLECT;
       loop();
@@ -520,7 +527,7 @@ namespace sim
       keepPaint();
       if (afterLoop) { afterLoop(startMs); }
       PanelCounters after = M5.Display.panel.count;
-      clockMs += 1;
+      if (delayedMs == delayedBefore) { clockMs += 1; }
       if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
       video();
     }
