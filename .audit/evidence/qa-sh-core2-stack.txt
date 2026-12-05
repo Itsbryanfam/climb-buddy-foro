@@ -1,0 +1,82 @@
+Loop task stack: 8192 bytes (CONFIG_ARDUINO_LOOP_STACK_SIZE in /home/ubuntu/.arduino15/packages/m5stack/tools/esp32-libs/3.3.10/sdkconfig)
+
+setup(): 2800 bytes worst case, 5392 bytes headroom
+   bytes  total  function
+      32     32  void loopTask(void*)  main.cpp:52:6
+      96    128  void setup()  climb-buddy.ino:556:6
+      48    176  void m5::M5Unified::begin(config_t)  M5Unified.hpp:344:10
+      32    208  virtual bool m5gfx::M5GFX::init_impl(bool, bool)  M5GFX.cpp:895:8
+    1648   1856  virtual bool m5gfx::M5GFX::init_impl(bool, bool) [part.0.constprop.0]  M5GFX.cpp:895:8
+      48   1904  bool m5gfx::board_detect::prepare(const board_desc_t&, board_result_t&, const prepare_c...  prepare.inl:816:8
+      96   2000  bool m5gfx::board_detect::prepare_detail::prepare_power(const m5gfx::board_detect::boar...  prepare.inl:205:8
+      96   2096  m5gfx::board_detect::ops::run_result_t m5gfx::board_detect::prepare_detail::run_sequenc...  prepare.inl:92:23
+      96   2192  m5gfx::board_detect::ops::run_result_t m5gfx::board_detect::ops::run_ops(const int*, st...  ops.inl:55:23
+      96   2288  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::writeRegister8(int, i...  common.inl:2980:32
+      80   2368  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::transactionWriteRead(...  common.inl:2959:32
+      80   2448  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::beginTransaction(int,...  common.inl:2651:32
+      80   2528  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::restart(int, int, uin...  common.inl:2510:32
+      96   2624  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::i2c_wait(int, bool)  common.inl:1992:39
+      96   2720  void lgfx::v1::i2c::i2c_stop(int)  common.inl:1934:17
+      48   2768  void lgfx::v1::gpio::pin_backup_t::backup()  common.inl:785:10
+      32   2800  _ZN4lgfx2v14gpioL16rtc_pad_registerEjRPVmRm [part.0]  common.inl:762:17
+
+loop(): 1392 bytes worst case, 6800 bytes headroom
+   bytes  total  function
+      32     32  void loopTask(void*)  main.cpp:52:6
+      32     64  void loop()  climb-buddy.ino:635:6
+     320    384  void paint(uint32_t)  climb-buddy.ino:538:6
+      32    416  void sceneDamage(const Scene&, const Scene&, Damage&)  play.h:1852:6
+     464    880  void addPlayDamage(Damage&, const PlayScene&, const PlayScene&)  play.h:1781:6
+     432   1312  void confettiRects(const Confetti&, const Confetti&, Rect*)  play.h:383:6
+      48   1360  Rect unionRect(const Rect&, const Rect&)  play.h:69:6
+      32   1392  bool rectEmpty(const Rect&)  play.h:54:6
+
+Headroom: 8192 - 2800 = 5392 bytes (34% of the stack used)
+
+Ten largest frames reachable from setup() or loop():
+    1648  virtual bool m5gfx::M5GFX::init_impl(bool, bool) [part.0.constprop.0]  M5GFX.cpp:895:8  [static]
+     464  void addPlayDamage(Damage&, const PlayScene&, const PlayScene&)  play.h:1781:6  [static]
+     432  void confettiRects(const Confetti&, const Confetti&, Rect*)  play.h:383:6  [static]
+     336  void startPop(int, int, int)  climb-buddy.ino:195:6  [static]
+     320  void paint(uint32_t)  climb-buddy.ino:538:6  [static]
+     256  void m5::M5Unified::_begin_audio(config_t&)  M5Unified.inl:2112:8  [static]
+     240  void drawConfetti(M5Canvas&, int, int, int)  play.h:370:6  [static]
+     240  void stageClimber(PlayScene&, int, int, uint32_t)  play.h:1322:6  [static]
+     224  void blitSprite(M5Canvas&, const uint16_t*, int, int, bool)  play.h:107:6  [static]
+     208  int drawFitLine(M5Canvas&, int, int, int, const char*, uint16_t)  play.h:1421:5  [static]
+
+Why the bound may be low (bytes already in use at that point, deepest first):
+
+  Indirect calls (function pointers, virtual methods); targets not followed: 116
+    2624  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::i2c_wait(int, bool) at common.inl:1992:39
+    2464  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::readBytes(int, uint8_t*, size_t, bool) at...
+    2432  cpp::bitwizeshift::result<void, lgfx::v1::error_t> lgfx::v1::i2c::writeBytes(int, const uint8_t*, size_t) a...
+    2192  m5gfx::board_detect::ops::run_result_t m5gfx::board_detect::ops::run_ops(const int*, std::size_t, const i2c...
+    2192  m5gfx::board_detect::ops::run_result_t m5gfx::board_detect::ops::run_ops(const int*, std::size_t, const i2c...
+    2192  m5gfx::board_detect::ops::run_result_t m5gfx::board_detect::ops::run_ops(const int*, std::size_t, const i2c...
+    2064  m5gfx::board_detect::board_result_t m5gfx::board_detect::detect_board(const board_detector_t* const*, board...
+    2064  m5gfx::board_detect::board_result_t m5gfx::board_detect::detect_board(const board_detector_t* const*, board...
+    2064  m5gfx::board_detect::board_result_t m5gfx::board_detect::detect_board(const board_detector_t* const*, board...
+    2000  bool m5gfx::board_detect::prepare_reset(const board_desc_t&, board_result_t&, const prepare_ctx_t&, int, ui...
+          ... 106 more (--all lists them)
+
+  Recursion; each cycle counted once: 0
+
+  Dynamic frames (alloca or VLA); 'dynamic' is a minimum, 'dynamic,bounded' a maximum: 1
+     576  void m5::Log_Class::output(esp_log_level_t, bool, const char*, va_list) (dynamic, 160 bytes)
+
+  Callees with no stack data (ROM, assembly, precompiled libraries, libgcc): 119
+    2768  BaseType_t xPortEnterCriticalTimeout(portMUX_TYPE*, BaseType_t)
+    2768  BaseType_t xPortInIsrContext()
+    2768  void vPortExitCritical(portMUX_TYPE*)
+    2720  esp_err_t gpio_set_direction(gpio_num_t, gpio_mode_t)
+    2720  esp_rom_delay_us
+    2720  gpio_get_level
+    2720  gpio_set_level
+    2720  void periph_rcc_enter()
+    2720  void periph_rcc_exit()
+    2704  esp_timer_get_time
+          ... 109 more (--all lists them)
+
+  Not modelled: the interrupt context frame saved on the task stack, linker --wrap
+  redirects, and FreeRTOS's own use of the stack when the task blocks or is preempted.
