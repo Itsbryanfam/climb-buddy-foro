@@ -1,0 +1,43 @@
+FAIL a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day
+  a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day step 7: expectText("DEC 12")
+    on screen at 500 ms:
+      HAPPY 50 JUL 19 2:22 PM Kip
+      MONTH HOUR
+      - + - +
+      JUL 2
+      DAY MIN
+      - + - +
+      19 22
+      YEAR AM/PM
+      - + - +
+      2085 PM
+      SAVE
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=50 ymd=20261204 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day/shots/a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day-fail.ppm
+FAIL a-clock-flagged-while-running-changes-nothing
+  a-clock-flagged-while-running-changes-nothing step 5: expectText("HAPPY 50 DEC 4 3:05 PM Kip")
+    on screen at 2015 ms:
+      HAPPY 0 DEC 10 9:00 AM Kip
+      ATTEMPT LOG SEND
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=0 ymd=20261210 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/a-clock-flagged-while-running-changes-nothing/shots/a-clock-flagged-while-running-changes-nothing-fail.ppm
+FAIL undo-ends-at-midnight
+  undo-ends-at-midnight step 7: expectNoText("UNDO")
+    on screen at 61605 ms:
+      HAPPY 60 DEC 5 12:00 AM Kip
+      UNDO
+      ATTEMPT LOG SEND
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=60 ymd=20261205 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=1 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/undo-ends-at-midnight/shots/undo-ends-at-midnight-fail.ppm
+FAIL a-boot-near-the-millis-wrap-paints-and-reads-the-clock
+  a-boot-near-the-millis-wrap-paints-and-reads-the-clock step 2: expectText("HAPPY 50 DEC 4 3:05 PM Kip")
+    on screen at 4294958311 ms:
+      HAPPY 50 DEC 4 12:00 PM Kip
+      ATTEMPT LOG SEND
+    nvs character=1 gained=0 happy=50 state=68 bytes ymd=20261204
+    saved happy=50 ymd=20261204 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0
+    screenshot /tmp/climb-buddy-qa/a-boot-near-the-millis-wrap-paints-and-reads-the-clock/shots/a-boot-near-the-millis-wrap-paints-and-reads-the-clock-fail.ppm
+4 cases: 0 passed, 4 failed
