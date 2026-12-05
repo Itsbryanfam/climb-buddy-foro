@@ -8,6 +8,8 @@
 //                                                stamps time after it read `now` shows its bug
 //   tools/sim/build/sim --layout                 print the sketch's boxes, labels, and touch areas as JSON
 //                                                for tools/check_text_layout.py (built with -DSIM_LAYOUT)
+//   tools/sim/build/sim --capture TIMES OUT x    append the screen at each device time listed in TIMES to OUT,
+//                                                for tools/eval/record.py
 //   tools/sim/qa.py                              build with -DSIM_QA and run the acceptance cases in qa_cases.h,
 //                                                which replace the scenarios in that build
 //   tools/sim/build/sim fuzz-17                  random touches from seed 17 with invariant checks (see fuzz.h)
@@ -452,31 +454,47 @@ namespace sim
     };
     std::vector<PendingTap> pending;
 
+    void writeRgb(FILE *f)
+    {
+      for (int y = 0; y < Panel::kH; ++y)
+      {
+        uint8_t row[Panel::kW * 3];
+        for (int x = 0; x < Panel::kW; ++x)
+        {
+          uint16_t c = M5.Display.panel.rgb565At(x, y);
+          row[x * 3] = (uint8_t)(((c >> 11) & 31) * 255 / 31);
+          row[x * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63);
+          row[x * 3 + 2] = (uint8_t)((c & 31) * 255 / 31);
+        }
+        fwrite(row, 1, sizeof(row), f);
+      }
+    }
+
     void writePpm(const std::string &path)
     {
       FILE *f = fopen(path.c_str(), "wb");
       if (!f) { perror(path.c_str()); exit(1); }
       fprintf(f, "P6\n%d %d\n255\n", Panel::kW, Panel::kH);
-      for (int y = 0; y < Panel::kH; ++y)
-      {
-        for (int x = 0; x < Panel::kW; ++x)
-        {
-          uint16_t c = M5.Display.panel.rgb565At(x, y);
-          uint8_t rgb[3] = {
-            (uint8_t)(((c >> 11) & 31) * 255 / 31),
-            (uint8_t)(((c >> 5) & 63) * 255 / 63),
-            (uint8_t)((c & 31) * 255 / 31),
-          };
-          fwrite(rgb, 1, 3, f);
-        }
-      }
+      writeRgb(f);
       fclose(f);
     }
 
     void shot(const char *name) { writePpm(dir + "/shots/" + scenario + "-" + name + ".ppm"); }
 
+    // --capture: the screen at each of these device times, appended to capture
+    // as the time in ms (4 bytes, little-endian) and then 320x240 RGB.
+    std::vector<uint32_t> captureAt;
+    size_t captured = 0;
+    FILE *capture = nullptr;
+    std::string captureTimes, captureOut;
+
     void video(void)
     {
+      for (; captured < captureAt.size() && captureAt[captured] <= earlierBootsMs + clockMs; ++captured)
+      {
+        fwrite(&captureAt[captured], 4, 1, capture);
+        writeRgb(capture);
+      }
       if (videoFps <= 0) { return; }
       while (clockMs >= nextVideoMs)
       {
@@ -1399,11 +1417,18 @@ namespace qa
     fclose(rec.taps);
     fclose(rec.segments);
     fclose(rec.events);
+    if (rec.capture) { fclose(rec.capture); }
     fflush(stdout);
     std::string from = std::to_string(next);
     std::string earlier = std::to_string(rec.earlierBootsMs + sim::clockMs);
     std::vector<const char *> args = {"sim", "--out", out.c_str(), "--resume", state.c_str(), from.c_str(), "--earlier-ms", earlier.c_str()};
     if (fixedStep) { args.push_back("--fixed-step"); }
+    if (rec.capture)
+    {
+      args.push_back("--capture");
+      args.push_back(rec.captureTimes.c_str());
+      args.push_back(rec.captureOut.c_str());
+    }
     args.push_back(rec.scenario.c_str());
     args.push_back(nullptr);
     execv("/proc/self/exe", (char *const *)args.data());
@@ -1431,11 +1456,17 @@ int main(int argc, char **argv)
   std::string resume;
   size_t from = 0;
   uint32_t earlierBootsMs = 0;
+  std::string captureTimes, captureOut;
   for (int i = 1; i < argc; ++i)
   {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) { out = argv[++i]; }
     else if (a == "--earlier-ms" && i + 1 < argc) { earlierBootsMs = (uint32_t)strtoul(argv[++i], nullptr, 10); }
+    else if (a == "--capture" && i + 2 < argc)
+    {
+      captureTimes = argv[++i];
+      captureOut = argv[++i];
+    }
     else if (a == "--resume" && i + 2 < argc)
     {
       resume = argv[++i];
@@ -1519,6 +1550,23 @@ int main(int argc, char **argv)
   if (!rec.frames || !rec.taps || !rec.segments || !rec.events) { perror("open csv"); return 1; }
   // Line by line, so a reboot that replaces this process loses no event.
   setvbuf(rec.events, nullptr, _IOLBF, 0);
+  if (!captureTimes.empty())
+  {
+    FILE *f = fopen(captureTimes.c_str(), "r");
+    if (!f) { perror(captureTimes.c_str()); return 1; }
+    unsigned long t = 0;
+    while (fscanf(f, "%lu", &t) == 1)
+    {
+      // Before a reboot the last boot captured these already.
+      if (t >= earlierBootsMs) { rec.captureAt.push_back((uint32_t)t); }
+    }
+    fclose(f);
+    std::sort(rec.captureAt.begin(), rec.captureAt.end());
+    rec.capture = fopen(captureOut.c_str(), "ab");
+    if (!rec.capture) { perror(captureOut.c_str()); return 1; }
+    rec.captureTimes = captureTimes;
+    rec.captureOut = captureOut;
+  }
   sim::active = &rec;
   if (pick->fuzzSeed) { return fuzz::run(rec, pick->fuzzSeed, resume, from); }
 
@@ -1577,5 +1625,6 @@ int main(int argc, char **argv)
   fclose(rec.taps);
   fclose(rec.segments);
   fclose(rec.events);
+  if (rec.capture) { fclose(rec.capture); }
   return 0;
 }
