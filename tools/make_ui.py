@@ -50,6 +50,10 @@ def rgb565(r, g, b):
     return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
 
 
+def swap16(word):
+    return ((word >> 8) | (word << 8)) & 0xFFFF
+
+
 def from565(color):
     r = (color >> 11) & 31
     g = (color >> 5) & 63
@@ -431,7 +435,7 @@ def rows_to_image(rows):
 
 
 def write_rows(lines, name, rows):
-    flat = [rgb565(*rows[y][x]) for y in range(len(rows)) for x in range(len(rows[0]))]
+    flat = [swap16(rgb565(*rows[y][x])) for y in range(len(rows)) for x in range(len(rows[0]))]
     lines.append("const uint16_t %s[%d] = {" % (name, len(flat)))
     for i in range(0, len(flat), 12):
         chunk = flat[i:i + 12]
@@ -494,6 +498,8 @@ def main():
         "// Top and bottom are horizontal (length x thickness).",
         "// Left and right are vertical (thickness x length), stored row by row.",
         "// Corners are TL, TR, BL, BR, each thickness x thickness.",
+        "// Strip words are byte-swapped RGB565, the order a 16-bit M5Canvas keeps,",
+        "// so pushImage copies them. The _fill colors are plain RGB565 for fillRect.",
         "",
         "const int kBtnSlice = %d;" % BTN_T,
         "const int kBtnHLen = %d;" % BTN_H,

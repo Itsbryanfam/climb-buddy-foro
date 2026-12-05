@@ -105,45 +105,24 @@ const uint16_t kButton = rgb565(44, 50, 66);
 const uint16_t kAttempt = rgb565(90, 150, 230);
 const uint16_t kSend = rgb565(90, 200, 120);
 
-// Art arrays and kClear are native RGB565 from rgb565() in anim.h.
-// LGFXBase::create_pc(const uint16_t*) calls create_pc(data, _swapBytes).
-// _swapBytes defaults to false, and that overload reads the pointer as
-// swap565_t. A 16-bit sprite buffer is rgb565_2Byte, so a swap565_t source
-// is copied with no getSwap16 and the bytes land backwards (red becomes blue).
-// setSwapBytes(true) makes create_pc select rgb565_t. color_convert<swap565_t,
-// rgb565_t> is getSwap16, the same swap drawPixel already applies to rgb565()
-// fills, text, and the rock-border tiles, so those stay as they are.
-// Sprites pass kClear through create_pc_tr(const uint16_t*, const uint16_t&,
-// true), which getSwap16s the key, then create_pc_rawtr getSwap16s it back,
-// so 0xF81F still matches magenta. The GFXfont blit never reads _swapBytes.
-void useNativeRgb565(M5Canvas &canvas) {
-  canvas.setSwapBytes(true);
-}
-
+// The generated art arrays are byte-swapped RGB565, the canvas's own
+// rgb565_2Byte order. With setSwapBytes left false, pushImage reads a
+// uint16_t pointer as swap565_t and copies each word unconverted, and it
+// compares kClear with the raw words. fillRect, lines, and text take plain
+// rgb565() colors and convert them once per call.
 void blitSprite(M5Canvas &canvas, const uint16_t *pixels, int x, int y, bool flip) {
-  if (!flip && x >= 0 && y >= 0 && x + kSpriteW <= kScreenW && y + kSpriteH <= kScreenH) {
+  if (!flip) {
     canvas.pushImage(x, y, kSpriteW, kSpriteH, pixels, kClear);
     return;
   }
-  canvas.startWrite();
+  uint16_t mirrored[kSpriteW];
   for (int row = 0; row < kSpriteH; row++) {
-    int dy = y + row;
-    if ((unsigned)dy >= (unsigned)kScreenH) {
-      continue;
-    }
+    const uint16_t *src = pixels + row * kSpriteW;
     for (int col = 0; col < kSpriteW; col++) {
-      uint16_t color = pixels[row * kSpriteW + col];
-      if (color == kClear) {
-        continue;
-      }
-      int dx = x + (flip ? (kSpriteW - 1 - col) : col);
-      if ((unsigned)dx >= (unsigned)kScreenW) {
-        continue;
-      }
-      canvas.drawPixel(dx, dy, color);
+      mirrored[col] = src[kSpriteW - 1 - col];
     }
+    canvas.pushImage(x, y + row, kSpriteW, 1, mirrored, kClear);
   }
-  canvas.endWrite();
 }
 
 // A climber frame and the screen spot of its top-left corner. pixels is
@@ -398,10 +377,12 @@ uint16_t scale565(uint16_t color, int numer, int denom) {
 
 void blitSheet(M5Canvas &canvas, const uint16_t *sheet, int sheetW,
                int sx, int sy, int sw, int sh, int dx, int dy) {
+  if (sw == sheetW) {
+    canvas.pushImage(dx, dy, sw, sh, sheet + sy * sheetW);
+    return;
+  }
   for (int row = 0; row < sh; row++) {
-    for (int col = 0; col < sw; col++) {
-      canvas.drawPixel(dx + col, dy + row, sheet[(sy + row) * sheetW + (sx + col)]);
-    }
+    canvas.pushImage(dx, dy + row, sw, 1, sheet + (sy + row) * sheetW + sx);
   }
 }
 
@@ -911,7 +892,6 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
     drawSelect(canvas, scene.hop, scene.infoIndex, scene.canReturn);
     return;
   }
-  // Same byte order as blitSprite. useNativeRgb565() selects rgb565_t.
   canvas.pushImage(0, kSceneTop, kBgW, kBgH, scene.backdrop);
   if (scene.actor.pixels) {
     blitSprite(canvas, scene.actor.pixels, scene.actor.x, scene.actor.y, scene.actor.flip);

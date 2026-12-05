@@ -417,8 +417,6 @@ void setup() {
     canvas.createSprite(kScreenW, kScreenH);
   }
   canvas.setTextWrap(false);
-  // Art is native RGB565. Without this, pushImage reads it as swap565.
-  useNativeRgb565(canvas);
 
   int saved = loadCharacter();
   if (saved >= 0 && saved < kCharacterCount) {
