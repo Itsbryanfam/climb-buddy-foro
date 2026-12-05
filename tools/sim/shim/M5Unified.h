@@ -140,7 +140,7 @@ namespace sim
       _cfg.x_min = 0;
       _cfg.x_max = Panel::kW - 1;
       _cfg.y_min = 0;
-      _cfg.y_max = Panel::kH - 1;
+      _cfg.y_max = 279;
     }
     bool init(void) override { return true; }
     void wakeup(void) override {}
@@ -196,6 +196,8 @@ namespace sim
     Display(void)
     {
       panel.setTouch(&touch);
+      float affine[6] = {1, 0, 0, 0, 1, 0};
+      panel.setCalibrateAffine(affine);
       setPanel(&panel);
     }
   };
