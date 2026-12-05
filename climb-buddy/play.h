@@ -997,9 +997,7 @@ struct StatsSheet {
   bool backDown;
 };
 
-struct GameSheet {
-  bool backDown;
-};
+#include "game_sheet.h"
 
 void drawBackChip(M5Canvas &canvas, int theme, bool pressed) {
   Rect r = backChipRect();
@@ -1014,6 +1012,7 @@ void drawStats(M5Canvas &canvas, int theme, const StatsSheet &sheet) {
 void drawGame(M5Canvas &canvas, int theme, const GameSheet &sheet) {
   drawSheetTitle(canvas, theme, "PLAY");
   drawBackChip(canvas, theme, sheet.backDown);
+  drawRound(canvas, theme, sheet);
 }
 
 const int kSummaryFootInset = 12;
@@ -1288,8 +1287,9 @@ int plateClimber(CaveButton plate) {
   return (int)plate - (int)CaveButton::DustyPlate;
 }
 
-// Back is BACK on the STATS or PLAY sheet.
-enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back };
+// Back is BACK on the STATS or PLAY sheet. Again is AGAIN on the PLAY sheet
+// once a round is over.
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again };
 
 struct Held {
   HeldPart part;
@@ -1981,9 +1981,10 @@ const int kStatusDamage = 1;
 const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
 const int kButtonDamage = kMovedDamage;
 const int kEnergyDamage = 1 + 2 * kMovedDamage;
+const int kGameDamage = 1 + kRoundDamage;
 const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
     + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage
-    + kEnergyDamage;
+    + kEnergyDamage + kGameDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -2104,6 +2105,7 @@ void addGameDamage(Damage &damage, const GameSheet &was, const GameSheet &now) {
   if (was.backDown != now.backDown) {
     addDamage(damage, backChipRect());
   }
+  gameDamage(was, now, [&](const Rect &r) { addDamage(damage, r); });
 }
 
 void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {

@@ -219,6 +219,7 @@ namespace sim
     centerOf("log.stats", logTileRect(LogTile::Stats)),
     centerOf("log.play", logTileRect(LogTile::Play)),
     centerOf("sheet.back", backChipRect()),
+    centerOf("sheet.again", againChipRect()),
     {"log.done", 160, 220, {110, 204, 100, 32}},
     {"summary.close", 160, 120, {16, 20, 288, 180}},
     {"select.dusty", 40, 150, {0, 100, 80, 115}},
@@ -448,6 +449,22 @@ namespace sim
       label("tired"), wait(5500), shot("tired"),
       tap("log"), label("log"), wait(500), tap("log.rest"), label("rest"), wait(2500), shot("rested"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    // A whole round of Catch, opened with the day scripts' tilts, then AGAIN.
+    for (int c = 0; c < 4; ++c)
+    {
+      std::string n = kNames[c];
+      all.push_back({"game-" + n, {c, 50, true}, {
+        label("idle"), wait(1000),
+        tap("log"), label("log"), wait(500),
+        tap("log.play"), label("game"), wait(1200),
+        tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(800), tilt(0, 0, 1000), wait(1200), shot("caught"),
+        tilt(-450, 0, 893), wait(2600), tilt(600, 0, 800), wait(3400), tilt(-850, 0, 527), wait(1800),
+        tilt(300, 0, 954), wait(5000), tilt(0, 0, 1000), wait(8400),
+        label("game-over"), wait(3000), shot("over"),
+        tap("sheet.again"), label("game"), wait(2500), shot("again"),
+        tap("sheet.back"), label("log"), wait(500),
+      }, true, CLIMB_BUDDY_UI_LOG_TILES});
+    }
     // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
     // this second release lands 1 ms after the first attempt ends, before a paint settles it.
     all.push_back({"race-kip", {1, 50, true}, {
@@ -1021,6 +1038,7 @@ namespace layout
     case HeldPart::Pet: return std::string("pet ") + kCharacters[characterIndex].name;
     case HeldPart::Undo: return "UNDO chip";
     case HeldPart::Back: return overlay == kOverlayStats ? "stats BACK" : "play BACK";
+    case HeldPart::Again: return "play AGAIN";
     case HeldPart::None: break;
     }
     return "unnamed";
@@ -1057,6 +1075,8 @@ namespace layout
     {
       if ((sheet == kOverlayStats && !kStats) || (sheet == kOverlayGame && !kGame)) { continue; }
       overlay = sheet;
+      // A finished round shows AGAIN too.
+      game.over = sheet == kOverlayGame;
       probeTouch(areas);
     }
     selectCanReturn = true;
@@ -1222,11 +1242,41 @@ namespace layout
     }
     if (kGame)
     {
+      // A round under way with the widest score and the hint up, and two
+      // ended rounds, one with a new best.
+      GameSheet playing = {};
+      playing.on = true;
+      playing.score = 999;
+      playing.hint = true;
+      playing.barW = kFieldW;
+      playing.confettiMs = -1;
+      GameSheet over = playing;
+      over.over = true;
+      over.hint = false;
+      over.best = 999;
+      GameSheet best = over;
+      best.newBest = true;
       printf("%s\n    {\"title\": \"PLAY\", \"back\": ", sheets);
       putRect(backChipRect());
       printf(", \"texts\": ");
-      putTexts(printedBy([](M5Canvas &canvas) { drawGame(canvas, 0, {false}); }));
-      printf("}");
+      putTexts(printedBy([](M5Canvas &canvas) { drawGame(canvas, 0, {}); }));
+      printf(", \"game\": {\"playing_texts\": ");
+      putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, playing); }));
+      printf(", \"field\": ");
+      putRect(kFieldRect);
+      printf(", \"bar\": ");
+      putRect(kRoundBarRect);
+      printf(", \"hint\": ");
+      putRect(kHintRect);
+      printf(", \"results\": ");
+      putRect(kResultsRect);
+      printf(", \"again\": ");
+      putRect(againChipRect());
+      printf(", \"over_texts\": ");
+      putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, over); }));
+      printf(", \"best_texts\": ");
+      putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, best); }));
+      printf("}}");
     }
 
     printf("\n  ],\n  \"touch\": [");
@@ -1755,6 +1805,10 @@ int main(int argc, char **argv)
     case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
     default: qa::expect(rec, s, i); break;
 #else
+    // The bench and the redraw check steer the PLAY game too.
+    case Op::Tilt:
+      for (int axis = 0; axis < 3; ++axis) { M5.Imu.accel[axis] = s.n[axis] / 1000.0f; }
+      break;
     default: break;
 #endif
     }

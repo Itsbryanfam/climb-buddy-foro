@@ -688,5 +688,62 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+
+  // The PLAY sheet's Catch, tilted the way the day scripts tilt it: toward the
+  // left edge 1.2 s after PLAY opens, toward the right 0.8 s later, then flat.
+  const std::vector<Action> playWithDayTilts = {
+    tap("log.play"), wait(1200), tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(800), tilt(0, 0, 1000),
+  };
+  std::vector<Scenario> catchGame = requiring(kGame, {
+    {"play-starts-a-round-with-a-score-a-tilt-hint-and-a-full-bar", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(300), expectText("PLAY"), expectText("SCORE 0"), expectText("< TILT TO RUN >"), expectNoText("AGAIN"),
+      expectColorIn(270, 62, 10, 3, 255, 214, 120),
+    }})},
+    {"the-day-scripts-tilts-catch-four-holds-the-last-gold-for-6-points", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(500), expectText("+3"), expectText("SCORE 6"), expectNoText("< TILT TO RUN >"), wait(700), expectNoText("+3"),
+    }})},
+    // Kip's helmet red shows where Kip is.
+    {"tilting-toward-an-edge-runs-the-climber-that-way", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(1000), tilt(-700, 0, 714), wait(700), expectColorIn(30, 62, 80, 124, 238, 60, 41),
+      tilt(700, 0, 714), wait(1600), expectColorIn(230, 62, 60, 124, 238, 60, 41),
+    }})},
+    {"a-board-left-flat-catches-none-of-the-first-holds", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(3800), expectText("SCORE 0"), expectText("< TILT TO RUN >"), wait(400), expectNoText("< TILT TO RUN >"),
+    }})},
+    {"the-round-ends-at-25-seconds-with-time-the-score-and-a-new-best", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(18200), expectColorIn(30, 62, 20, 3, 255, 120, 40), expectNoText("TIME!"),
+      wait(4300), expectText("TIME!"), expectText("SCORE 12"), expectText("NEW BEST!"), expectText("AGAIN"), expectNoText("< TILT TO RUN >"),
+      wait(1500), expectColorIn(30, 62, 260, 124, 255, 120, 140),
+    }})},
+    // Where the holds fall depends only on the round since the board started,
+    // so these tilts score 12 in the first round, and a flat board 5 in the second.
+    {"again-plays-another-round-and-keeps-the-best", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(22300), tap("sheet.again"), wait(300), expectText("SCORE 0"), expectText("< TILT TO RUN >"), expectNoText("TIME!"),
+      expectNoText("AGAIN"), wait(25000), expectText("TIME!"), expectText("SCORE 5"), expectText("BEST 12"),
+    }})},
+    {"the-best-lasts-until-the-board-restarts", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(22300), expectText("NEW BEST!"), reboot(), wait(500),
+    }, openLog, playWithDayTilts, {
+      wait(22300), expectText("SCORE 12"), expectText("NEW BEST!"),
+    }})},
+    {"back-ends-a-round-and-play-starts-a-fresh-one", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(500), expectText("SCORE 6"), tap("sheet.back"), wait(300), expectText("TODAY +0/40 SESSION"),
+      tap("log.play"), wait(300), expectText("SCORE 0"), expectText("< TILT TO RUN >"),
+    }})},
+    {"the-game-earns-no-happiness-and-spends-no-energy", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(22300), expectText("TIME!"), expectNvs("happy", 50), expectNvs("energy", 100), expectNvs("gained", 0),
+      tap("sheet.back"), wait(300), tap("log.done"), wait(300), expectText("HAPPY 50"),
+    }})},
+  });
+  std::vector<Scenario> noCatchGame = requiring(!kGame, {
+    {"without-the-game-tilts-leave-the-board-alone", kip, {
+      wait(500), tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(800), tilt(0, 0, 1000), wait(500),
+      expectText("HAPPY 50"), expectNoText("SCORE"), expectNvs("happy", 50),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&catchGame, &noCatchGame})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }
