@@ -748,9 +748,9 @@ namespace layout
       putRect(buttonRect(button));
     }
     printf("], \"texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, false, BarButton::None); }));
+    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, kOverlayNone, BarButton::None); }));
     printf(", \"open_texts\": ");
-    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, true, BarButton::None); }));
+    putTexts(printedBy([](M5Canvas &canvas) { drawButtons(canvas, 0, kOverlayLog, BarButton::None); }));
 
     printf("},\n  \"log\": {\"tiles\": [");
     for (const LogTileFace &face : kLogTiles)

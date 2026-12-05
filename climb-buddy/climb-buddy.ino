@@ -532,7 +532,7 @@ Scene buildScene(uint32_t now) {
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
   play.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
-  play.buttons = {overlay == kOverlayLog, held.part == HeldPart::Bar ? held.bar : BarButton::None};
+  play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
   if (overlay == kOverlayLog) {
