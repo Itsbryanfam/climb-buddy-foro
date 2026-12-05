@@ -1292,6 +1292,7 @@ struct Scene {
 };
 
 void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
+  settleAction(whoIndex, now);
   const Character &who = kCharacters[whoIndex];
   int mood = moodFromHappiness(happiness);
   uint32_t elapsed = now - gActStart;

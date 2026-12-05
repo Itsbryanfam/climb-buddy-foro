@@ -549,31 +549,11 @@ void settleAction(int whoIndex, uint32_t now) {
   }
 }
 
-void beginTry() {
-  if (gAct != kActIdle) {
+void beginAct(int act) {
+  if ((act == kActTry || act == kActPet) && gAct != kActIdle) {
     return;
   }
-  gAct = kActTry;
-  gActStart = millis();
-}
-
-void beginBoost() {
-  gAct = kActBoost;
-  gActStart = millis();
-}
-
-void beginRest() {
-  gAct = kActRest;
-  gActStart = millis();
-}
-
-void beginPet() {
-  gAct = kActPet;
-  gActStart = millis();
-}
-
-void beginSend() {
-  gAct = kActClimb;
+  gAct = act;
   gActStart = millis();
 }
 
