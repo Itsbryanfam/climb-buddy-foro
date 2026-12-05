@@ -64,7 +64,7 @@ std::vector<Scenario> qaCases(void)
       tap("info.back"), wait(500), expectText("CHOOSE CLIMBER"), expectText("DUSTY KIP CRAGGY MOMO"), expectNoText("CONFIRM"),
     }})},
     {"confirm-asks-for-the-clock-when-it-was-never-set", newBoard, join({toClock, {
-      expectText("MONTH HOUR"), expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"), expectNvs("character", 1),
+      expectText("MONTH HOUR"), expectText("SAVE"), expectDimmedText("CANCEL"), expectNoText("CHOOSE CLIMBER"), expectNvs("character", 1),
     }})},
     {"saving-the-first-clock-starts-play", newBoard, join({toClock, {
       tap("clock.hour+"), wait(300), expectText("DEC 1"),
@@ -74,7 +74,7 @@ std::vector<Scenario> qaCases(void)
       reboot(), wait(500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"), expectNoText("CHOOSE CLIMBER"), expectNoText("SAVE"),
     }})},
     {"a-later-boot-asks-only-for-the-clock", newBoard, join({toClock, {
-      reboot(), wait(500), expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
+      reboot(), wait(500), expectText("SAVE"), expectDimmedText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
       tap("clock.save"), wait(500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"),
     }})},
     {"a-later-boot-asks-only-for-the-climber", clockOnly, {
@@ -114,7 +114,7 @@ std::vector<Scenario> qaCases(void)
       expectText("TODAY +17/40"),
     }})},
     {"log-sheet-dims-attempt-and-send-and-they-do-nothing", kip, join({{wait(500)}, openLog, {
-      expectText("CLOSE"), expectNoText("ATTEMPT"), expectNoText("SEND"),
+      expectText("CLOSE"), expectDimmedText("ATTEMPT"), expectDimmedText("SEND"),
       tap("attempt"), wait(300), tap("send"), wait(300), expectText("TODAY +0/40"), expectText("HAPPY 50"), expectNvs("happy", 50),
       tap("log.done"), wait(300), expectText("ATTEMPT LOG SEND"),
     }})},
@@ -125,7 +125,7 @@ std::vector<Scenario> qaCases(void)
     {"closing-the-summary-resets-the-session-and-keeps-the-day", kip, join({sessionLogs, openSummary, {
       tap("summary.close"), wait(300), expectNoText("Session"),
     }, openSummary, {
-      expectText("Attempts 0"), expectText("Sends 0"), expectText("Warm-ups 0"), expectText("Rest 0"), expectText("Today +21"), expectNoText("ATTEMPT LOG SEND"),
+      expectText("Attempts 0"), expectText("Sends 0"), expectText("Warm-ups 0"), expectText("Rest 0"), expectText("Today +21"), expectDimmedText("ATTEMPT LOG SEND"),
       tap("summary.close"), wait(300),
     }, openLog, {
       expectText("TODAY +21/40"), expectNvs("dA", 2), expectNvs("dS", 1), expectNvs("dW", 1), expectNvs("dR", 1), expectNvs("gained", 21),
@@ -136,7 +136,8 @@ std::vector<Scenario> qaCases(void)
     {"clock-tile-opens-with-the-current-time", kip, join({{
       wait(500), setRtc(2025, 3, 9, 7, 42), wait(700), expectText("HAPPY 50 MAR 9 7:42 AM Kip"),
     }, openClock, {
-      expectText("MAR 7"), expectText("9 42"), expectText("2025 AM"), expectText("CANCEL SAVE"), expectNoText("ATTEMPT LOG SEND"),
+      expectText("MAR 7"), expectText("9 42"), expectText("2025 AM"), expectText("CANCEL SAVE"), expectDimmedText("ATTEMPT LOG SEND"),
+      tap("attempt"), wait(300), expectText("MONTH HOUR"), expectNvs("dA", 0),
     }})},
     {"logging-adds-at-most-40-a-day-then-shows-max", kipAt20, join({sendFourTimes, {
       expectText("HAPPY 60"), wait(1000),
@@ -263,13 +264,13 @@ std::vector<Scenario> qaCases(void)
     }})},
     {"cancel-does-nothing-on-a-clock-never-set", newBoard, join({toClock, {
       tap("clock.min+"), wait(300), tap("clock.hour+"), wait(300), expectText("4 01"), expectText("DEC 1"),
-      tap("clock.cancel"), wait(1500), expectText("MONTH HOUR"), expectText("4 01"), expectText("DEC 1"), expectNoText("CANCEL"),
-      reboot(), wait(500), expectText("SAVE"), expectNoText("CANCEL"), expectText("4 00"), expectText("DEC 12"),
+      tap("clock.cancel"), wait(1500), expectText("MONTH HOUR"), expectText("4 01"), expectText("DEC 1"), expectDimmedText("CANCEL"),
+      reboot(), wait(500), expectText("SAVE"), expectDimmedText("CANCEL"), expectText("4 00"), expectText("DEC 12"),
     }})},
     {"a-drained-clock-battery-asks-for-the-clock-from-the-last-saved-day", kip, {
       wait(500), setRtc(2085, 7, 19, 14, 22), drainClockBattery(), reboot(), wait(500),
       expectText("MONTH HOUR"), expectText("DEC 12"), expectText("4 00"), expectText("2026 PM"),
-      expectText("SAVE"), expectNoText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
+      expectText("SAVE"), expectDimmedText("CANCEL"), expectNoText("CHOOSE CLIMBER"),
       tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 12:00 PM Kip"),
       reboot(), wait(500), expectText("HAPPY 50 DEC 4 12:00 PM Kip"), expectNoText("SAVE"),
     }},
