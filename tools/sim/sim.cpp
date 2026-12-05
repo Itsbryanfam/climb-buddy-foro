@@ -192,6 +192,7 @@ namespace sim
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
     {"undo", 284, 42, {252, 24, 64, 36}},
     {"pet", 196, 120, {142, 60, 110, 95}},
+    {"log.gap", 160, 74, kUntimed},
   };
 #endif
 
@@ -205,13 +206,14 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Label, Shot };
+  enum class Op { Wait, Tap, Hold, Slide, Label, Shot };
 
   struct Action
   {
     Op op;
     int ms;
     const char *arg;
+    const char *to = nullptr;
   };
 
   const int kFirstBoot = -1;
@@ -236,6 +238,7 @@ namespace sim
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
   Action tap(const char *what) { return {Op::Tap, 90, what}; }
   Action hold(const char *what, int ms) { return {Op::Hold, ms, what}; }
+  Action slide(const char *from, const char *to) { return {Op::Slide, 300, from, to}; }
   Action label(const char *what) { return {Op::Label, 0, what}; }
   Action shot(const char *what) { return {Op::Shot, 0, what}; }
 
@@ -313,6 +316,21 @@ namespace sim
       tap("send"), label("send"), wait(400), shot("last-points"), wait(2600),
       tap("attempt"), label("attempt"), wait(400), shot("max"), wait(2600),
       tap("log"), label("log"), wait(600), shot("log-at-cap"),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    all.push_back({"slide-kip", {1, 50, true}, {
+      label("idle"), wait(1500),
+      tap("log"), label("log"), wait(500),
+      slide("log.training", "log.rest"), label("slid-off-tile"), wait(400), shot("slid-off-tile"),
+      tap("log.gap"), label("gap"), wait(400), shot("gap"),
+      tap("log.done"), label("idle"), wait(500),
+      slide("attempt", "send"), label("slid-off-button"), wait(600), shot("slid-off-button"),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
+    // this second release lands 1 ms after the first attempt ends, before a paint settles it.
+    all.push_back({"race-kip", {1, 50, true}, {
+      label("idle"), wait(1500),
+      tap("attempt"), label("attempt"), wait(4286),
+      tap("attempt"), label("second-attempt"), wait(1000), shot("second-attempt"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
     return all;
   }
@@ -460,6 +478,18 @@ namespace sim
           t.open = false;
         }
       }
+    }
+
+    void slide(const Target &from, const Target &to, int ms)
+    {
+      M5.Display.touch.down = true;
+      M5.Display.touch.x = from.x;
+      M5.Display.touch.y = from.y;
+      run(ms / 2);
+      M5.Display.touch.x = to.x;
+      M5.Display.touch.y = to.y;
+      run(ms - ms / 2);
+      M5.Display.touch.down = false;
     }
 
     void press(const Target &t, int ms)
@@ -837,6 +867,7 @@ int main(int argc, char **argv)
     case Op::Wait: rec.run(s.ms); break;
     case Op::Tap:
     case Op::Hold: rec.press(sim::target(s.arg), s.ms); break;
+    case Op::Slide: rec.slide(sim::target(s.arg), sim::target(s.to), s.ms); break;
     case Op::Label: rec.setLabel(s.arg); break;
     case Op::Shot: rec.shot(s.arg); break;
     }
