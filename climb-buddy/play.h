@@ -104,20 +104,25 @@ const uint16_t kSend = rgb565(90, 200, 120);
 // rgb565_2Byte order. With setSwapBytes left false, pushImage reads a
 // uint16_t pointer as swap565_t and copies each word unconverted, and it
 // compares kClear with the raw words. fillRect, lines, and text take plain
-// rgb565() colors and convert them once per call.
-void blitSprite(M5Canvas &canvas, const uint16_t *pixels, int x, int y, bool flip) {
+// rgb565() colors and convert them once per call. A mirrored picture is at
+// most kSpriteW wide.
+void blitPicture(M5Canvas &canvas, const uint16_t *pixels, int x, int y, int w, int h, bool flip) {
   if (!flip) {
-    canvas.pushImage(x, y, kSpriteW, kSpriteH, pixels, kClear);
+    canvas.pushImage(x, y, w, h, pixels, kClear);
     return;
   }
   uint16_t mirrored[kSpriteW];
-  for (int row = 0; row < kSpriteH; row++) {
-    const uint16_t *src = pixels + row * kSpriteW;
-    for (int col = 0; col < kSpriteW; col++) {
-      mirrored[col] = src[kSpriteW - 1 - col];
+  for (int row = 0; row < h; row++) {
+    const uint16_t *src = pixels + row * w;
+    for (int col = 0; col < w; col++) {
+      mirrored[col] = src[w - 1 - col];
     }
-    canvas.pushImage(x, y + row, kSpriteW, 1, mirrored, kClear);
+    canvas.pushImage(x, y + row, w, 1, mirrored, kClear);
   }
+}
+
+void blitSprite(M5Canvas &canvas, const uint16_t *pixels, int x, int y, bool flip) {
+  blitPicture(canvas, pixels, x, y, kSpriteW, kSpriteH, flip);
 }
 
 struct Actor {
@@ -149,6 +154,44 @@ Rect actorRect(const Actor &actor) {
   const ArtFrame &f = *actor.frame;
   int left = actor.flip ? kSpriteW - 1 - f.opaqueRight : f.opaqueLeft;
   return {actor.x + left, actor.y + f.opaqueTop, f.opaqueRight - f.opaqueLeft + 1, f.opaqueBottom - f.opaqueTop + 1};
+}
+
+// Which way the actor's head faces on screen.
+Facing shownFacing(const Actor &actor) {
+  Facing drawn = actor.frame ? actor.frame->facing : Facing::Front;
+  return actor.flip ? (Facing)(-(int)drawn) : drawn;
+}
+
+// A worn picture, in the art arrays' format and at most kSpriteW wide. It is
+// drawn to fit the frame's art as stored, and mirrors with the actor.
+struct Accessory {
+  const uint16_t *pixels;
+  uint8_t w;
+  uint8_t h;
+};
+
+// The accessory's own pixel that sits on the head anchor.
+struct AccessoryAnchor {
+  uint8_t x;
+  uint8_t y;
+};
+
+Rect accessoryRect(const Accessory &sprite, const Actor &actor, AccessoryAnchor anchor) {
+  if (!actor.frame) {
+    return kNoRect;
+  }
+  const ArtFrame &f = *actor.frame;
+  int headX = actor.flip ? kSpriteW - 1 - f.headX : f.headX;
+  int pinX = actor.flip ? sprite.w - 1 - anchor.x : anchor.x;
+  return {actor.x + headX - pinX, actor.y + f.headY - anchor.y, sprite.w, sprite.h};
+}
+
+void drawAccessory(M5Canvas &canvas, const Accessory &sprite, const Actor &actor, AccessoryAnchor anchor) {
+  Rect r = accessoryRect(sprite, actor, anchor);
+  if (rectEmpty(r)) {
+    return;
+  }
+  blitPicture(canvas, sprite.pixels, r.x, r.y, sprite.w, sprite.h, actor.flip);
 }
 
 const int kPetMinPx = 48;
