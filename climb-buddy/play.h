@@ -29,18 +29,10 @@ const int kWorkTileW = 128;
 const int kWorkTileH = 44;
 const int kToolTileW = 84;
 const int kToolTileH = 38;
-const int kLogTiles = 7;
-// Set-clock screen. Six fields in two columns, each with a 40px - and +.
-// Left column is the date (month, day, year). Right column is the time
-// (hour, minute, AM/PM). SAVE sits under them.
-// Control ids: 1..6 are minus, 7..12 are plus, kClockSave is the save button.
-// Field numbers stay 0 hour, 1 minute, 2 AM/PM, 3 month, 4 day, 5 year.
 const int kClockRows = 3;
 const int kClockBtn = 40;
 const int kClockGap = 8;
 const int kClockColW = 130;
-const int kClockSave = 13;
-const int kClockCancel = 14;
 
 struct Rect {
   int x;
@@ -752,22 +744,26 @@ void drawRockButton(M5Canvas &canvas, int theme, int x, int y, int w, int h, con
   drawCenteredText(canvas, x + kBtnSlice, y + kBtnSlice + nudge, w - 2 * kBtnSlice, h - 2 * kBtnSlice, label, 1, pressed ? kName : kPaper);
 }
 
-Rect buttonRect(int button) {
-  if (button == 0) {
+enum class BarButton { None, Attempt, Log, Send };
+
+Rect buttonRect(BarButton button) {
+  if (button == BarButton::None) {
     return kNoRect;
   }
-  int x = 4 + (button - 1) * 106;
-  int w = button == 3 ? kScreenW - x - 4 : 100;
+  int slot = (int)button - (int)BarButton::Attempt;
+  int x = 4 + slot * 106;
+  int w = button == BarButton::Send ? kScreenW - x - 4 : 100;
   return {x, kButtonY + 4, w, 32};
 }
 
-void drawButtons(M5Canvas &canvas, int theme, bool sheetOpen, int pressed) {
+void drawButtons(M5Canvas &canvas, int theme, bool sheetOpen, BarButton pressed) {
+  const BarButton buttons[] = {BarButton::Attempt, BarButton::Log, BarButton::Send};
   const char *labels[] = {"ATTEMPT", sheetOpen ? "CLOSE" : "LOG", "SEND"};
   canvas.fillRect(0, kButtonY, kScreenW, kScreenH - kButtonY, kInk);
-  for (int button = 1; button <= 3; button++) {
-    Rect r = buttonRect(button);
-    drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[button - 1], pressed == button);
-    if (sheetOpen && button != 2) {
+  for (int i = 0; i < 3; i++) {
+    Rect r = buttonRect(buttons[i]);
+    drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[i], pressed == buttons[i]);
+    if (sheetOpen && buttons[i] != BarButton::Log) {
       canvas.fillRectAlpha(r.x, r.y, r.w, r.h, 150, kInk);
     }
   }
@@ -782,23 +778,50 @@ bool inRect(const Rect &r, int x, int y) {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
-Rect logTileRect(int tile) {
-  int left = kPanelX + kPanelSlice + kTileGap;
-  if (tile <= 4) {
-    int col = (tile - 1) % 2;
-    int row = (tile - 1) / 2;
-    return {left + col * (kWorkTileW + kTileGap), kTileTop + row * (kWorkTileH + kTileGap), kWorkTileW, kWorkTileH};
-  }
-  return {left + (tile - 5) * (kToolTileW + kTileGap), kTileTop + 2 * (kWorkTileH + kTileGap), kToolTileW, kToolTileH};
+enum class LogTile { None, WarmUp, Training, Endurance, Rest, Session, Climber, Clock };
+
+struct LogTileFace {
+  LogTile tile;
+  const char *label;
+  int points;
+};
+
+const LogTileFace kLogTiles[] = {
+  {LogTile::WarmUp, "WARM-UP", kGainWarmup},
+  {LogTile::Training, "TRAINING", kGainTraining},
+  {LogTile::Endurance, "ENDURANCE", kGainEndurance},
+  {LogTile::Rest, "REST", kGainRest},
+  {LogTile::Session, "SESSION", 0},
+  {LogTile::Climber, "CLIMBER", 0},
+  {LogTile::Clock, "CLOCK", 0},
+};
+
+bool isWorkTile(LogTile tile) {
+  return tile <= LogTile::Rest;
 }
 
-int logTileAt(int x, int y) {
-  for (int tile = 1; tile <= kLogTiles; tile++) {
-    if (inRect(logTileRect(tile), x, y)) {
-      return tile;
+Rect logTileRect(LogTile tile) {
+  if (tile == LogTile::None) {
+    return kNoRect;
+  }
+  int left = kPanelX + kPanelSlice + kTileGap;
+  if (isWorkTile(tile)) {
+    int slot = (int)tile - (int)LogTile::WarmUp;
+    int col = slot % 2;
+    int row = slot / 2;
+    return {left + col * (kWorkTileW + kTileGap), kTileTop + row * (kWorkTileH + kTileGap), kWorkTileW, kWorkTileH};
+  }
+  int slot = (int)tile - (int)LogTile::Session;
+  return {left + slot * (kToolTileW + kTileGap), kTileTop + 2 * (kWorkTileH + kTileGap), kToolTileW, kToolTileH};
+}
+
+LogTile logTileAt(int x, int y) {
+  for (const LogTileFace &face : kLogTiles) {
+    if (inRect(logTileRect(face.tile), x, y)) {
+      return face.tile;
     }
   }
-  return 0;
+  return LogTile::None;
 }
 
 void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, const char *points, bool pressed) {
@@ -811,22 +834,20 @@ void drawTile(M5Canvas &canvas, int theme, const Rect &r, const char *label, con
   drawCenteredText(canvas, innerX, top + kCapPx + 5, innerW, kCapPx, points, 1, kName);
 }
 
-void drawLogMenu(M5Canvas &canvas, int theme, int down, int gained) {
-  const char *labels[] = {"WARM-UP", "TRAINING", "ENDURANCE", "REST", "SESSION", "CLIMBER", "CLOCK"};
-  const int points[] = {kGainWarmup, kGainTraining, kGainEndurance, kGainRest};
+void drawLogMenu(M5Canvas &canvas, int theme, LogTile down, int gained) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
   int innerY = kPanelY + kPanelSlice;
   drawPx(canvas, kPanelX + kPanelSlice + 8, innerY + 3, "LOG", 2, kName);
   char line[16];
   snprintf(line, sizeof(line), "TODAY +%d/%d", gained, kDailyCap);
   drawRightText(canvas, kPanelX + kPanelW - kPanelSlice - 8, innerY + 3, 14, line, 1, gained >= kDailyCap ? kName : kPaper);
-  for (int tile = 1; tile <= kLogTiles; tile++) {
-    Rect r = logTileRect(tile);
-    if (tile <= 4) {
-      snprintf(line, sizeof(line), "+%d", points[tile - 1]);
-      drawTile(canvas, theme, r, labels[tile - 1], line, down == tile);
+  for (const LogTileFace &face : kLogTiles) {
+    Rect r = logTileRect(face.tile);
+    if (isWorkTile(face.tile)) {
+      snprintf(line, sizeof(line), "+%d", face.points);
+      drawTile(canvas, theme, r, face.label, line, down == face.tile);
     } else {
-      drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, labels[tile - 1], down == tile);
+      drawRockButton(canvas, theme, r.x, r.y, r.w, r.h, face.label, down == face.tile);
     }
   }
 }
@@ -871,78 +892,103 @@ void drawSummary(M5Canvas &canvas, int theme, int attempts, int sends, int warm,
   drawCenteredText(canvas, foot.x, foot.y + (pressed ? kPressNudgePx : 0), foot.w, kCapPx, "Tap to close", 1, pressed ? kPaper : kName);
 }
 
-void clockCell(int index, int &x, int &y) {
-  // 0..2 are the time fields, drawn in the right column.
-  // 3..5 are the date fields, drawn in the left column.
-  int col = index < kClockRows ? 1 : 0;
-  int row = index % kClockRows;
+enum class ClockField { Hour, Minute, AmPm, Month, Day, Year };
+
+enum class ClockControl {
+  None,
+  HourMinus, HourPlus,
+  MinuteMinus, MinutePlus,
+  AmPmMinus, AmPmPlus,
+  MonthMinus, MonthPlus,
+  DayMinus, DayPlus,
+  YearMinus, YearPlus,
+  Save,
+  Cancel,
+};
+
+struct ClockStepper {
+  ClockField field;
+  const char *label;
+  ClockControl minus;
+  ClockControl plus;
+};
+
+const ClockStepper kClockSteppers[] = {
+  {ClockField::Hour, "HOUR", ClockControl::HourMinus, ClockControl::HourPlus},
+  {ClockField::Minute, "MIN", ClockControl::MinuteMinus, ClockControl::MinutePlus},
+  {ClockField::AmPm, "AM/PM", ClockControl::AmPmMinus, ClockControl::AmPmPlus},
+  {ClockField::Month, "MONTH", ClockControl::MonthMinus, ClockControl::MonthPlus},
+  {ClockField::Day, "DAY", ClockControl::DayMinus, ClockControl::DayPlus},
+  {ClockField::Year, "YEAR", ClockControl::YearMinus, ClockControl::YearPlus},
+};
+
+bool isStepper(ClockControl control) {
+  return control != ClockControl::None && control != ClockControl::Save && control != ClockControl::Cancel;
+}
+
+void clockCell(ClockField field, int &x, int &y) {
+  int col = field <= ClockField::AmPm ? 1 : 0;
+  int row = (int)field % kClockRows;
   x = kPanelX + kPanelSlice + col * (kClockColW + kClockGap);
   y = kPanelY + kPanelSlice + row * kClockBtn;
 }
 
-void clockActionRect(int which, int &x, int &y, int &w, int &h) {
-  // which 0 is CANCEL, 1 is SAVE. They split the strip under the fields.
-  int stripX = kPanelX + kPanelSlice;
-  int stripW = kPanelW - 2 * kPanelSlice;
-  y = kPanelY + kPanelSlice + kClockRows * kClockBtn;
-  h = kPanelH - 2 * kPanelSlice - kClockRows * kClockBtn;
-  w = (stripW - kClockGap) / 2;
-  x = stripX + which * (w + kClockGap);
+Rect stepperRect(ClockField field, bool plus) {
+  int x, y;
+  clockCell(field, x, y);
+  return {plus ? x + kClockColW - kClockBtn : x, y, kClockBtn, kClockBtn};
 }
 
-// 0 is a miss. 1..6 step that field down, 7..12 step it up, kClockSave saves.
-int clockControlAt(int x, int y) {
-  for (int i = 0; i < 6; i++) {
+Rect clockControlRect(ClockControl control) {
+  if (control == ClockControl::Cancel || control == ClockControl::Save) {
+    int w = (kPanelW - 2 * kPanelSlice - kClockGap) / 2;
+    int x = kPanelX + kPanelSlice + (control == ClockControl::Save ? w + kClockGap : 0);
+    int y = kPanelY + kPanelSlice + kClockRows * kClockBtn;
+    return {x, y, w, kPanelH - 2 * kPanelSlice - kClockRows * kClockBtn};
+  }
+  for (const ClockStepper &stepper : kClockSteppers) {
+    if (control == stepper.minus || control == stepper.plus) {
+      return stepperRect(stepper.field, control == stepper.plus);
+    }
+  }
+  return kNoRect;
+}
+
+ClockControl clockControlAt(int x, int y) {
+  for (const ClockStepper &stepper : kClockSteppers) {
     int cx, cy;
-    clockCell(i, cx, cy);
+    clockCell(stepper.field, cx, cy);
     if (y < cy || y >= cy + kClockBtn) {
       continue;
     }
     // The drawn buttons are 40px. The rest of the row counts too, so a
     // tap on the label still hits minus (left) or plus (right).
     if (x >= cx && x < cx + kClockColW / 2) {
-      return i + 1;
+      return stepper.minus;
     }
     if (x >= cx + kClockColW / 2 && x < cx + kClockColW) {
-      return i + 7;
+      return stepper.plus;
     }
   }
-  int sx, sy, sw, sh;
-  clockActionRect(0, sx, sy, sw, sh);
-  if (x >= sx && y >= sy && x < sx + sw && y < sy + sh) {
-    return kClockCancel;
+  if (inRect(clockControlRect(ClockControl::Cancel), x, y)) {
+    return ClockControl::Cancel;
   }
-  clockActionRect(1, sx, sy, sw, sh);
-  if (x >= sx && y >= sy && x < sx + sw && y < sy + sh) {
-    return kClockSave;
+  if (inRect(clockControlRect(ClockControl::Save), x, y)) {
+    return ClockControl::Save;
   }
-  return 0;
+  return ClockControl::None;
 }
 
-Rect clockControlRect(int control) {
-  Rect r = kNoRect;
-  if (control == kClockCancel || control == kClockSave) {
-    clockActionRect(control == kClockSave ? 1 : 0, r.x, r.y, r.w, r.h);
-  } else if (control != 0) {
-    clockCell((control - 1) % 6, r.x, r.y);
-    if (control > 6) {
-      r.x += kClockColW - kClockBtn;
-    }
-    r.w = kClockBtn;
-    r.h = kClockBtn;
-  }
-  return r;
-}
-
-int clockStackTop(int field) {
+int clockStackTop(ClockField field) {
   int cx, cy;
   clockCell(field, cx, cy);
   return cy + (kClockBtn - (kCapPx + 4 + kCapPx)) / 2;
 }
 
-Rect clockValueRect(int field) {
-  Rect minus = clockControlRect(field + 1);
-  return {minus.x + kClockBtn, clockStackTop(field) + kCapPx + 4, kClockColW - 2 * kClockBtn, kCapPx + 1};
+Rect clockValueRect(ClockField field) {
+  int cx, cy;
+  clockCell(field, cx, cy);
+  return {cx + kClockBtn, clockStackTop(field) + kCapPx + 4, kClockColW - 2 * kClockBtn, kCapPx + 1};
 }
 
 void drawZzz(M5Canvas &canvas, int x, int y, int bob) {
@@ -958,36 +1004,36 @@ Rect zzzRect(const Effect &zzz) {
   return {zzz.x, zzz.y - 20 - zzz.t, 20 + kGlyphPx, 20 + kGlyphPx + kShadowPx};
 }
 
-void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute, int down) {
+void drawClock(M5Canvas &canvas, int theme, int year, int month, int day, int hour, int minute, ClockControl down) {
   drawPanel(canvas, theme, kPanelX, kPanelY, kPanelW, kPanelH);
-  const char *labels[] = {"HOUR", "MIN", "AM/PM", "MONTH", "DAY", "YEAR"};
   char value[8];
-  for (int i = 0; i < 6; i++) {
-    Rect minus = clockControlRect(i + 1);
-    Rect plus = clockControlRect(i + 7);
-    drawRockButton(canvas, theme, minus.x, minus.y, minus.w, minus.h, "-", down == i + 1);
-    drawRockButton(canvas, theme, plus.x, plus.y, plus.w, plus.h, "+", down == i + 7);
-    if (i == 0) {
+  for (const ClockStepper &stepper : kClockSteppers) {
+    ClockField field = stepper.field;
+    Rect minus = stepperRect(field, false);
+    Rect plus = stepperRect(field, true);
+    drawRockButton(canvas, theme, minus.x, minus.y, minus.w, minus.h, "-", down == stepper.minus);
+    drawRockButton(canvas, theme, plus.x, plus.y, plus.w, plus.h, "+", down == stepper.plus);
+    if (field == ClockField::Hour) {
       snprintf(value, sizeof(value), "%d", hourTo12(hour));
-    } else if (i == 1) {
+    } else if (field == ClockField::Minute) {
       snprintf(value, sizeof(value), "%02d", minute);
-    } else if (i == 2) {
+    } else if (field == ClockField::AmPm) {
       snprintf(value, sizeof(value), "%s", hourIsPm(hour) ? "PM" : "AM");
-    } else if (i == 3) {
+    } else if (field == ClockField::Month) {
       snprintf(value, sizeof(value), "%s", monthName(month));
-    } else if (i == 4) {
+    } else if (field == ClockField::Day) {
       snprintf(value, sizeof(value), "%d", day);
     } else {
       snprintf(value, sizeof(value), "%d", year);
     }
-    Rect zone = clockValueRect(i);
-    drawCenteredText(canvas, zone.x, clockStackTop(i), zone.w, kCapPx, labels[i], 1, kName);
+    Rect zone = clockValueRect(field);
+    drawCenteredText(canvas, zone.x, clockStackTop(field), zone.w, kCapPx, stepper.label, 1, kName);
     drawCenteredText(canvas, zone.x, zone.y, zone.w, kCapPx, value, 1, kPaper);
   }
-  Rect cancel = clockControlRect(kClockCancel);
-  drawRockButton(canvas, theme, cancel.x, cancel.y, cancel.w, cancel.h, "CANCEL", down == kClockCancel);
-  Rect save = clockControlRect(kClockSave);
-  drawRockButton(canvas, theme, save.x, save.y, save.w, save.h, "SAVE", down == kClockSave);
+  Rect cancel = clockControlRect(ClockControl::Cancel);
+  drawRockButton(canvas, theme, cancel.x, cancel.y, cancel.w, cancel.h, "CANCEL", down == ClockControl::Cancel);
+  Rect save = clockControlRect(ClockControl::Save);
+  drawRockButton(canvas, theme, save.x, save.y, save.w, save.h, "SAVE", down == ClockControl::Save);
 }
 
 struct Summary {
@@ -1009,7 +1055,7 @@ struct StatusBar {
 
 struct ButtonBar {
   bool sheetOpen;
-  int pressed;
+  BarButton pressed;
 };
 
 struct Overlay {
@@ -1021,21 +1067,66 @@ struct Overlay {
   int day;
   int hour;
   int minute;
-  int down;
+  LogTile tileDown;
+  bool summaryDown;
+  ClockControl clockDown;
 };
 
-const int kHeldBar = 1;
-const int kHeldPanel = 2;
-const int kHeldCave = 3;
-const int kHeldPet = 4;
-const int kHeldUndo = 5;
-const int kCaveBack = 5;
+enum class CaveButton { None, DustyPlate, KipPlate, CraggyPlate, MomoPlate, GridBack, NoteBack, NoteConfirm };
+
+CaveButton plateOf(int climber) {
+  return (CaveButton)((int)CaveButton::DustyPlate + climber);
+}
+
+int plateClimber(CaveButton plate) {
+  return (int)plate - (int)CaveButton::DustyPlate;
+}
+
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo };
 
 struct Held {
-  int part;
-  int index;
+  HeldPart part;
+  BarButton bar;
+  LogTile tile;
+  ClockControl clock;
+  CaveButton cave;
   bool repeating;
 };
+
+bool holding(const Held &h) {
+  if (h.part == HeldPart::Bar) {
+    return h.bar != BarButton::None;
+  }
+  if (h.part == HeldPart::Log) {
+    return h.tile != LogTile::None;
+  }
+  if (h.part == HeldPart::Clock) {
+    return h.clock != ClockControl::None;
+  }
+  if (h.part == HeldPart::Cave) {
+    return h.cave != CaveButton::None;
+  }
+  return h.part != HeldPart::None;
+}
+
+bool sameHeld(const Held &a, const Held &b) {
+  if (a.part != b.part) {
+    return false;
+  }
+  if (a.part == HeldPart::Bar) {
+    return a.bar == b.bar;
+  }
+  if (a.part == HeldPart::Log) {
+    return a.tile == b.tile;
+  }
+  if (a.part == HeldPart::Clock) {
+    return a.clock == b.clock;
+  }
+  if (a.part == HeldPart::Cave) {
+    return a.cave == b.cave;
+  }
+  return true;
+}
 
 const int kPopNone = 0;
 const int kPopPoints = 1;
@@ -1149,7 +1240,7 @@ struct Scene {
   int infoIndex;
   bool hop;
   bool canReturn;
-  int caveDown;
+  CaveButton caveDown;
   Pop pop;
   Chip undo;
 };
@@ -1296,14 +1387,14 @@ int drawFitLine(M5Canvas &canvas, int center, int y, int maxW, const char *text,
   return y;
 }
 
-int selectAt(int x, int y) {
+CaveButton plateAt(int x, int y) {
   if (y < 100 || y >= kSelectLabelY + kSelectLabelH) {
-    return -1;
+    return CaveButton::None;
   }
   if (x < 0 || x >= kScreenW) {
-    return -1;
+    return CaveButton::None;
   }
-  return x / 80;
+  return plateOf(x / 80);
 }
 
 const int kSelectBackSlopPx = 4;
@@ -1313,18 +1404,17 @@ bool selectBackAt(int x, int y) {
   return x >= 0 && x < kSelectBackX + kSelectBackW + kSelectBackSlopPx && y >= 0 && y < kSelectBackTouchH;
 }
 
-// 1 is BACK, 2 is CONFIRM.
-int selectInfoAt(int x, int y) {
+CaveButton noteButtonAt(int x, int y) {
   if (y < kInfoBtnY - 8 || y >= kInfoBtnY + kInfoBtnH + 8) {
-    return 0;
+    return CaveButton::None;
   }
   if (x >= 44 && x < 44 + kInfoBtnW) {
-    return 1;
+    return CaveButton::NoteBack;
   }
   if (x >= 172 && x < 172 + kInfoBtnW) {
-    return 2;
+    return CaveButton::NoteConfirm;
   }
-  return 0;
+  return CaveButton::None;
 }
 
 Rect caveClimberRect(int index, bool hop) {
@@ -1343,17 +1433,20 @@ void drawLimeButton(M5Canvas &canvas, const Rect &r, uint16_t fill, const char *
   drawCenteredText(canvas, r.x + kLimeSlice, r.y + kLimeSlice + nudge, r.w - 2 * kLimeSlice, r.h - 2 * kLimeSlice, label, 1, pressed ? kName : ink);
 }
 
-Rect caveButtonRect(bool info, int index) {
-  if (info) {
-    return {index == 1 ? 44 : 172, kInfoBtnY, kInfoBtnW, kInfoBtnH};
+Rect caveButtonRect(CaveButton button) {
+  if (button == CaveButton::None) {
+    return kNoRect;
   }
-  if (index == kCaveBack) {
+  if (button == CaveButton::NoteBack || button == CaveButton::NoteConfirm) {
+    return {button == CaveButton::NoteBack ? 44 : 172, kInfoBtnY, kInfoBtnW, kInfoBtnH};
+  }
+  if (button == CaveButton::GridBack) {
     return {kSelectBackX, kSelectBackY, kSelectBackW, kSelectBackH};
   }
-  return {kSelectXs[index - 1] - kSelectLabelW / 2, kSelectLabelY, kSelectLabelW, kSelectLabelH};
+  return {kSelectXs[plateClimber(button)] - kSelectLabelW / 2, kSelectLabelY, kSelectLabelW, kSelectLabelH};
 }
 
-void drawSelectInfo(M5Canvas &canvas, int index, bool hop, int down) {
+void drawSelectInfo(M5Canvas &canvas, int index, bool hop, CaveButton down) {
   drawLimeBox(canvas, 30, 28, 259, 185, limestone_fill);
   Rect at = infoClimberRect(hop);
   blitSprite(canvas, selectPixels(index, hop), at.x, at.y, false);
@@ -1363,11 +1456,11 @@ void drawSelectInfo(M5Canvas &canvas, int index, bool hop, int down) {
   drawCenteredText(canvas, innerX, 138, innerW, kCapPx, kSelectKinds[index], 1, kKindInk);
   int textY = drawFitLine(canvas, 30 + 259 / 2, 154, innerW - 6, kSelectBlurbs[index][0], kPaper);
   drawFitLine(canvas, 30 + 259 / 2, textY, innerW - 6, kSelectBlurbs[index][1], kPaper);
-  drawLimeButton(canvas, caveButtonRect(true, 1), limestone_fill, "BACK", kPaper, down == 1);
-  drawLimeButton(canvas, caveButtonRect(true, 2), limestone_confirm, "CONFIRM", kConfirmInk, down == 2);
+  drawLimeButton(canvas, caveButtonRect(CaveButton::NoteBack), limestone_fill, "BACK", kPaper, down == CaveButton::NoteBack);
+  drawLimeButton(canvas, caveButtonRect(CaveButton::NoteConfirm), limestone_confirm, "CONFIRM", kConfirmInk, down == CaveButton::NoteConfirm);
 }
 
-void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn, int down) {
+void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn, CaveButton down) {
   canvas.pushImage(0, 0, kScreenW, kScreenH, cave_select_bg);
   uint16_t shade = rgb565(28, 18, 8);
   for (int i = 0; i < 4; i++) {
@@ -1376,13 +1469,12 @@ void drawSelect(M5Canvas &canvas, bool hop, int infoIndex, bool canReturn, int d
     canvas.fillRectAlpha(x - 10, kSelectFeet - 6, 20, 3, 70, shade);
     Rect at = caveClimberRect(i, hop);
     blitSprite(canvas, selectPixels(i, hop), at.x, at.y, false);
-    bool pressed = infoIndex < 0 && down == i + 1;
-    drawLimeButton(canvas, caveButtonRect(false, i + 1), limestone_fill, kSelectNames[i], kPaper, pressed);
+    drawLimeButton(canvas, caveButtonRect(plateOf(i)), limestone_fill, kSelectNames[i], kPaper, down == plateOf(i));
   }
   drawLimeBox(canvas, kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH, limestone_fill);
   drawCenteredText(canvas, kSelectTitleX + kLimeSlice, kSelectTitleY + kLimeSlice, kSelectTitleW - 2 * kLimeSlice, kSelectTitleH - 2 * kLimeSlice, "CHOOSE CLIMBER", 1, kName);
   if (canReturn) {
-    drawLimeButton(canvas, caveButtonRect(false, kCaveBack), limestone_fill, "BACK", kPaper, infoIndex < 0 && down == kCaveBack);
+    drawLimeButton(canvas, caveButtonRect(CaveButton::GridBack), limestone_fill, "BACK", kPaper, down == CaveButton::GridBack);
   }
   if (infoIndex >= 0) {
     canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
@@ -1442,12 +1534,12 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   drawStatus(canvas, kCharacters[scene.who], status.happiness, status.month, status.day, status.hour, status.minute);
   const Overlay &panel = scene.overlay;
   if (panel.kind == kOverlayLog) {
-    drawLogMenu(canvas, scene.who, panel.down, panel.gained);
+    drawLogMenu(canvas, scene.who, panel.tileDown, panel.gained);
   } else if (panel.kind == kOverlaySummary) {
     const Summary &s = panel.summary;
-    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, panel.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down != 0);
+    drawSummary(canvas, scene.who, s.attempts, s.sends, s.warm, s.train, s.endure, s.rest, panel.gained, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.summaryDown);
   } else if (panel.kind == kOverlayClock) {
-    drawClock(canvas, scene.who, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.down);
+    drawClock(canvas, scene.who, panel.year, panel.month, panel.day, panel.hour, panel.minute, panel.clockDown);
   }
   drawButtons(canvas, scene.who, scene.buttons.sheetOpen, scene.buttons.pressed);
 }
@@ -1516,19 +1608,6 @@ bool sameStatus(const StatusBar &a, const StatusBar &b) {
   return a.happiness == b.happiness && a.month == b.month && a.day == b.day && a.hour == b.hour && a.minute == b.minute;
 }
 
-Rect panelControlRect(int kind, int down) {
-  if (down == 0) {
-    return kNoRect;
-  }
-  if (kind == kOverlayLog) {
-    return logTileRect(down);
-  }
-  if (kind == kOverlaySummary) {
-    return summaryFootRect();
-  }
-  return clockControlRect(down);
-}
-
 void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   const Summary &s = was.summary;
   const Summary &t = now.summary;
@@ -1538,15 +1617,22 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
     addDamage(damage, kPanelRect);
     return;
   }
-  if (was.down != now.down) {
-    addDamage(damage, panelControlRect(now.kind, was.down));
-    addDamage(damage, panelControlRect(now.kind, now.down));
+  if (was.tileDown != now.tileDown) {
+    addDamage(damage, logTileRect(was.tileDown));
+    addDamage(damage, logTileRect(now.tileDown));
+  }
+  if (was.summaryDown != now.summaryDown) {
+    addDamage(damage, summaryFootRect());
+  }
+  if (was.clockDown != now.clockDown) {
+    addDamage(damage, clockControlRect(was.clockDown));
+    addDamage(damage, clockControlRect(now.clockDown));
   }
   const bool changed[] = {was.hour != now.hour, was.minute != now.minute, was.hour != now.hour,
                           was.month != now.month, was.day != now.day, was.year != now.year};
   for (int i = 0; i < 6; i++) {
     if (changed[i]) {
-      addDamage(damage, now.kind == kOverlayClock ? clockValueRect(i) : summaryDateRect());
+      addDamage(damage, now.kind == kOverlayClock ? clockValueRect((ClockField)i) : summaryDateRect());
     }
   }
 }
@@ -1567,13 +1653,8 @@ void sceneDamage(const Scene &was, const Scene &now, Damage &damage) {
       }
     }
     if (was.caveDown != now.caveDown) {
-      bool info = now.infoIndex >= 0;
-      if (was.caveDown) {
-        addDamage(damage, caveButtonRect(info, was.caveDown));
-      }
-      if (now.caveDown) {
-        addDamage(damage, caveButtonRect(info, now.caveDown));
-      }
+      addDamage(damage, caveButtonRect(was.caveDown));
+      addDamage(damage, caveButtonRect(now.caveDown));
     }
   } else {
     if (was.backdrop != now.backdrop) {

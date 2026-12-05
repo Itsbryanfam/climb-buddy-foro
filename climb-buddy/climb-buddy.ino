@@ -171,31 +171,31 @@ void logSend() {
   remember();
 }
 
-void logTile(int tile) {
-  if (tile == 1) {
+void logTile(LogTile tile) {
+  if (tile == LogTile::WarmUp) {
     beginBoost();
     gain(kGainWarmup, 1);
     progress.warm += 1;
     session.warm += 1;
-  } else if (tile == 2) {
+  } else if (tile == LogTile::Training) {
     beginBoost();
     gain(kGainTraining, 1);
     progress.train += 1;
     session.train += 1;
-  } else if (tile == 3) {
+  } else if (tile == LogTile::Endurance) {
     beginBoost();
     gain(kGainEndurance, 1);
     progress.endure += 1;
     session.endure += 1;
-  } else if (tile == 4) {
+  } else if (tile == LogTile::Rest) {
     beginRest();
     gain(kGainRest, 1);
     progress.rest += 1;
     session.rest += 1;
-  } else if (tile == 5) {
+  } else if (tile == LogTile::Session) {
     overlay = kOverlaySummary;
     return;
-  } else if (tile == 6) {
+  } else if (tile == LogTile::Climber) {
     openCave();
     return;
   } else {
@@ -216,32 +216,31 @@ void clampClockDay() {
   }
 }
 
-// field 0 hour, 1 minute, 2 AM/PM, 3 month, 4 day, 5 year.
 // Hour stays on the same side of noon: 12 steps to 1, AM/PM is its own field.
-void stepClock(int field, int dir) {
-  if (field == 0) {
+void stepClock(ClockField field, int dir) {
+  if (field == ClockField::Hour) {
     bool pm = hourIsPm(clockHour);
     int hour = hourTo12(clockHour) + dir;
     if (hour > 12) hour = 1;
     if (hour < 1) hour = 12;
     clockHour = hourTo24(hour, pm);
-  } else if (field == 1) {
+  } else if (field == ClockField::Minute) {
     clockMinute += dir;
     if (clockMinute > 59) clockMinute = 0;
     if (clockMinute < 0) clockMinute = 59;
-  } else if (field == 2) {
+  } else if (field == ClockField::AmPm) {
     clockHour = (clockHour + 12) % 24;
-  } else if (field == 3) {
+  } else if (field == ClockField::Month) {
     clockMonth += dir;
     if (clockMonth > 12) clockMonth = 1;
     if (clockMonth < 1) clockMonth = 12;
     clampClockDay();
-  } else if (field == 4) {
+  } else if (field == ClockField::Day) {
     int last = daysInMonth(clockYear, clockMonth);
     clockDay += dir;
     if (clockDay > last) clockDay = 1;
     if (clockDay < 1) clockDay = last;
-  } else if (field == 5) {
+  } else {
     clockYear += dir;
     if (clockYear > 2099) clockYear = 2024;
     if (clockYear < 2024) clockYear = 2099;
@@ -300,19 +299,19 @@ void cancelClock() {
   overlay = kOverlayNone;
 }
 
-void applyClock(int control) {
-  if (control == kClockSave) {
+void applyClock(ClockControl control) {
+  if (control == ClockControl::Save) {
     saveClock();
     return;
   }
-  if (control == kClockCancel) {
+  if (control == ClockControl::Cancel) {
     cancelClock();
     return;
   }
-  if (control >= 1 && control <= 6) {
-    stepClock(control - 1, -1);
-  } else if (control >= 7 && control <= 12) {
-    stepClock(control - 7, 1);
+  for (const ClockStepper &stepper : kClockSteppers) {
+    if (control == stepper.minus || control == stepper.plus) {
+      stepClock(stepper.field, control == stepper.plus ? 1 : -1);
+    }
   }
 }
 
@@ -332,88 +331,70 @@ void pullRtc(uint32_t now) {
   clockMinute = dt.time.minutes;
 }
 
-int buttonAt(int x, int y) {
-  if (y < kButtonY) {
-    return 0;
-  }
-  if (x < 107) return 1;
-  if (x < 214) return 2;
-  return 3;
+BarButton buttonAt(int x) {
+  if (x < 107) return BarButton::Attempt;
+  if (x < 214) return BarButton::Log;
+  return BarButton::Send;
 }
 
 Held heldAt(int x, int y) {
+  Held h = {};
   if (selectMode == kSelectInfo) {
-    return {kHeldCave, selectInfoAt(x, y)};
+    h.part = HeldPart::Cave;
+    h.cave = noteButtonAt(x, y);
+  } else if (selectMode == kSelectGrid) {
+    h.part = HeldPart::Cave;
+    h.cave = selectCanReturn && selectBackAt(x, y) ? CaveButton::GridBack : plateAt(x, y);
+  } else if (overlay == kOverlaySummary) {
+    h.part = HeldPart::Summary;
+  } else if (overlay == kOverlayClock) {
+    h.part = HeldPart::Clock;
+    h.clock = clockControlAt(x, y);
+  } else if (y >= kButtonY) {
+    BarButton button = buttonAt(x);
+    h.part = HeldPart::Bar;
+    h.bar = overlay == kOverlayLog && button != BarButton::Log ? BarButton::None : button;
+  } else if (overlay == kOverlayLog) {
+    h.part = HeldPart::Log;
+    h.tile = logTileAt(x, y);
+  } else if (undoOpen(millis()) && inRect(kUndoRect, x, y)) {
+    h.part = HeldPart::Undo;
+  } else if (inRect(petRect(shown.actor), x, y)) {
+    h.part = HeldPart::Pet;
   }
-  if (selectMode == kSelectGrid) {
-    if (selectCanReturn && selectBackAt(x, y)) {
-      return {kHeldCave, kCaveBack};
-    }
-    return {kHeldCave, selectAt(x, y) + 1};
-  }
-  if (overlay == kOverlaySummary) {
-    return {kHeldPanel, 1};
-  }
-  if (overlay == kOverlayClock) {
-    return {kHeldPanel, clockControlAt(x, y)};
-  }
-  if (y >= kButtonY) {
-    int button = buttonAt(x, y);
-    if (overlay == kOverlayLog && button != 2) {
-      button = 0;
-    }
-    return {kHeldBar, button};
-  }
-  if (overlay == kOverlayLog) {
-    return {kHeldPanel, logTileAt(x, y)};
-  }
-  if (undoOpen(millis()) && inRect(kUndoRect, x, y)) {
-    return {kHeldUndo, 1};
-  }
-  if (inRect(petRect(shown.actor), x, y)) {
-    return {kHeldPet, 1};
-  }
-  return {};
-}
-
-bool isStepper(const Held &h) {
-  return h.part == kHeldPanel && overlay == kOverlayClock && h.index >= 1 && h.index <= 12;
+  return h;
 }
 
 void release(const Held &h) {
-  if (h.part == kHeldBar) {
-    if (h.index == 1) {
+  if (h.part == HeldPart::Bar) {
+    if (h.bar == BarButton::Attempt) {
       logAttempt();
-    } else if (h.index == 2) {
+    } else if (h.bar == BarButton::Log) {
       overlay = overlay == kOverlayLog ? kOverlayNone : kOverlayLog;
     } else {
       logSend();
     }
-  } else if (h.part == kHeldPet) {
+  } else if (h.part == HeldPart::Pet) {
     pet();
-  } else if (h.part == kHeldPanel) {
-    if (overlay == kOverlaySummary) {
-      session = {};
-      overlay = kOverlayNone;
-    } else if (overlay == kOverlayClock) {
-      applyClock(h.index);
-    } else {
-      logTile(h.index);
-    }
-  } else if (h.part == kHeldUndo) {
+  } else if (h.part == HeldPart::Summary) {
+    session = {};
+    overlay = kOverlayNone;
+  } else if (h.part == HeldPart::Clock) {
+    applyClock(h.clock);
+  } else if (h.part == HeldPart::Log) {
+    logTile(h.tile);
+  } else if (h.part == HeldPart::Undo) {
     if (undoOpen(millis())) {
       undo();
     }
-  } else if (selectMode == kSelectInfo) {
-    if (h.index == 1) {
-      selectMode = kSelectGrid;
-    } else {
-      confirmSelect();
-    }
-  } else if (h.index == kCaveBack) {
+  } else if (h.cave == CaveButton::NoteBack) {
+    selectMode = kSelectGrid;
+  } else if (h.cave == CaveButton::NoteConfirm) {
+    confirmSelect();
+  } else if (h.cave == CaveButton::GridBack) {
     leaveSelect();
   } else {
-    pickIndex = h.index - 1;
+    pickIndex = plateClimber(h.cave);
     selectMode = kSelectInfo;
   }
 }
@@ -452,12 +433,12 @@ Scene buildScene(uint32_t now) {
     scene.infoIndex = selectMode == kSelectInfo ? pickIndex : -1;
     scene.hop = ((now / 420) % 2) == 1;
     scene.canReturn = selectCanReturn;
-    scene.caveDown = held.part == kHeldCave ? held.index : 0;
+    scene.caveDown = held.part == HeldPart::Cave ? held.cave : CaveButton::None;
     return scene;
   }
   scene.who = characterIndex;
   stageClimber(scene, characterIndex, happiness, now);
-  if (held.part == kHeldPet) {
+  if (held.part == HeldPart::Pet) {
     scene.pop = popOver(scene.actor, kPopHearts, 0, 1);
   } else if (popStart.kind != kPopNone && now - popAt < kPopMs) {
     scene.pop = popStart;
@@ -465,12 +446,14 @@ Scene buildScene(uint32_t now) {
   }
   if (undoOpen(now)) {
     uint32_t left = kUndoMs - (now - undoSince);
-    scene.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == kHeldUndo};
+    scene.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
   scene.status = {happiness, clockMonth, clockDay, clockHour, clockMinute};
-  scene.buttons = {overlay == kOverlayLog, held.part == kHeldBar ? held.index : 0};
+  scene.buttons = {overlay == kOverlayLog, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   scene.overlay.kind = overlay;
-  scene.overlay.down = held.part == kHeldPanel ? held.index : 0;
+  scene.overlay.tileDown = held.part == HeldPart::Log ? held.tile : LogTile::None;
+  scene.overlay.summaryDown = held.part == HeldPart::Summary;
+  scene.overlay.clockDown = held.part == HeldPart::Clock ? held.clock : ClockControl::None;
   if (overlay == kOverlaySummary) {
     scene.overlay.summary = currentSummary();
   }
@@ -552,9 +535,8 @@ bool handleTouch(uint32_t now) {
   if (t.wasPressed()) {
     held = heldAt(t.x, t.y);
     clockRepeatAt = now + kClockRepeatDelayMs;
-  } else if (t.isPressed() && held.index) {
-    Held under = heldAt(t.x, t.y);
-    if (under.part != held.part || under.index != held.index) {
+  } else if (t.isPressed() && holding(held)) {
+    if (!sameHeld(heldAt(t.x, t.y), held)) {
       held = {};
     }
   }
@@ -563,13 +545,13 @@ bool handleTouch(uint32_t now) {
     openCave();
     acted = true;
   }
-  if (t.isPressed() && isStepper(held) && (int32_t)(now - clockRepeatAt) >= 0) {
-    applyClock(held.index);
+  if (t.isPressed() && held.part == HeldPart::Clock && isStepper(held.clock) && (int32_t)(now - clockRepeatAt) >= 0) {
+    applyClock(held.clock);
     held.repeating = true;
     clockRepeatAt = now + kClockRepeatMs;
     acted = true;
   }
-  if (t.wasReleased() && held.index) {
+  if (t.wasReleased() && holding(held)) {
     Held was = held;
     held = {};
     if (!was.repeating) {
@@ -578,7 +560,7 @@ bool handleTouch(uint32_t now) {
     }
   }
 
-  return acted || held.part != before.part || held.index != before.index;
+  return acted || !sameHeld(held, before);
 }
 
 void loop() {
