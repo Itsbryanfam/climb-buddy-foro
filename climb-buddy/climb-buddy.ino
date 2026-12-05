@@ -575,7 +575,13 @@ void setup() {
   canvas.setPsram(true);
   if (!canvas.createSprite(kScreenW, kScreenH)) {
     canvas.setPsram(false);
-    canvas.createSprite(kScreenW, kScreenH);
+    if (!canvas.createSprite(kScreenW, kScreenH)) {
+      M5.Display.setFont(&PressStart2P);
+      M5.Display.setTextColor(kPaper);
+      M5.Display.drawString("Not enough RAM for the screen.", 8, 104);
+      M5.Display.drawString("Set Tools > PSRAM to Enabled.", 8, 124);
+      return;
+    }
   }
   canvas.setTextWrap(false);
   traceBoot(canvas.getBuffer());
@@ -647,6 +653,10 @@ bool handleTouch(uint32_t now) {
 
 void loop() {
   traceLoop();
+  if (!canvas.getBuffer()) {
+    delay(1000);
+    return;
+  }
   M5.update();
   bool changed = handleTouch(millis());
   uint32_t now = millis();
