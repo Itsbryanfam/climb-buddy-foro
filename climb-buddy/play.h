@@ -95,6 +95,13 @@ Rect unionRect(const Rect &a, const Rect &b) {
   return {x0, y0, x1 - x0, y1 - y0};
 }
 
+// True when r reaches into the canvas clip, so drawing there can change a pixel.
+bool meetsClip(M5Canvas &canvas, const Rect &r) {
+  int32_t x, y, w, h;
+  canvas.getClipRect(&x, &y, &w, &h);
+  return !rectEmpty(clipRect(r, {x, y, w, h}));
+}
+
 const char *kMonthNames[] = {
   "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
   "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
@@ -1331,7 +1338,8 @@ void drawScene(M5Canvas &canvas, const Scene &scene) {
   if (scene.shadow.on) {
     drawShadow(canvas, scene.shadow, kCharacters[scene.who].shadowHalf);
   }
-  if (scene.actor.frame) {
+  // A mirrored climber is 80 one-row blits, so skip rects it cannot reach.
+  if (scene.actor.frame && meetsClip(canvas, actorRect(scene.actor))) {
     blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
   if (scene.dust.on) {
