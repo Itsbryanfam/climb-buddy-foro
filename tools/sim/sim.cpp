@@ -257,6 +257,8 @@ namespace sim
     bool rtcSet;
     int gained = 0;
     uint32_t bootMs = 0;
+    // A blob for the "state" key, such as the one older firmware saved.
+    std::vector<uint8_t> state = {};
   };
 
   struct Scenario
@@ -650,6 +652,7 @@ namespace sim
       prefs.putInt("happy", s.happy);
       prefs.putInt("ymd", 20261204);
       prefs.putInt("gained", s.gained);
+      if (!s.state.empty()) { prefs.putBytes("state", s.state.data(), s.state.size()); }
       prefs.end();
     }
     if (s.rtcSet)
@@ -687,8 +690,8 @@ namespace sim
     M5.Rtc.base = (time_t)rtc;
     M5.Rtc.baseMs = millis();
     M5.Rtc.voltLow = voltLow != 0;
-    char ns[64], key[64], hex[512];
-    while (fscanf(f, "%63s %63s %511s", ns, key, hex) == 3)
+    char ns[64], key[64], hex[2048];
+    while (fscanf(f, "%63s %63s %2047s", ns, key, hex) == 3)
     {
       std::vector<uint8_t> bytes;
       for (size_t i = 0; hex[i] && hex[i + 1]; i += 2)
@@ -1051,27 +1054,46 @@ namespace qa
     return false;
   }
 
-  // Saves keep happiness, the day, and the session in one blob, so their fields
-  // go by the names of the separate keys older firmware wrote, read back the
-  // way the next boot reads them.
+  void addPetFields(std::vector<std::pair<std::string, int>> &fields, const std::string &prefix, const Pet &pet)
+  {
+    const Progress &p = pet.progress;
+    const Session &s = pet.session;
+    const Growth &g = pet.growth;
+    const Stats &t = pet.stats;
+    const std::pair<const char *, int> named[] = {
+      {"happy", pet.happiness}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
+      {"dA", p.attempts}, {"dS", p.sends}, {"dW", p.warm}, {"dT", p.train}, {"dE", p.endure}, {"dR", p.rest},
+      {"sA", s.attempts}, {"sS", s.sends}, {"sW", s.warm}, {"sT", s.train}, {"sE", s.endure}, {"sR", s.rest},
+      {"born", g.bornYmd}, {"loggedDays", g.loggedDays}, {"stage", g.stage},
+      {"streak", t.streak}, {"bestStreak", t.bestStreak}, {"totalAttempts", t.totalAttempts}, {"totalSends", t.totalSends},
+      {"totalLogs", t.totalLogs}, {"weekStart", t.weekStartYmd}, {"weekGain", t.weekGain}, {"bestWeek", t.bestWeek},
+      {"energy", pet.energy.level},
+    };
+    for (const auto &field : named) { fields.push_back({prefix + field.first, field.second}); }
+  }
+
+  // Saves keep every climber's pet and the world in one blob, read back the
+  // way the next boot reads them. The shown climber's pet goes by the names of
+  // the separate keys older firmware wrote, and the pet each climber shows
+  // also goes by the climber's name, as in "dusty.happy".
   std::vector<std::pair<std::string, int>> savedFields(void)
   {
     Preferences prefs;
     prefs.begin("climb-buddy", true);
     int climber = prefs.getInt("character", 0);
+    uint8_t blob[sizeof(Saved)] = {};
+    size_t blobLen = prefs.getBytes("state", blob, sizeof(blob));
     prefs.end();
     int slot = petSlot(climber >= 0 && climber < kCharacterCount ? climber : 0);
     Pet board[kCharacterCount];
     World w;
     loadPets(board, w, slot);
-    int happy = board[slot].happiness;
-    const Progress &p = board[slot].progress;
-    const Session &s = board[slot].session;
-    return {
-      {"happy", happy}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
-      {"dA", p.attempts}, {"dS", p.sends}, {"dW", p.warm}, {"dT", p.train}, {"dE", p.endure}, {"dR", p.rest},
-      {"sA", s.attempts}, {"sS", s.sends}, {"sW", s.warm}, {"sT", s.train}, {"sE", s.endure}, {"sR", s.rest},
-    };
+    std::vector<std::pair<std::string, int>> fields;
+    addPetFields(fields, "", board[slot]);
+    for (int i = 0; i < kCharacterCount; ++i) { addPetFields(fields, std::string(sim::kNames[i]) + ".", board[petSlot(i)]); }
+    fields.push_back({"lastCall", w.lastCallYmd});
+    fields.push_back({"version", blobLen ? blob[0] : 0});
+    return fields;
   }
 
   std::string storedValue(const char *key)
