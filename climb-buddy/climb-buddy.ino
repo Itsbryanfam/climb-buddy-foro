@@ -404,6 +404,11 @@ void pullRtc(uint32_t now) {
   clockDay = dt.date.date;
   clockHour = dt.time.hours;
   clockMinute = dt.time.minutes;
+  int today = packYmd(clockYear, clockMonth, clockDay);
+  if (today != progress.ymd) {
+    rollToToday(happiness, progress, today);
+    remember();
+  }
 }
 
 BarButton buttonAt(int x) {
