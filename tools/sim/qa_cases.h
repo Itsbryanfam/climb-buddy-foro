@@ -278,6 +278,11 @@ std::vector<Scenario> qaCases(void)
       wait(500), setRtc(2026, 12, 10, 9, 0), drainClockBattery(), wait(1500),
       expectText("HAPPY 50 DEC 4 3:05 PM Kip"), expectNvs("ymd", 20261204), expectNvs("happy", 50),
     }},
+    {"undo-tapped-just-after-midnight-does-nothing", kip, {
+      wait(500), tap("send"), wait(300), expectText("HAPPY 60"), expectText("UNDO"),
+      setRtc(2026, 12, 5, 0, 0), tap("undo"), wait(1000),
+      expectNoText("UNDONE"), expectText("HAPPY 60 DEC 5 12:00 AM Kip"), expectNvs("ymd", 20261205), expectNvs("happy", 60),
+    }},
     {"undo-ends-at-midnight", kip, {
       wait(500), setRtc(2026, 12, 4, 23, 59), wait(57000), tap("send"), wait(4000),
       expectText("HAPPY 60 DEC 5 12:00 AM Kip"), expectNoText("UNDO"), tap("undo"), wait(300),
