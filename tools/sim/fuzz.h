@@ -1,0 +1,594 @@
+//   tools/sim/build/sim --out /tmp/f fuzz-17                 seed 17: about 60 s of random touches, with the
+//                                                            sketch's invariants checked after every loop()
+//   tools/sim/build/sim --fuzz-seconds 600 fuzz-17           a longer run
+//   tools/sim/build/sim --fuzz-replay /tmp/f/fuzz-17.steps fuzz-17
+//                                                            run a saved or shrunk step list instead of the seed's
+//   SIM_FUZZ_IGNORE=log-counts-today,nvs-matches-memory ...  skip invariants, also in bench.py and fuzz.py runs
+//   python3 tools/sim/fuzz.py --seeds 1-500                  many seeds in parallel, then shrink each violation
+//
+// fuzz-1 .. fuzz-8 are preview scenarios, so bench.py --parity compares every frame of them too.
+// Every run writes the steps it took to fuzz-<seed>.steps in --out, so a violation or a crash
+// leaves its repro. A violation prints the seed, step, time, invariant, and both values,
+// writes shots/fuzz-<seed>-violation.ppm, and exits 3. A clean run appends what it
+// exercised to fuzz.txt.
+
+#include <algorithm>
+#include <cstdarg>
+#include <ctime>
+#include <fstream>
+#include <sstream>
+
+namespace fuzz
+{
+  uint32_t seconds = 60;
+  std::string replayPath;
+
+  enum class Kind { Wait, Touch, Slide, Rtc };
+
+  struct Step
+  {
+    Kind kind;
+    int ms;
+    int x = 0, y = 0, x2 = 0, y2 = 0;
+    long seconds = 0;
+    uint32_t aim = 0, aim2 = 0;
+    bool again = false;
+  };
+
+  struct Plan
+  {
+    sim::Seed start;
+    std::vector<Step> steps;
+  };
+
+  struct Rng
+  {
+    uint64_t state;
+    uint32_t next(void)
+    {
+      uint64_t z = (state += 0x9e3779b97f4a7c15ull);
+      z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+      z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+      return (uint32_t)((z ^ (z >> 31)) >> 32);
+    }
+    int in(int lo, int hi) { return lo + (int)(next() % (uint32_t)(hi - lo + 1)); }
+  };
+
+  Plan plan(uint32_t seed)
+  {
+    Rng rng{seed};
+    Plan p;
+    int who = rng.in(0, kCharacterCount);
+    p.start = {who == kCharacterCount ? sim::kFirstBoot : who, rng.in(0, 100), rng.in(0, 3) > 0};
+    auto aim = [&] { return rng.next() | 1u; };
+    auto anywhere = [&](int &x, int &y) {
+      x = rng.in(0, kScreenW - 1);
+      y = rng.in(0, kScreenH - 1);
+    };
+    long total = 0;
+    auto add = [&](Step s) {
+      p.steps.push_back(s);
+      total += s.ms;
+    };
+    while (total < (long)seconds * 1000)
+    {
+      int roll = rng.in(0, 99);
+      Step s = {Kind::Touch, 0};
+      if (roll < 22)
+      {
+        s.aim = aim();
+        s.ms = rng.in(30, 160);
+        add(s);
+      }
+      else if (roll < 30)
+      {
+        s.aim = aim();
+        s.ms = rng.in(40, 100);
+        add(s);
+        add({Kind::Wait, rng.in(10, 160)});
+        Step again = {Kind::Touch, rng.in(40, 100), rng.in(-3, 3), rng.in(-3, 3)};
+        again.again = true;
+        add(again);
+      }
+      else if (roll < 38)
+      {
+        s.aim = aim();
+        s.ms = rng.in(200, 499);
+        add(s);
+      }
+      else if (roll < 46)
+      {
+        rng.in(0, 3) == 0 ? anywhere(s.x, s.y) : (void)(s.aim = aim());
+        s.ms = rng.in(501, 4000);
+        add(s);
+      }
+      else if (roll < 56)
+      {
+        s.kind = Kind::Slide;
+        s.aim = aim();
+        rng.in(0, 3) == 0 ? anywhere(s.x2, s.y2) : (void)(s.aim2 = aim());
+        s.ms = rng.in(60, 900);
+        add(s);
+      }
+      else if (roll < 70)
+      {
+        anywhere(s.x, s.y);
+        s.ms = rng.in(30, 300);
+        add(s);
+      }
+      else if (roll < 88)
+      {
+        add({Kind::Wait, rng.in(20, 1200)});
+      }
+      else if (roll < 96)
+      {
+        add({Kind::Wait, rng.in(2000, 9000)});
+      }
+      else
+      {
+        s = {Kind::Rtc, 0};
+        s.seconds = rng.in(0, 1) ? rng.in(1, 23) * 3600L + rng.in(0, 59) * 60L : rng.in(1, 3) * 86400L;
+        add(s);
+      }
+      add({Kind::Wait, rng.in(1, 400)});
+    }
+    return p;
+  }
+
+  std::vector<Rect> controlsNow(void)
+  {
+    std::vector<Rect> all;
+    if (screen == Screen::CaveGrid)
+    {
+      for (int i = 0; i < kCharacterCount; ++i)
+      {
+        all.push_back(caveClimberRect(i, false));
+        all.push_back(caveButtonRect(plateOf(i)));
+      }
+      if (selectCanReturn) { all.push_back(caveButtonRect(CaveButton::GridBack)); }
+    }
+    else if (screen == Screen::CaveNote) { all = {caveButtonRect(CaveButton::NoteBack), caveButtonRect(CaveButton::NoteConfirm)}; }
+    else if (overlay == kOverlayLog)
+    {
+      for (const LogTileFace &face : kLogTiles) { all.push_back(logTileRect(face.tile)); }
+      all.push_back(buttonRect(BarButton::Log));
+    }
+    else if (overlay == kOverlaySummary) { all.push_back(kPanelRect); }
+    else if (overlay == kOverlayClock)
+    {
+      for (int c = (int)ClockControl::HourMinus; c <= (int)ClockControl::Cancel; ++c) { all.push_back(clockControlRect((ClockControl)c)); }
+    }
+    else
+    {
+      for (BarButton b : {BarButton::Attempt, BarButton::Log, BarButton::Send}) { all.push_back(buttonRect(b)); }
+      Rect pet = petRect(shown.play.actor);
+      if (!rectEmpty(pet)) { all.push_back(pet); }
+      if (shown.play.undo.on) { all.push_back(kUndoRect); }
+    }
+    return all;
+  }
+
+  void aimAt(uint32_t aim, int &x, int &y)
+  {
+    std::vector<Rect> all = controlsNow();
+    Rng pick{aim};
+    const Rect &r = all[pick.in(0, (int)all.size() - 1)];
+    x = pick.in(r.x, r.x + r.w - 1);
+    y = pick.in(r.y, r.y + r.h - 1);
+  }
+
+  Step resolve(const Step &planned, int &lastX, int &lastY)
+  {
+    Step s = planned;
+    if (s.kind != Kind::Touch && s.kind != Kind::Slide) { return s; }
+    if (s.aim) { aimAt(s.aim, s.x, s.y); }
+    if (s.aim2) { aimAt(s.aim2, s.x2, s.y2); }
+    if (s.again)
+    {
+      s.x += lastX;
+      s.y += lastY;
+    }
+    s.aim = s.aim2 = 0;
+    s.again = false;
+    s.x = std::min(std::max(s.x, 0), kScreenW - 1);
+    s.y = std::min(std::max(s.y, 0), kScreenH - 1);
+    lastX = s.x;
+    lastY = s.y;
+    return s;
+  }
+
+  std::string text(const Step &s)
+  {
+    char buf[96];
+    switch (s.kind)
+    {
+    case Kind::Wait: snprintf(buf, sizeof(buf), "wait %d", s.ms); break;
+    case Kind::Touch: snprintf(buf, sizeof(buf), "touch %d %d %d", s.x, s.y, s.ms); break;
+    case Kind::Slide: snprintf(buf, sizeof(buf), "slide %d %d %d %d %d", s.x, s.y, s.x2, s.y2, s.ms); break;
+    case Kind::Rtc: snprintf(buf, sizeof(buf), "rtc %ld", s.seconds); break;
+    }
+    return buf;
+  }
+
+  Plan load(const std::string &path)
+  {
+    std::ifstream in(path);
+    std::string line;
+    Plan p;
+    int rtc = 0;
+    if (!std::getline(in, line) || sscanf(line.c_str(), "start %d %d %d", &p.start.character, &p.start.happy, &rtc) != 3)
+    {
+      fprintf(stderr, "%s: the first line must be: start <climber or -1> <happiness> <rtc set 0/1>\n", path.c_str());
+      exit(2);
+    }
+    p.start.rtcSet = rtc != 0;
+    while (std::getline(in, line))
+    {
+      std::istringstream words(line);
+      std::string op;
+      if (!(words >> op)) { continue; }
+      Step s = {Kind::Wait, 0};
+      if (op == "wait") { words >> s.ms; }
+      else if (op == "touch") { s.kind = Kind::Touch; words >> s.x >> s.y >> s.ms; }
+      else if (op == "slide") { s.kind = Kind::Slide; words >> s.x >> s.y >> s.x2 >> s.y2 >> s.ms; }
+      else if (op == "rtc") { s.kind = Kind::Rtc; words >> s.seconds; }
+      else
+      {
+        fprintf(stderr, "%s: unknown step: %s\n", path.c_str(), line.c_str());
+        exit(2);
+      }
+      p.steps.push_back(s);
+    }
+    return p;
+  }
+
+  struct Count
+  {
+    const char *name;
+    const char *key;
+    int Progress::*day;
+    int Session::*run;
+    int gain;
+  };
+
+  const Count kCounts[] = {
+    {"attempts", "dA", &Progress::attempts, &Session::attempts, kGainAttempt},
+    {"sends", "dS", &Progress::sends, &Session::sends, kGainSend},
+    {"warm-ups", "dW", &Progress::warm, &Session::warm, kGainWarmup},
+    {"trainings", "dT", &Progress::train, &Session::train, kGainTraining},
+    {"endurances", "dE", &Progress::endure, &Session::endure, kGainEndurance},
+    {"rests", "dR", &Progress::rest, &Session::rest, kGainRest},
+  };
+
+  std::string str(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+  std::string str(const char *fmt, ...)
+  {
+    char buf[1024];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    return buf;
+  }
+
+  bool same(const Snapshot &a, const Snapshot &b)
+  {
+    if (a.happiness != b.happiness || a.progress.ymd != b.progress.ymd || a.progress.gained != b.progress.gained ||
+        a.progress.protectedDay != b.progress.protectedDay)
+    {
+      return false;
+    }
+    for (const Count &c : kCounts)
+    {
+      if (a.progress.*c.day != b.progress.*c.day || a.session.*c.run != b.session.*c.run) { return false; }
+    }
+    return true;
+  }
+
+  std::string describe(const Snapshot &m)
+  {
+    std::string s = str("happiness %d, day %d gained %d%s, day/session", m.happiness, m.progress.ymd, m.progress.gained,
+                        m.progress.protectedDay ? " protected" : "");
+    for (const Count &c : kCounts) { s += str(" %s %d/%d", c.name, m.progress.*c.day, m.session.*c.run); }
+    return s;
+  }
+
+  int dayNumber(int ymd)
+  {
+    struct tm v = {};
+    v.tm_year = ymd / 10000 - 1900;
+    v.tm_mon = (ymd / 100) % 100 - 1;
+    v.tm_mday = ymd % 100;
+    v.tm_hour = 12;
+    return (int)(timegm(&v) / 86400);
+  }
+
+  Snapshot logged(const Snapshot &b, const Count &c)
+  {
+    Snapshot m = b;
+    int want = std::min(c.gain, std::max(0, kDailyCap - b.progress.gained));
+    m.happiness = std::min(100, b.happiness + want);
+    m.progress.gained += want;
+    m.progress.protectedDay = true;
+    m.progress.*c.day += 1;
+    m.session.*c.run += 1;
+    return m;
+  }
+
+  Snapshot closedSummary(const Snapshot &b)
+  {
+    Snapshot m = b;
+    m.session = {};
+    return m;
+  }
+
+  Snapshot rolledTo(const Snapshot &b, int today)
+  {
+    Snapshot m = b;
+    m.progress.ymd = today;
+    m.progress.gained = 0;
+    m.progress.protectedDay = false;
+    if (b.progress.ymd == 0) { return m; }
+    int idle = dayNumber(today) - dayNumber(b.progress.ymd) - (b.progress.protectedDay ? 1 : 0);
+    m.happiness = std::max(0, b.happiness - std::max(0, idle) * kDailyDecay);
+    for (const Count &c : kCounts) { m.progress.*c.day = 0; }
+    return m;
+  }
+
+  struct Run
+  {
+    uint32_t seed = 0;
+    sim::Recorder *rec = nullptr;
+    FILE *trace = nullptr;
+    std::string step = "boot";
+    std::vector<std::string> ignored;
+    Snapshot before = {};
+    Snapshot undoBefore = {};
+    bool undoSavedBefore = false;
+    uint32_t undoSinceBefore = 0;
+    const char *view = "";
+    std::map<std::string, int> tally;
+  };
+  Run current;
+
+  [[noreturn]] void fail(const char *invariant, const std::string &detail)
+  {
+    const Run &r = current;
+    fprintf(stderr, "fuzz-%u violates %s at %s, %u ms: %s\n", r.seed, invariant, r.step.c_str(), sim::clockMs, detail.c_str());
+    r.rec->shot("violation");
+    exit(3);
+  }
+
+  template <typename Detail>
+  void check(const char *invariant, bool ok, Detail detail)
+  {
+    if (ok || std::find(current.ignored.begin(), current.ignored.end(), invariant) != current.ignored.end()) { return; }
+    fail(invariant, detail());
+  }
+
+  bool heldExists(const Held &h)
+  {
+    if (!holding(h)) { return true; }
+    bool play = screen == Screen::Play;
+    switch (h.part)
+    {
+    case HeldPart::Bar: return play && (overlay == kOverlayNone || (overlay == kOverlayLog && h.bar == BarButton::Log));
+    case HeldPart::Log: return play && overlay == kOverlayLog;
+    case HeldPart::Summary: return play && overlay == kOverlaySummary;
+    case HeldPart::Clock: return play && overlay == kOverlayClock;
+    case HeldPart::Pet: return play && overlay == kOverlayNone;
+    case HeldPart::Undo: return play && overlay == kOverlayNone && undoOpen(millis());
+    case HeldPart::Cave:
+      if (screen == Screen::CaveNote) { return h.cave == CaveButton::NoteBack || h.cave == CaveButton::NoteConfirm; }
+      return screen == Screen::CaveGrid && (h.cave <= CaveButton::MomoPlate || (h.cave == CaveButton::GridBack && selectCanReturn));
+    case HeldPart::None: break;
+    }
+    return false;
+  }
+
+  bool inside(const Rect &r, const Rect &bounds)
+  {
+    return rectEmpty(r) || (r.x >= bounds.x && r.y >= bounds.y && r.x + r.w <= bounds.x + bounds.w && r.y + r.h <= bounds.y + bounds.h);
+  }
+
+  std::string rectText(const Rect &r) { return str("{%d, %d, %d, %d}", r.x, r.y, r.w, r.h); }
+
+  void checkNvs(void)
+  {
+    Preferences prefs;
+    prefs.begin("climb-buddy", true);
+    if (prefs.isKey("character"))
+    {
+      int saved = prefs.getInt("character", -1);
+      check("nvs-matches-memory", saved == characterIndex, [&] { return str("NVS character %d, memory %d", saved, characterIndex); });
+    }
+    if (!prefs.isKey("happy")) { return; }
+    struct Pair
+    {
+      const char *key;
+      int saved;
+      int memory;
+    };
+    std::vector<Pair> pairs = {
+      {"happy", prefs.getInt("happy"), happiness},
+      {"ymd", prefs.getInt("ymd"), progress.ymd},
+      {"gained", prefs.getInt("gained"), progress.gained},
+      {"prot", prefs.getUChar("prot"), progress.protectedDay ? 1 : 0},
+    };
+    for (const Count &c : kCounts) { pairs.push_back({c.key, prefs.getInt(c.key), progress.*c.day}); }
+    for (const Pair &p : pairs)
+    {
+      check("nvs-matches-memory", p.saved == p.memory, [&] { return str("NVS %s %d, memory %d", p.key, p.saved, p.memory); });
+    }
+  }
+
+  void checkState(const Snapshot &now)
+  {
+    check("happiness-range", now.happiness >= 0 && now.happiness <= 100, [&] { return str("happiness %d, want 0..100", now.happiness); });
+    check("gained-range", now.progress.gained >= 0 && now.progress.gained <= kDailyCap,
+          [&] { return str("gained %d, want 0..%d", now.progress.gained, kDailyCap); });
+    int earned = 0;
+    bool any = false;
+    for (const Count &c : kCounts)
+    {
+      int day = now.progress.*c.day;
+      int run = now.session.*c.run;
+      check("count-range", day >= 0 && run >= 0, [&] { return str("%s day %d session %d, want >= 0", c.name, day, run); });
+      earned += c.gain * day;
+      any = any || day > 0;
+    }
+    int capped = std::min(kDailyCap, earned);
+    check("gained-matches-counts", now.progress.gained == capped,
+          [&] { return str("gained %d, want %d from the day's counts (%s)", now.progress.gained, capped, describe(now).c_str()); });
+    check("protected-matches-counts", now.progress.protectedDay == any,
+          [&] { return str("protected %d, want %d from the day's counts (%s)", now.progress.protectedDay, any, describe(now).c_str()); });
+    checkNvs();
+
+    check("held-exists", heldExists(held), [&] {
+      return str("held part %d bar %d tile %d clock %d cave %d on screen %d overlay %d, undo open %d", (int)held.part,
+                 (int)held.bar, (int)held.tile, (int)held.clock, (int)held.cave, (int)screen, overlay, undoOpen(millis()));
+    });
+    check("overlay-on-play", (screen == Screen::Play || overlay == kOverlayNone) && overlay >= kOverlayNone && overlay <= kOverlayClock,
+          [&] { return str("overlay %d on screen %d", overlay, (int)screen); });
+    check("climber-index", characterIndex >= 0 && characterIndex < kCharacterCount && pickIndex >= 0 && pickIndex < kCharacterCount,
+          [&] { return str("character %d pick %d, want 0..%d", characterIndex, pickIndex, kCharacterCount - 1); });
+    bool clockOkNow = clockMonth >= 1 && clockMonth <= 12 && clockDay >= 1 && clockDay <= daysInMonth(clockYear, clockMonth) &&
+                      clockHour >= 0 && clockHour <= 23 && clockMinute >= 0 && clockMinute <= 59;
+    check("clock-valid", clockOkNow, [&] { return str("clock %04d-%02d-%02d %02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute); });
+
+    if (shown.screen != Screen::Play) { return; }
+    uint32_t paintedAt = nextFrameAt - 33;
+    bool open = undoSaved && paintedAt - undoSince < kUndoMs;
+    check("undo-chip", shown.play.undo.on == open, [&] {
+      return str("chip %s on screen, undo %s at the frame painted at %u ms (saved %d since %u)", shown.play.undo.on ? "shown" : "hidden",
+                 open ? "open" : "closed", paintedAt, undoSaved, undoSince);
+    });
+    Rect actor = actorRect(shown.play.actor);
+    check("actor-on-screen", inside(actor, kWholeScreen), [&] { return str("actor %s, screen %s", rectText(actor).c_str(), rectText(kWholeScreen).c_str()); });
+    Rect pop = popRect(shown.play.pop);
+    check("pop-in-scene", inside(pop, kSceneRect), [&] {
+      return str("pop kind %d %s, scene %s", shown.play.pop.kind, rectText(pop).c_str(), rectText(kSceneRect).c_str());
+    });
+  }
+
+  const char *checkChange(const Snapshot &b, const Snapshot &a, uint32_t startMs)
+  {
+    if (same(a, b)) { return nullptr; }
+    int today = todayYmd();
+    for (const Count &c : kCounts)
+    {
+      if (!same(a, logged(b, c))) { continue; }
+      check("undo-snapshot", undoSaved && same(undoTo, b),
+            [&] { return str("undo saved %d holds %s, want %s", undoSaved, describe(undoTo).c_str(), describe(b).c_str()); });
+      check("log-counts-today", today == 0 || a.progress.ymd >= today,
+            [&] { return str("logged %s on day %d, the clock says %d", c.name, a.progress.ymd, today); });
+      return c.name;
+    }
+    bool undoWasOpen = current.undoSavedBefore && startMs - current.undoSinceBefore < kUndoMs;
+    if (undoWasOpen && same(a, current.undoBefore)) { return "undos"; }
+    if (same(a, closedSummary(b))) { return "summary-closes"; }
+    if (today != 0 && today > b.progress.ymd && same(a, rolledTo(b, today))) { return "rollovers"; }
+    check("documented-change", false, [&] {
+      return str("%s -> %s matches no log, undo (window %s), summary close, or rollover to %d", describe(b).c_str(), describe(a).c_str(),
+                 undoWasOpen ? "open" : "closed", today);
+    });
+    return "ignored-changes";
+  }
+
+  const char *view(void)
+  {
+    const char *screens[] = {"none", "play", "cave", "note"};
+    const char *overlays[] = {"play", "log", "summary", "clock"};
+    return screen == Screen::Play && overlay >= kOverlayNone && overlay <= kOverlayClock ? overlays[overlay] : screens[(int)screen];
+  }
+
+  void afterLoop(uint32_t startMs)
+  {
+    Snapshot now = {happiness, progress, session};
+    if (const char *change = checkChange(current.before, now, startMs)) { current.tally[change] += 1; }
+    const char *seen = view();
+    if (strcmp(seen, current.view) != 0) { current.tally[std::string("views-") + seen] += 1; }
+    current.view = seen;
+    checkState(now);
+    current.before = now;
+    current.undoBefore = undoTo;
+    current.undoSavedBefore = undoSaved;
+    current.undoSinceBefore = undoSince;
+  }
+
+  void perform(sim::Recorder &rec, const Step &s)
+  {
+    switch (s.kind)
+    {
+    case Kind::Wait: rec.run(s.ms); break;
+    case Kind::Touch: rec.press({"fuzz", s.x, s.y, sim::kUntimed}, s.ms); break;
+    case Kind::Slide: rec.slide({"fuzz", s.x, s.y, sim::kUntimed}, {"fuzz", s.x2, s.y2, sim::kUntimed}, s.ms); break;
+    case Kind::Rtc:
+      M5.Rtc.base += s.seconds;
+      current.tally["rtc-jumps"] += 1;
+      break;
+    }
+  }
+
+  const sim::Scenario *scenario(const std::string &name)
+  {
+    static sim::Scenario adhoc;
+    unsigned seed = 0;
+    char tail;
+    if (sscanf(name.c_str(), "fuzz-%u%c", &seed, &tail) != 1 || seed == 0) { return nullptr; }
+    adhoc = {name, {}, {}, false, CLIMB_BUDDY_UI, seed};
+    return &adhoc;
+  }
+
+  bool flag(int argc, char **argv, int &i)
+  {
+    std::string a = argv[i];
+    if (a == "--fuzz-seconds" && i + 1 < argc) { seconds = (uint32_t)atoi(argv[++i]); }
+    else if (a == "--fuzz-replay" && i + 1 < argc) { replayPath = argv[++i]; }
+    else { return false; }
+    return true;
+  }
+
+  int run(sim::Recorder &rec, uint32_t seed)
+  {
+    Plan p = replayPath.empty() ? plan(seed) : load(replayPath);
+    current.seed = seed;
+    current.rec = &rec;
+    current.trace = fopen((rec.dir + "/" + rec.scenario + ".steps").c_str(), "w");
+    if (!current.trace) { perror("steps"); return 1; }
+    fprintf(current.trace, "start %d %d %d\n", p.start.character, p.start.happy, p.start.rtcSet ? 1 : 0);
+    if (const char *skip = getenv("SIM_FUZZ_IGNORE"))
+    {
+      std::stringstream names(skip);
+      std::string name;
+      while (std::getline(names, name, ',')) { current.ignored.push_back(name); }
+    }
+    sim::seed(p.start);
+    M5.begin();
+    rec.boot();
+    current.before = {happiness, progress, session};
+    current.view = view();
+    checkState(current.before);
+    current.undoBefore = undoTo;
+    rec.afterLoop = afterLoop;
+    int lastX = 0, lastY = 0;
+    for (size_t i = 0; i < p.steps.size(); ++i)
+    {
+      Step s = resolve(p.steps[i], lastX, lastY);
+      current.step = str("step %zu (%s)", i, text(s).c_str());
+      fprintf(current.trace, "%s\n", text(s).c_str());
+      fflush(current.trace);
+      rec.setLabel(("step-" + std::to_string(i)).c_str());
+      perform(rec, s);
+    }
+    rec.setLabel("end");
+    fclose(current.trace);
+    FILE *f = fopen((rec.dir + "/fuzz.txt").c_str(), "a");
+    if (!f) { perror("fuzz.txt"); return 1; }
+    fprintf(f, "%s device_ms=%u steps=%zu", rec.scenario.c_str(), sim::clockMs, p.steps.size());
+    for (const auto &kv : current.tally) { fprintf(f, " %s=%d", kv.first.c_str(), kv.second); }
+    fprintf(f, "\n");
+    fclose(f);
+    return 0;
+  }
+}

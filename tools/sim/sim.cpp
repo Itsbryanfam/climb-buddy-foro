@@ -10,6 +10,7 @@
 //                                                for tools/check_text_layout.py (built with -DSIM_LAYOUT)
 //   tools/sim/qa.py                              build with -DSIM_QA and run the acceptance cases in qa_cases.h,
 //                                                which replace the scenarios in that build
+//   tools/sim/build/sim fuzz-17                  random touches from seed 17 with invariant checks (see fuzz.h)
 //
 // Output, per scenario, in --out:
 //   frames.csv   one row per frame pushed to the panel, with a hash of the whole screen after it
@@ -255,6 +256,7 @@ namespace sim
     std::vector<Action> steps;
     bool measuredByBench = true;
     int firstLayoutWithEveryTarget = CLIMB_BUDDY_UI_LOG_LIST;
+    uint32_t fuzzSeed = 0;
   };
 
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
@@ -360,6 +362,10 @@ namespace sim
       tap("attempt"), label("attempt"), wait(4286),
       tap("attempt"), label("second-attempt"), wait(1000), shot("second-attempt"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    for (uint32_t seed = 1; seed <= 8; ++seed)
+    {
+      all.push_back({"fuzz-" + std::to_string(seed), {}, {}, false, CLIMB_BUDDY_UI, seed});
+    }
     return all;
   }
 
@@ -381,6 +387,7 @@ namespace sim
     bool fixedStep = false;
     uint32_t nextVideoMs = 0;
     int videoIndex = 0;
+    void (*afterLoop)(uint32_t startMs) = nullptr;
 
     struct PendingTap
     {
@@ -497,11 +504,13 @@ namespace sim
     void step(void)
     {
       PanelCounters before = M5.Display.panel.count;
+      uint32_t startMs = clockMs;
       watchPaint();
       CALLGRIND_TOGGLE_COLLECT;
       loop();
       CALLGRIND_TOGGLE_COLLECT;
       keepPaint();
+      if (afterLoop) { afterLoop(startMs); }
       PanelCounters after = M5.Display.panel.count;
       clockMs += 1;
       if (after.pixels != before.pixels) { pushed(after.pixels - before.pixels, after.windows - before.windows); }
@@ -578,6 +587,8 @@ namespace sim
     }
   }
 }
+
+#include "fuzz.h"
 
 #ifdef SIM_LAYOUT
 // --layout prints no geometry of its own. Every box and position comes from the
@@ -1032,6 +1043,7 @@ int main(int argc, char **argv)
     else if (a == "--fixed-step") { fixedStep = true; }
     else if (a == "--all") { everything = true; }
     else if (a == "--tick-per-read") { sim::tickPerRead = true; }
+    else if (fuzz::flag(argc, argv, i)) {}
 #ifdef SIM_LAYOUT
     else if (a == "--layout")
     {
@@ -1082,6 +1094,7 @@ int main(int argc, char **argv)
   {
     if (s.name == only[0]) { pick = &s; }
   }
+  if (!pick) { pick = fuzz::scenario(only[0]); }
   if (!pick)
   {
     fprintf(stderr, "no scenario %s (try --list)\n", only[0].c_str());
@@ -1097,6 +1110,7 @@ int main(int argc, char **argv)
   rec.taps = fopen((out + "/taps.csv").c_str(), "a");
   rec.segments = fopen((out + "/segments.csv").c_str(), "a");
   if (!rec.frames || !rec.taps || !rec.segments) { perror("open csv"); return 1; }
+  if (pick->fuzzSeed) { return fuzz::run(rec, pick->fuzzSeed); }
 
   if (resume.empty())
   {
