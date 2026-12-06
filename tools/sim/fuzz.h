@@ -66,9 +66,10 @@ namespace fuzz
   const int kEnergyChanges[] = {-kSpendAttempt, -kSpendSend, -kSpendWarmup, -kSpendTraining, -kSpendEndurance, kEnergyRest};
   static_assert(std::size(kEnergyChanges) == std::size(kCounts), "one energy change per kind of log");
 
-  // The Pet fields beyond the day's. Born has its rule in relabeled(), and
-  // energy in logged() and rolledTo(). A feature that changes another adds
-  // its rule to logged() or rolledTo(), and every check sees it.
+  // The Pet fields beyond the day's. born's rule is in relabeled(), growth's
+  // and stats' are in logged(), rolledTo(), and relabeled(), and energy's in
+  // logged() and rolledTo(). A feature that changes another adds its rule to
+  // logged() or rolledTo(), and every check sees it.
   struct Extra
   {
     const char *name;
@@ -200,6 +201,19 @@ namespace fuzz
     return packYmd(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday);
   }
 
+  // The logged days each life stage needs, as the README gives them.
+  const int kStageDays[] = {0, 3, 7, 30, 100};
+
+  int stageAt(int loggedDays)
+  {
+    int stage = 0;
+    while (stage + 1 < (int)std::size(kStageDays) && loggedDays >= kStageDays[stage + 1]) { ++stage; }
+    return stage;
+  }
+
+  // Day 0 of the epoch, 1970-01-01, was a Thursday.
+  int weekStart(int ymd) { return addDays(ymd, -((dayNumber(ymd) + 3) % 7)); }
+
   // A foreign blob has the size of a version 1 or 2 save and a version this firmware doesn't know.
   enum class Save { None, OldKeys, V1Blob, V1BlobOverOldKeys, ForeignV1BlobOverOldKeys, V2, V2OverOldKeys, ForeignV2BlobOverOldKeys };
   const char *kSaveNames[] = {"nothing", "old-keys", "v1-blob", "v1-blob-over-old-keys", "foreign-v1-blob-over-old-keys",
@@ -258,13 +272,15 @@ namespace fuzz
     else { m.happiness = rng.in(m.progress.gained, 100); }
     if (rng.in(0, 3) > 0)
     {
-      m.growth = {addDays(kRtcDay, -rng.in(0, 400)), rng.in(0, 300), rng.in(0, 4)};
+      // Half the pets sit a day short of a stage, so the day's first log levels them up.
+      int loggedDays = rng.in(0, 1) ? kStageDays[rng.in(1, (int)std::size(kStageDays) - 1)] - 1 : rng.in(0, 300);
+      m.growth = {addDays(kRtcDay, -rng.in(0, 400)), loggedDays, stageAt(loggedDays)};
       m.stats.streak = rng.in(0, 30);
       m.stats.bestStreak = m.stats.streak + rng.in(0, 30);
       m.stats.totalAttempts = rng.in(0, 999);
       m.stats.totalSends = rng.in(0, 999);
-      m.stats.totalLogs = rng.in(0, 999);
-      m.stats.weekStartYmd = addDays(kRtcDay, -rng.in(0, 6));
+      m.stats.totalLogs = m.stats.totalAttempts + m.stats.totalSends + rng.in(0, 999);
+      m.stats.weekStartYmd = m.progress.ymd == 0 ? 0 : weekStart(m.progress.ymd);
       m.stats.weekGain = rng.in(0, 7 * kDailyCap);
       m.stats.bestWeek = m.stats.weekGain + rng.in(0, 100);
       m.energy.level = rng.in(0, 100);
@@ -596,6 +612,8 @@ namespace fuzz
 
   int earned(const Pet &b, const Count &c) { return std::max(0, std::min({c.gain, kDailyCap - b.progress.gained, 100 - b.happiness})); }
 
+  // The day's first log makes it a logged day: the climber grows a day older
+  // and the streak a day longer.
   Pet logged(const Pet &b, const Count &c)
   {
     Pet m = b;
@@ -606,6 +624,22 @@ namespace fuzz
     m.progress.*c.day += 1;
     m.session.*c.run += 1;
     if (kEnergy) { m.energy.level = std::clamp(b.energy.level + kEnergyChanges[&c - kCounts], 0, kEnergyFull); }
+    bool first = !b.progress.protectedDay;
+    if (kGrowth && first)
+    {
+      m.growth.loggedDays += 1;
+      m.growth.stage = std::max(b.growth.stage, stageAt(m.growth.loggedDays));
+    }
+    if (kStats)
+    {
+      m.stats.totalAttempts += c.day == &Progress::attempts ? 1 : 0;
+      m.stats.totalSends += c.day == &Progress::sends ? 1 : 0;
+      m.stats.totalLogs += 1;
+      m.stats.streak += first ? 1 : 0;
+      m.stats.bestStreak = std::max(b.stats.bestStreak, m.stats.streak);
+      m.stats.weekGain += got;
+      m.stats.bestWeek = std::max(b.stats.bestWeek, m.stats.weekGain);
+    }
     return m;
   }
 
@@ -616,18 +650,21 @@ namespace fuzz
     return m;
   }
 
-  // A pet is born on the first date it gets.
+  // A pet is born on the first date it gets. This week moves with the day.
   Pet relabeled(const Pet &b, int day)
   {
     Pet m = b;
     if (m.growth.bornYmd == 0) { m.growth.bornYmd = day; }
     m.progress.ymd = day;
+    if (kStats) { m.stats.weekStartYmd = weekStart(day); }
     return m;
   }
 
   bool relabels(const Pet &b, int today) { return b.progress.ymd == 0 || today <= b.progress.ymd; }
 
-  // A paused pet's days away decay nothing and restore no energy.
+  // A paused pet's days away decay nothing, restore no energy, and leave its
+  // streak as it was. A lived day without a log ends the streak, and a new
+  // week starts at zero.
   Pet rolledTo(const Pet &b, int today, Gap gap = Gap::Lived)
   {
     if (today == 0) { return b; }
@@ -639,6 +676,9 @@ namespace fuzz
     {
       m.energy.level = std::clamp(b.energy.level + (dayNumber(today) - dayNumber(b.progress.ymd)) * kEnergyPerDay, 0, kEnergyFull);
     }
+    bool yesterdayLogged = b.progress.protectedDay && dayNumber(today) - dayNumber(b.progress.ymd) == 1;
+    if (kStats && gap == Gap::Lived && !yesterdayLogged) { m.stats.streak = 0; }
+    if (kStats && weekStart(today) != b.stats.weekStartYmd) { m.stats.weekGain = 0; }
     m.progress = {};
     return relabeled(m, today);
   }
@@ -785,6 +825,16 @@ namespace fuzz
           [&] { return str("%s happiness %d below the %d gained today", whose, now.happiness, now.progress.gained); });
     check("protected-matches-counts", now.progress.protectedDay == any,
           [&] { return str("%s protected %d, want %d from the day's counts (%s)", whose, now.progress.protectedDay, any, describe(now).c_str()); });
+    const Growth &g = now.growth;
+    check("stage-follows-logged-days", g.stage == stageAt(g.loggedDays),
+          [&] { return str("%s stage %d after %d logged days, want %d", whose, g.stage, g.loggedDays, stageAt(g.loggedDays)); });
+    const Stats &s = now.stats;
+    check("streak-within-best", s.streak >= 0 && s.streak <= s.bestStreak,
+          [&] { return str("%s streak %d, best %d", whose, s.streak, s.bestStreak); });
+    check("week-within-best", s.weekGain >= 0 && s.weekGain <= s.bestWeek,
+          [&] { return str("%s this week +%d, best week +%d", whose, s.weekGain, s.bestWeek); });
+    check("totals-cover-kinds", s.totalAttempts >= 0 && s.totalSends >= 0 && s.totalAttempts + s.totalSends <= s.totalLogs,
+          [&] { return str("%s %d attempts and %d sends in %d logs", whose, s.totalAttempts, s.totalSends, s.totalLogs); });
   }
 
   void checkState(const Board &board)
@@ -823,6 +873,13 @@ namespace fuzz
     check("pop-expires", paintedAt() - popAt < kPopMs || popStart.kind == kPopNone, [&] {
       return str("pop kind %d from %u ms still set at the frame painted at %u ms", popStart.kind, popAt, paintedAt());
     });
+    check("level-up-expires", !gLevelUp.on || !levelUpOver(paintedAt()), [&] {
+      return str("a level-up to stage %d from %u ms still set at the frame painted at %u ms", gLevelUp.to, gLevelUp.at, paintedAt());
+    });
+    // Undo takes a level-up back with the stage, and leaving the climber ends it.
+    check("level-up-matches-stage", !gLevelUp.on || (kGrowth && gLevelUp.from < gLevelUp.to && gLevelUp.to == now.growth.stage), [&] {
+      return str("a level-up from stage %d to %d is set while the climber is at stage %d", gLevelUp.from, gLevelUp.to, now.growth.stage);
+    });
 
     if (shown.screen != Screen::Play) { return; }
     check("cancel-dimmed", shown.play.overlay.kind != kOverlayClock || shown.play.overlay.clock.neverSet == needClock,
@@ -839,6 +896,25 @@ namespace fuzz
     check("pop-in-scene", inside(pop, kSceneRect), [&] {
       return str("pop kind %d %s, scene %s", shown.play.pop.kind, rectText(pop).c_str(), rectText(kSceneRect).c_str());
     });
+    // The old gear stays on until the banner pops up.
+    int wearing = levelUpWaiting(paintedAt()) ? gLevelUp.from : now.growth.stage;
+    check("gear-matches-stage", shown.play.gear == gearFor(characterIndex, wearing), [&] {
+      return str("%s at stage %d wears gear %p, want stage %d's", kCharacters[characterIndex].name, now.growth.stage, (const void *)shown.play.gear, wearing);
+    });
+    const LevelUp &banner = shown.play.levelUp;
+    bool showing = gLevelUp.on && !levelUpWaiting(paintedAt()) && !levelUpOver(paintedAt());
+    check("level-up-shown", banner.on == showing && (!banner.on || banner.stage == now.growth.stage), [&] {
+      return str("banner %s for stage %d at the frame painted at %u ms, level-up %d from %u ms to stage %d, climber at stage %d",
+                 banner.on ? "shown" : "hidden", banner.stage, paintedAt(), gLevelUp.on, gLevelUp.at, gLevelUp.to, now.growth.stage);
+    });
+  }
+
+  // How often a run reaches growth's and stats' rules.
+  void tallyProgress(const Pet &b, const Pet &a)
+  {
+    if (a.growth.stage > b.growth.stage) { current.tally["level-ups"] += 1; }
+    if (b.stats.streak > 0 && a.stats.streak == 0) { current.tally["streaks-ended"] += 1; }
+    if (b.stats.weekStartYmd != 0 && a.stats.weekStartYmd != b.stats.weekStartYmd) { current.tally["weeks-turned"] += 1; }
   }
 
   const char *checkPetChange(const Pet &b, const Pet &a, uint32_t startMs)
@@ -872,6 +948,11 @@ namespace fuzz
       const Pop &pop = shown.play.pop;
       check("log-pop", pop.kind == (got > 0 ? kPopPoints : kPopMax) && pop.points == got,
             [&] { return str("a log that earned %d floats pop kind %d with %d points", got, pop.kind, pop.points); });
+      bool raises = want.growth.stage > rolled.growth.stage;
+      check("level-up-starts", !raises || (gLevelUp.on && gLevelUp.from == rolled.growth.stage && gLevelUp.to == want.growth.stage), [&] {
+        return str("a log that took stage %d to %d left level-up %d from %d to %d", rolled.growth.stage, want.growth.stage, gLevelUp.on,
+                   gLevelUp.from, gLevelUp.to);
+      });
       if (!same(rolled, b)) { current.tally["logs-that-roll"] += 1; }
       if (got == 0) { current.tally["maxes"] += 1; }
       else if (got < std::min(c.gain, kDailyCap - rolled.progress.gained)) { current.tally["gains-held-at-100"] += 1; }
@@ -911,6 +992,7 @@ namespace fuzz
     }
     check("documented-change", a.world.lastCallYmd == b.world.lastCallYmd,
           [&] { return str("the world's last call moved from %d to %d", b.world.lastCallYmd, a.world.lastCallYmd); });
+    tallyProgress(b.pets[slot], a.pets[slot]);
     if (!swap) { return checkPetChange(b.pets[slot], a.pets[slot], startMs); }
     int touchDay = rtcDay(startMs);
     int endDay = rtcDay(millis());
@@ -927,6 +1009,10 @@ namespace fuzz
       return str("choosing %s turned their pet %s into %s, want it resumed on day %d", kCharacters[a.climber].name, describe(in).c_str(),
                  describe(now).c_str(), endDay);
     });
+    if (kStats && in.stats.streak > 0 && now.stats.streak == in.stats.streak && dayNumber(now.progress.ymd) - dayNumber(in.progress.ymd) > 1)
+    {
+      current.tally["streaks-kept-while-paused"] += 1;
+    }
     return "switches";
   }
 

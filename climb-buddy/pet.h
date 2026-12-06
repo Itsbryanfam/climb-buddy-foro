@@ -79,6 +79,9 @@ inline Pet &pet() {
   return pets[petSlot(characterIndex)];
 }
 
+#include "growth.h"
+#include "stats.h"
+
 inline int logGain(LogKind kind) {
   switch (kind) {
     case LogKind::Attempt:
@@ -142,11 +145,14 @@ inline int applyLog(Pet &p, LogKind kind, int today) {
   if (got > room) {
     got = room;
   }
+  bool firstToday = !p.progress.protectedDay;
   p.happiness += got;
   p.progress.gained += got;
   p.progress.protectedDay = true;
   countLog(p, kind);
   logEnergy(p.energy, kind);
+  growOnLog(p.growth, firstToday);
+  statsOnLog(p.stats, kind, got, firstToday);
   return got;
 }
 
@@ -157,6 +163,7 @@ inline void relabel(Pet &p, int ymd) {
     p.growth.bornYmd = ymd;
   }
   p.progress.ymd = ymd;
+  statsOnRelabel(p.stats, ymd);
 }
 
 // Drop happiness for each day that passed with nothing logged.
@@ -184,6 +191,7 @@ inline void rollToToday(Pet &p, int today, Gap gap = Gap::Lived) {
   }
   restOvernight(p.energy, daysBetween(day.ymd, today), gap);
   traceLine("day from=%d to=%d decay_days=%d happy=%d", day.ymd, today, decayDays, p.happiness);
+  statsOnRoll(p.stats, day, today, gap == Gap::Lived);
   day = {};
   relabel(p, today);
 }

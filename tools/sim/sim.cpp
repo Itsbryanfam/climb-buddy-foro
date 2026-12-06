@@ -1100,6 +1100,49 @@ namespace layout
     printf("]");
   }
 
+  // The widest STATS board a stage shows: a day short of the next stage, and
+  // counts no climber is likely to pass. A week holds at most seven capped days.
+  StatsBoard widestStats(int stage)
+  {
+    int days = stage + 1 < kStageCount ? kStages[stage + 1].days - 1 : 9999;
+    return {stage, days, 9999, 99999, 99999, 9999, 9999, 7 * kDailyCap, 7 * kDailyCap};
+  }
+
+  void putStats(void)
+  {
+    printf(",\n  \"stats\": {\"content\": ");
+    putRect(statsContentRect());
+    printf(", \"growth\": ");
+    putRect(statsGrowthRect());
+    printf(", \"badge\": ");
+    putRect(statsBadgeRect());
+    printf(", \"text\": ");
+    putRect(statsGrowthTextRect());
+    printf(", \"bar\": ");
+    putRect(statsBarRect());
+    printf(", \"rows\": [");
+    for (int row = 0; row < kStatsRows; ++row)
+    {
+      printf("%s[", row ? ", " : "");
+      putRect(statsRowRect(row));
+      for (int col = 0; col < 2; ++col)
+      {
+        printf(", ");
+        putRect(statsCellRect(row, col));
+      }
+      printf("]");
+    }
+    printf("], \"samples\": [");
+    for (int stage = 0; stage < (kGrowth ? kStageCount : 1); ++stage)
+    {
+      StatsBoard board = widestStats(stage);
+      printf("%s\n    {\"stage\": \"%s\", \"texts\": ", stage ? "," : "", kStages[stage].name);
+      putTexts(printedBy([&](M5Canvas &canvas) { drawStatsBoard(canvas, 0, board); }));
+      printf("}");
+    }
+    printf("\n  ]}");
+  }
+
   void print(void)
   {
     // The widest values each screen can show.
@@ -1235,8 +1278,10 @@ namespace layout
     {
       printf("\n    {\"title\": \"STATS\", \"back\": ");
       putRect(backChipRect());
+      printf(", \"content\": ");
+      putRect(statsContentRect());
       printf(", \"texts\": ");
-      putTexts(printedBy([](M5Canvas &canvas) { drawStats(canvas, 0, {false}); }));
+      putTexts(printedBy([](M5Canvas &canvas) { drawStats(canvas, 0, {false, widestStats(kGrowth ? 1 : 0)}); }));
       printf("}");
       sheets = ",";
     }
@@ -1279,7 +1324,9 @@ namespace layout
       printf("}}");
     }
 
-    printf("\n  ],\n  \"touch\": [");
+    printf("\n  ]");
+    if (kStats) { putStats(); }
+    printf(",\n  \"touch\": [");
     bool first = true;
     for (const auto &area : touchAreas())
     {
