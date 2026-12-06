@@ -58,8 +58,9 @@ void drawGearIcon(M5Canvas &canvas, const GearArt &gear, const Rect &box, bool l
 // A log that reaches a new stage starts the level-up moment. The points pop
 // goes first. Then a banner pops up with the stage's name, the climber puts
 // on the new gear with sparkles around it, and confetti falls from the
-// banner. Undoing the log takes the moment back, and leaving the climber
-// ends it.
+// banner. A send climbs up under the banner, so after a send the banner
+// waits until the climber is home again. Undoing the log takes the moment
+// back, and leaving the climber ends it.
 const uint32_t kLevelUpDelayMs = 900;
 const uint32_t kLevelUpShowMs = 2200;
 // LEVEL UP! flashes for the banner's first part, and the sparkles twinkle a
@@ -70,15 +71,18 @@ const int kSparkleMs = 1500;
 struct LevelUpClock {
   bool on;
   uint32_t at;
+  uint32_t waitMs;  // from the log until the banner pops up
   int from;
   int to;
 };
 
 LevelUpClock gLevelUp = {};
 
-void startLevelUp(int from, int to, uint32_t now) {
+// who is the climber, and act the action its log plays.
+void startLevelUp(int from, int to, uint32_t now, int who, int act) {
   if (kGrowth && to > from) {
-    gLevelUp = {true, now, from, to};
+    uint32_t waitMs = act == kActClimb ? std::max(kLevelUpDelayMs, scriptMs(who, act)) : kLevelUpDelayMs;
+    gLevelUp = {true, now, waitMs, from, to};
     traceLine("level up %s", kStages[to].name);
   }
 }
@@ -95,7 +99,7 @@ void undoLevelUp(int stage) {
 }
 
 bool levelUpOver(uint32_t now) {
-  return now - gLevelUp.at >= kLevelUpDelayMs + kLevelUpShowMs;
+  return now - gLevelUp.at >= gLevelUp.waitMs + kLevelUpShowMs;
 }
 
 // A finished moment is cleared, or it would show again when millis() wraps.
@@ -106,7 +110,7 @@ void expireLevelUp(uint32_t now) {
 }
 
 bool levelUpWaiting(uint32_t now) {
-  return gLevelUp.on && now - gLevelUp.at < kLevelUpDelayMs;
+  return gLevelUp.on && now - gLevelUp.at < gLevelUp.waitMs;
 }
 
 // The climber keeps its old gear until the banner pops up.
@@ -124,7 +128,7 @@ LevelUp levelUpAt(uint32_t now) {
   if (!gLevelUp.on || levelUpWaiting(now) || levelUpOver(now)) {
     return {};
   }
-  return {true, gLevelUp.to, (int)(now - gLevelUp.at - kLevelUpDelayMs)};
+  return {true, gLevelUp.to, (int)(now - gLevelUp.at - gLevelUp.waitMs)};
 }
 
 // Wide enough for SCRAMBLER at twice the size, and big enough that its

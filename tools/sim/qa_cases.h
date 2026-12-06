@@ -880,6 +880,11 @@ std::vector<Scenario> qaCases(void)
       wait(900), expectText("LEVEL UP!"), expectText("SCRAMBLER"),
       wait(2500), expectNoText("LEVEL UP!"), expectNoText("SCRAMBLER"),
     }},
+    // Momo's send takes 4250 ms, and its top-out is right under the banner.
+    {"on-a-send-the-banner-waits-for-the-climber-to-come-home", grown(3, 2, 0, {}), {
+      wait(500), tap("send"), wait(2000), expectNoText("LEVEL UP!"),
+      wait(2600), expectText("LEVEL UP!"), expectText("SCRAMBLER"), wait(2500), expectNoText("LEVEL UP!"),
+    }},
     {"a-log-that-reaches-no-new-stage-pops-no-banner", kipAfter(3, 1), {
       wait(500), tap("attempt"), wait(1200), expectNoText("LEVEL UP!"),
     }},

@@ -226,7 +226,7 @@ void logAct(LogKind kind, int act, int scale) {
   undoSince = millis();
   int got = applyLog(pet(), kind, today);
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
-  startLevelUp(undoTo.growth.stage, pet().growth.stage, millis());
+  startLevelUp(undoTo.growth.stage, pet().growth.stage, millis(), characterIndex, act);
 }
 
 void undo() {
