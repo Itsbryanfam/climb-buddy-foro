@@ -177,6 +177,15 @@ Summary currentSummary() {
   return summary;
 }
 
+StatsBoard currentStatsBoard() {
+  const Pet &p = pet();
+  // The birth date is day 1, and a clock set back before it still shows day 1.
+  int together = p.growth.bornYmd != 0 && p.progress.ymd != 0 ? daysBetween(p.growth.bornYmd, p.progress.ymd) + 1 : 1;
+  const Stats &s = p.stats;
+  return {p.growth.stage, p.growth.loggedDays, together < 1 ? 1 : together, s.totalAttempts + s.totalSends, s.totalSends,
+          s.streak, s.bestStreak, s.weekGain, s.bestWeek};
+}
+
 void remember() {
   savePets(pets, world);
 }
@@ -217,10 +226,12 @@ void logAct(LogKind kind, int act, int scale) {
   undoSince = millis();
   int got = applyLog(pet(), kind, today);
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
+  startLevelUp(undoTo.growth.stage, pet().growth.stage, millis());
 }
 
 void undo() {
   pet() = undoTo;
+  undoLevelUp(pet().growth.stage);
   undoSaved = false;
   cancelAction();
   traceLine("undo happy=%d", pet().happiness);
@@ -527,6 +538,7 @@ void openCave() {
   screen = Screen::CaveGrid;
   overlay = kOverlayNone;
   cancelAction();
+  endLevelUp();
 }
 
 void confirmSelect() {
@@ -585,6 +597,8 @@ Scene buildScene(uint32_t now) {
     uint32_t left = kUndoMs - (now - undoSince);
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
+  play.gear = gearFor(characterIndex, shownStage(pet().growth.stage, now));
+  play.levelUp = levelUpAt(now);
   play.status = {pet().happiness, clockMonth, clockDay, clockHour, clockMinute};
   play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
@@ -596,7 +610,7 @@ Scene buildScene(uint32_t now) {
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   } else if (overlay == kOverlayStats) {
-    play.overlay.stats = {held.part == HeldPart::Back};
+    play.overlay.stats = {held.part == HeldPart::Back, currentStatsBoard()};
   } else if (overlay == kOverlayGame) {
     if (kGame) {
       play.overlay.game = gameSheet(game, characterIndex, now);
@@ -629,6 +643,7 @@ void paint(uint32_t now) {
   if (now - popAt >= kPopMs) {
     popStart = {};
   }
+  expireLevelUp(now);
   if (kGame && screen == Screen::Play && overlay == kOverlayGame) {
     stepGame(game, now, tiltMg());
   }
