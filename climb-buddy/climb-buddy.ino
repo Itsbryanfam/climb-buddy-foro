@@ -801,15 +801,19 @@ bool callDue(uint32_t now) {
 const long kTimerCapS = 3600;
 
 // Until the next 19:00 that could bring a call: today's if the call is still
-// owed, else tomorrow's.
+// owed, else tomorrow's. The RTC can reach 19:00 after callDue() read it, so a
+// call owed now wakes the board in a second.
 uint64_t callTimerUs() {
   int today;
   long second;
   if (screen != Screen::Play || !rtcClock(today, second)) {
     return M5.Power.sleep_no_timer;
   }
+  bool owed = callOwed(today);
   long left = kCallFrom * 3600L - second;
-  if (left <= 0 || !callOwed(today)) {
+  if (owed && callHour((int)(second / 3600))) {
+    left = 1;
+  } else if (left <= 0 || !owed) {
     left += 86400L;
   }
   long wait = left <= 10 ? left : left - left / 32 - 1;

@@ -52,6 +52,8 @@ namespace sim
   // time of the call; lightSleep() stops the board until its timer or a touch.
   void event(const char *kind, const char *format = "", ...) __attribute__((format(printf, 2, 3)));
   void lightSleep(std::uint64_t micro_seconds, bool touch_wakeup);
+  // The panel was sent its sleep-in command.
+  void sleptIn(void);
   extern uint32_t clockMs;
 
   struct PanelCounters
@@ -165,8 +167,10 @@ namespace sim
       brightness = level;
       event("backlight", "%d", level);
     }
+    // M5GFX sends sleep-in or sleep-out on every call, asleep or not.
     void setSleep(bool flg) override
     {
+      if (flg) { sleptIn(); }
       if (flg == asleep) { return; }
       asleep = flg;
       waking = !flg;
@@ -261,6 +265,12 @@ namespace sim
       gmtime_r(&t, &v);
       return m5::rtc_datetime_t(m5::rtc_date_t(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday, v.tm_wday),
                                 m5::rtc_time_t(v.tm_hour, v.tm_min, v.tm_sec));
+    }
+    // The chip's next second starts now.
+    void turnSecond(void)
+    {
+      base = now() + 1;
+      baseMs = millis();
     }
     m5::rtc_date_t getDate(void) const { return getDateTime().date; }
     m5::rtc_time_t getTime(void) const { return getDateTime().time; }

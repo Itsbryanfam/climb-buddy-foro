@@ -973,6 +973,12 @@ std::vector<Scenario> qaCases(void)
     {"a-paint-before-the-calls-last-note-still-lets-it-be-heard", kipAt1858, {
       wait(120200), expectTone(true), stallBeforeLastNote(31), wait(2000), expectToneCut(false),
     }},
+    // Untouched from 6:58:29 PM, the board sleeps in the last instant of
+    // 6:59:59 PM, and 7 PM comes as it sets its sleep timer.
+    {"a-call-due-as-the-board-falls-asleep-still-comes", kipAt1858, {
+      wait(29000), tap("scene-left"), rtcTurnsAtSleepIn(), wait(90500), expectAsleep(true), wait(2000), expectAsleep(false),
+      expectTone(true), expectNvs("lastCall", 20261204),
+    }},
     {"an-answered-call-dims-a-minute-after-the-tap", kipAt1858, {
       wait(121000), tap("scene-left"), wait(59000), expectBacklight(day), wait(1500), expectBacklight(dayDim),
     }},
