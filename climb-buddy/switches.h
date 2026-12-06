@@ -7,12 +7,6 @@
 // if (kSleep) rather than #ifdef, so every line compiles in every build. #if
 // is only for art an off build must not carry in flash.
 
-#ifdef CLIMB_BUDDY_SHARED_PET
-constexpr bool kPetPerClimber = false;
-#else
-constexpr bool kPetPerClimber = true;
-#endif
-
 #ifdef CLIMB_BUDDY_NO_SLEEP
 constexpr bool kSleep = false;
 #else

@@ -13,11 +13,11 @@ const uint8_t kSaveVersion = 2;
 
 struct Saved {
   uint8_t version;
-  Pet pets[kCharacterCount];
+  Pet pet;
   World world;
 };
 // The bytes on flash. A change of layout needs a new kSaveVersion.
-static_assert(sizeof(Saved) == 456, "Saved changed size");
+static_assert(sizeof(Saved) == 120, "Saved changed size");
 
 // Version 1 kept one pet: the climber's happiness, day, and session.
 struct SavedV1 {
@@ -61,45 +61,37 @@ inline void storePet(Pet &to, const Pet &from) {
   to.energy.level = from.energy.level;
 }
 
-inline void savePets(const Pet (&all)[kCharacterCount], const World &w) {
+inline void savePet(const Pet &p, const World &w) {
   TracedPreferences prefs;
   if (!prefs.begin("climb-buddy", false)) {
     return;
   }
-  // Static: a Saved is 456 bytes, and the ESP32 Arduino loop task has an 8 KB stack.
-  static Saved saved;
+  Saved saved;
   memset(&saved, 0, sizeof(saved));
   saved.version = kSaveVersion;
-  for (int i = 0; i < kCharacterCount; ++i) {
-    storePet(saved.pets[i], all[i]);
-  }
+  storePet(saved.pet, p);
   saved.world.lastCallYmd = w.lastCallYmd;
   prefs.putBytes("state", &saved, sizeof(saved));
   prefs.end();
 }
 
-// Every pet starts new. A version 2 save fills in all of them. An older save
-// kept one pet, and it becomes the pet at slot, the climber the board shows.
-inline void loadPets(Pet (&all)[kCharacterCount], World &w, int slot) {
-  for (Pet &p : all) {
-    p = kNewPet;
-  }
+// The pet starts new, and a save fills in what it kept: version 2 the pet and
+// the world, and older saves the happiness, the day, and the session.
+inline void loadPet(Pet &p, World &w) {
+  p = kNewPet;
   w = {};
   Preferences prefs;
   if (!prefs.begin("climb-buddy", true)) {
     return;
   }
-  static Saved saved;
+  Saved saved;
   size_t got = prefs.getBytes("state", &saved, sizeof(saved));
   SavedV1 v1 = {};
   if (got == sizeof(SavedV1)) {
     memcpy(&v1, &saved, sizeof(v1));
   }
-  Pet &p = all[slot];
   if (got == sizeof(Saved) && saved.version == kSaveVersion) {
-    for (int i = 0; i < kCharacterCount; ++i) {
-      all[i] = saved.pets[i];
-    }
+    p = saved.pet;
     w = saved.world;
   } else if (got == sizeof(SavedV1) && v1.version == 1) {
     p.happiness = v1.happiness;

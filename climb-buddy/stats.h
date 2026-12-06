@@ -2,9 +2,7 @@
 
 // Streaks, totals, and the week. The streak counts logged days in a row: a
 // day's first log extends it, and a day that ends without a log ends it, so a
-// streak still waits on today until today is over. A climber who is not shown
-// is paused, and its days away, from the day it was left to the day it is
-// shown again, neither end nor extend its streak. Weeks start on Monday, and
+// streak still waits on today until today is over. Weeks start on Monday, and
 // setting the clock moves this week with today. pet.h includes this after the
 // structs it uses.
 
@@ -50,12 +48,12 @@ inline void statsOnLog(Stats &s, LogKind kind, int got, bool firstToday) {
 }
 
 // ended is the day that is over, today the one starting.
-inline void statsOnRoll(Stats &s, const Progress &ended, int today, bool lived) {
+inline void statsOnRoll(Stats &s, const Progress &ended, int today) {
   if (!kStats) {
     return;
   }
   bool nextDay = ended.protectedDay && daysBetween(ended.ymd, today) == 1;
-  if (lived && !nextDay) {
+  if (!nextDay) {
     s.streak = 0;
   }
   if (mondayOf(today) != s.weekStartYmd) {

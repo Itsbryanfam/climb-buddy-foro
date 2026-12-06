@@ -22,7 +22,7 @@ std::vector<Scenario> inEitherSlotOrder(std::initializer_list<Scenario> cases)
 }
 
 // Cases for one side of a feature switch, as in requiring(kStats, {...}) or
-// requiring(!kPetPerClimber, {...}). A build on the other side has none of them.
+// requiring(!kStats, {...}). A build on the other side has none of them.
 std::vector<Scenario> requiring(bool side, std::initializer_list<Scenario> cases)
 {
   return side ? std::vector<Scenario>(cases) : std::vector<Scenario>();
@@ -452,14 +452,9 @@ std::vector<Scenario> qaCases(void)
 
   // The seeds' old keys hold happiness 30, so a pet at another number came from the blob.
   const Pet kipV1 = {70, {20261204, 9, true, 1, 0, 1, 0, 0, 1}, {1, 0, 1, 0, 0, 1}};
-  const Pet board[kCharacterCount] = {
-    {64, {20261204, 4, true, 2}, {2}, {20261101, 12, 2}, {3, 9, 140, 31, 180, 20261130, 36, 120}, {70}},
-    {81, {20261202, 10, true, 0, 1}, {}, {20261020, 30, 3}, {0, 4, 60, 12, 75, 20261123, 0, 40}, {35}},
-    {22, {20261203}, {}, {20261201, 1, 0}, {}, {90}},
-    {47, {20261130, 2, true, 1}, {1}, {20260901, 50, 4}, {1, 20, 300, 80, 410, 20261123, 10, 200}, {15}},
-  };
+  const Pet dustyV2 = {64, {20261204, 4, true, 2}, {2}, {20261101, 12, 2}, {3, 9, 140, 31, 180, 20261130, 36, 120}, {70}};
   const Seed kipWithV1 = {1, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v1Save(kipV1)};
-  const Seed dustyWithV2 = {0, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {20261203})};
+  const Seed dustyWithV2 = {0, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(dustyV2, {20261203})};
   std::vector<Scenario> pets = {
     {"a-version-1-save-loads-into-the-climbers-pet-and-saves-as-version-2", kipWithV1, {
       wait(500), expectText("HAPPY 70 DEC 4 3:05 PM Kip"), expectNvs("version", 2), expectNvs("happy", 70),
@@ -479,62 +474,6 @@ std::vector<Scenario> qaCases(void)
       expectNvs("totalLogs", 180), expectNvs("weekStart", 20261130), expectNvs("weekGain", 36), expectNvs("bestWeek", 120),
       expectNvs("energy", 70), expectNvs("lastCall", 20261203),
     }})},
-  };
-  cases.insert(cases.end(), pets.begin(), pets.end());
-
-  const std::vector<Action> toDusty = join({openCave, {tap("select.dusty"), wait(500), tap("info.confirm"), wait(500)}});
-  const std::vector<Action> toKip = join({openCave, {tap("select.kip"), wait(500), tap("info.confirm"), wait(500)}});
-  std::vector<Scenario> perClimber = requiring(kPetPerClimber, {
-    {"each-climber-keeps-their-own-pet", kip, join({{
-      wait(500), tap("send"), wait(300), expectText("HAPPY 60"),
-    }, toDusty, {
-      expectText("HAPPY 50 DEC 4 3:05 PM Dusty"), tap("attempt"), wait(300), expectText("HAPPY 52"),
-    }, toKip, {
-      expectText("HAPPY 60 DEC 4 3:05 PM Kip"), expectNvs("character", 1),
-      expectNvs("kip.happy", 60), expectNvs("kip.dS", 1), expectNvs("dusty.happy", 52), expectNvs("dusty.dA", 1),
-    }, openLog, {
-      expectText("TODAY +10/40"),
-    }})},
-    {"a-new-climber-starts-at-50-and-is-born-the-day-they-are-first-shown", kip, join({{
-      wait(500), expectNvs("kip.born", 20261204), expectNvs("dusty.born", 0),
-      setRtc(2026, 12, 6, 9, 0), wait(1000), expectText("HAPPY 30 DEC 6 9:00 AM Kip"),
-    }, toDusty, {
-      expectText("HAPPY 50 DEC 6 9:00 AM Dusty"), expectNvs("dusty.happy", 50), expectNvs("dusty.born", 20261206),
-      expectNvs("dusty.ymd", 20261206), expectNvs("kip.born", 20261204),
-    }})},
-    {"a-climber-not-shown-is-paused-and-starts-a-new-day-without-decay", kip, join({{
-      wait(500), tap("send"), wait(300), expectText("HAPPY 60"),
-    }, toDusty, {
-      expectText("HAPPY 50 DEC 4 3:05 PM Dusty"), setRtc(2026, 12, 7, 9, 0), wait(1000), expectText("HAPPY 20 DEC 7 9:00 AM Dusty"),
-      expectNvs("kip.happy", 60), expectNvs("kip.ymd", 20261204),
-    }, toKip, {
-      expectText("HAPPY 60 DEC 7 9:00 AM Kip"), expectNvs("kip.ymd", 20261207), expectNvs("kip.gained", 0), expectNvs("kip.prot", 0),
-      expectNvs("dusty.happy", 20),
-    }, openLog, {
-      expectText("TODAY +0/40"),
-    }})},
-    {"a-version-1-save-becomes-the-climbers-pet-and-the-others-start-new", kipWithV1, {
-      wait(500), expectText("HAPPY 70 DEC 4 3:05 PM Kip"), expectNvs("kip.happy", 70), expectNvs("kip.sA", 1),
-      expectNvs("dusty.happy", 50), expectNvs("craggy.happy", 50), expectNvs("momo.happy", 50),
-      expectNvs("dusty.ymd", 0), expectNvs("dusty.sA", 0), expectNvs("dusty.born", 0), expectNvs("dusty.energy", 100),
-    }},
-    {"old-keys-become-the-climbers-pet-and-the-others-start-new", kipAt20, {
-      wait(500), expectText("HAPPY 20 DEC 4 3:05 PM Kip"), expectNvs("kip.happy", 20),
-      expectNvs("dusty.happy", 50), expectNvs("craggy.happy", 50), expectNvs("momo.happy", 50), expectNvs("momo.ymd", 0),
-    }},
-    {"a-version-2-save-keeps-every-climbers-pet", dustyWithV2, join({{
-      wait(500), tap("attempt"), wait(300), expectText("HAPPY 66"), reboot(), wait(500), expectText("HAPPY 66 DEC 4 3:05 PM Dusty"),
-      expectNvs("kip.happy", 81), expectNvs("kip.ymd", 20261202), expectNvs("kip.gained", 10), expectNvs("kip.dS", 1),
-      expectNvs("kip.born", 20261020), expectNvs("kip.loggedDays", 30), expectNvs("kip.stage", 3), expectNvs("kip.bestStreak", 4),
-      expectNvs("kip.totalAttempts", 60), expectNvs("kip.weekStart", 20261123), expectNvs("kip.bestWeek", 40), expectNvs("kip.energy", 35),
-      expectNvs("craggy.happy", 22), expectNvs("craggy.ymd", 20261203), expectNvs("craggy.born", 20261201), expectNvs("craggy.energy", 90),
-      expectNvs("momo.happy", 47), expectNvs("momo.sA", 1), expectNvs("momo.stage", 4), expectNvs("momo.totalLogs", 410), expectNvs("momo.energy", 15),
-    }, toKip, {
-      expectText("HAPPY 81 DEC 4 3:05 PM Kip"), expectNvs("kip.ymd", 20261204), expectNvs("kip.gained", 0),
-    }})},
-  });
-  cases.insert(cases.end(), perClimber.begin(), perClimber.end());
-  std::vector<Scenario> sharedPet = requiring(!kPetPerClimber, {
     {"confirming-another-climber-keeps-happiness-and-day-counts", kip, join({{wait(500), tap("attempt"), wait(300)}, openCave, {
       tap("select.craggy"), wait(500), tap("info.confirm"), wait(500),
       expectText("HAPPY 52 DEC 4 3:05 PM Craggy"), expectNoText("SAVE"),
@@ -542,8 +481,9 @@ std::vector<Scenario> qaCases(void)
     }, openLog, {
       expectText("TODAY +2/40"),
     }})},
-  });
-  cases.insert(cases.end(), sharedPet.begin(), sharedPet.end());
+  };
+  cases.insert(cases.end(), pets.begin(), pets.end());
+
 
   std::vector<Scenario> tiles = requiring(kStats && kGame, {
     {"the-tool-row-reads-climber-clock-stats-play", kip, join({{wait(500)}, openLog, {
@@ -581,12 +521,12 @@ std::vector<Scenario> qaCases(void)
     cases.insert(cases.end(), more->begin(), more->end());
   }
 
-  // Kip's pet saved today at the given energy, everything else new.
+  // Kip with the pet saved today at the given energy, everything else new.
   auto kipWithEnergy = [](int level) {
-    Pet all[kCharacterCount] = {kNewPet, kNewPet, kNewPet, kNewPet};
-    all[petSlot(1)].progress.ymd = 20261204;
-    all[petSlot(1)].energy.level = level;
-    return Seed{1, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(all, {})};
+    Pet p = kNewPet;
+    p.progress.ymd = 20261204;
+    p.energy.level = level;
+    return Seed{1, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(p, {})};
   };
   std::vector<Scenario> energy = requiring(kEnergy, {
     {"an-attempt-spends-10-energy-and-still-earns-2", kip, {
@@ -647,17 +587,6 @@ std::vector<Scenario> qaCases(void)
       tap("log.rest"), wait(1000), expectNvs("energy", 90), wait(3500), expectText("ENERGY 90"), expectNoText("REST?"),
     }})},
   });
-  std::vector<Scenario> energyPaused = requiring(kEnergy && kPetPerClimber, {
-    {"a-paused-climber-keeps-its-energy-until-it-is-shown-again", kip, join({{
-      wait(500), tap("send"), wait(300), expectNvs("kip.energy", 80),
-    }, toDusty, {
-      tap("attempt"), wait(300), expectNvs("dusty.energy", 90), setRtc(2026, 12, 7, 9, 0), wait(1000),
-      expectNvs("dusty.energy", 100), expectNvs("kip.energy", 80),
-    }, toKip, {
-      expectText("DEC 7"), expectNvs("kip.energy", 80), expectNvs("dusty.energy", 100), setRtc(2026, 12, 8, 9, 0), wait(1000),
-      expectNvs("kip.energy", 90),
-    }})},
-  });
   std::vector<Scenario> noEnergy = requiring(!kEnergy, {
     {"without-energy-logs-and-days-leave-it-alone", kipWithEnergy(20), join({{
       wait(500), tap("send"), wait(300), expectNvs("energy", 20), expectText("HAPPY 60"),
@@ -668,7 +597,7 @@ std::vector<Scenario> qaCases(void)
       wait(500), expectText("HAPPY 50"), expectNoText("ENERGY"), expectNoText("REST?"),
     }},
   });
-  for (const std::vector<Scenario> *more : {&energy, &energyPaused, &noEnergy})
+  for (const std::vector<Scenario> *more : {&energy, &noEnergy})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
@@ -766,14 +695,6 @@ std::vector<Scenario> qaCases(void)
       tap("undo"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
     }},
   });
-  std::vector<Scenario> growthPerClimber = requiring(kGrowth && kPetPerClimber, {
-    {"each-climber-grows-by-their-own-logged-days", kip, join({{
-      wait(500), tap("attempt"), wait(300),
-    }, toDusty, {
-      expectNvs("kip.loggedDays", 1), expectNvs("dusty.loggedDays", 0),
-      tap("attempt"), wait(300), expectNvs("dusty.loggedDays", 1), expectNvs("kip.loggedDays", 1),
-    }})},
-  });
   std::vector<Scenario> noGrowth = requiring(!kGrowth, {
     {"without-growth-logged-days-and-the-stage-stay-put", kipAfter(2, 0), {
       wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
@@ -816,20 +737,6 @@ std::vector<Scenario> qaCases(void)
       expectNvs("bestStreak", 0), expectNvs("weekGain", 0), expectNvs("bestWeek", 0),
     }},
   });
-  std::vector<Scenario> statRulesPerClimber = requiring(kStats && kPetPerClimber, {
-    {"a-paused-climbers-streak-waits-for-them-from-the-day-they-were-left", kip, join({{
-      wait(500), tap("attempt"), wait(300), setRtc(2026, 12, 5, 9, 0), wait(1000), expectNvs("kip.streak", 1),
-    }, toDusty, {
-      setRtc(2026, 12, 8, 9, 0), wait(1000), expectNvs("kip.streak", 1),
-    }, toKip, {
-      expectNvs("kip.streak", 1), tap("attempt"), wait(300), expectNvs("kip.streak", 2), expectNvs("kip.bestStreak", 2),
-    }})},
-    {"a-paused-climbers-week-still-starts-over-on-monday", kip, join({{wait(500), tap("send"), wait(300)}, toDusty, {
-      setRtc(2026, 12, 8, 9, 0), wait(1000),
-    }, toKip, {
-      expectNvs("kip.weekStart", 20261207), expectNvs("kip.weekGain", 0), expectNvs("kip.bestWeek", 10),
-    }})},
-  });
   std::vector<Scenario> noStatRules = requiring(!kStats, {
     {"without-stats-the-totals-the-streak-and-the-week-stay-put", kip, {
       wait(500), tap("attempt"), wait(300), tap("send"), wait(300), setRtc(2026, 12, 7, 9, 0), wait(1000), tap("attempt"), wait(300),
@@ -837,7 +744,7 @@ std::vector<Scenario> qaCases(void)
       expectNvs("bestStreak", 0), expectNvs("weekStart", 0), expectNvs("weekGain", 0), expectNvs("bestWeek", 0),
     }},
   });
-  for (const std::vector<Scenario> *more : {&growth, &growthPerClimber, &noGrowth, &statRules, &statRulesPerClimber, &noStatRules})
+  for (const std::vector<Scenario> *more : {&growth, &noGrowth, &statRules, &noStatRules})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }

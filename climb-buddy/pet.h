@@ -1,11 +1,10 @@
 #pragma once
 
-// Everything kept for one climber, and the two paths that change it: a log
+// The pet all four climbers share, and the two paths that change it: a log
 // and a new day. A feature's rule for either is a function in that feature's
 // header, called from applyLog or rollToToday, so each change has one path.
 
 #include "calendar.h"
-#include "characters.h"
 #include "energy.h"
 #include "kinds.h"
 #include "rewards.h"
@@ -67,17 +66,9 @@ struct World {
 
 const Pet kNewPet = {50, {}, {}, {}, {}, {100}};
 
-Pet pets[kCharacterCount];
+Pet pet = {};
 World world = {};
 int characterIndex = 0;
-
-inline int petSlot(int climber) {
-  return kPetPerClimber ? climber : 0;
-}
-
-inline Pet &pet() {
-  return pets[petSlot(characterIndex)];
-}
 
 #include "growth.h"
 #include "stats.h"
@@ -170,7 +161,7 @@ inline void relabel(Pet &p, int ymd) {
 // A protected day (any log, including rest) does not decay.
 // With no saved day, or one not before today, no real day has passed, so
 // today keeps the saved progress.
-inline void rollToToday(Pet &p, int today, Gap gap = Gap::Lived) {
+inline void rollToToday(Pet &p, int today) {
   Progress &day = p.progress;
   if (today == 0) {
     return;
@@ -179,7 +170,7 @@ inline void rollToToday(Pet &p, int today, Gap gap = Gap::Lived) {
     relabel(p, today);
     return;
   }
-  int decayDays = gap == Gap::Lived ? daysBetween(day.ymd, today) : 0;
+  int decayDays = daysBetween(day.ymd, today);
   if (day.protectedDay && decayDays > 0) {
     decayDays -= 1;
   }
@@ -189,9 +180,9 @@ inline void rollToToday(Pet &p, int today, Gap gap = Gap::Lived) {
       p.happiness = 0;
     }
   }
-  restOvernight(p.energy, daysBetween(day.ymd, today), gap);
+  restOvernight(p.energy, daysBetween(day.ymd, today));
   traceLine("day from=%d to=%d decay_days=%d happy=%d", day.ymd, today, decayDays, p.happiness);
-  statsOnRoll(p.stats, day, today, gap == Gap::Lived);
+  statsOnRoll(p.stats, day, today);
   day = {};
   relabel(p, today);
 }

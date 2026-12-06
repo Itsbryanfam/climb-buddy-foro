@@ -133,11 +133,11 @@ namespace fuzz
     return s;
   }
 
-  // Every pet, the world, and the climber shown: what memory holds, and what
+  // The pet, the world, and the climber shown: what memory holds, and what
   // NVS gives the next boot.
   struct Board
   {
-    Pet pets[kCharacterCount];
+    Pet pet;
     World world;
     int climber = sim::kFirstBoot;
   };
@@ -145,7 +145,7 @@ namespace fuzz
   Board freshBoard(void)
   {
     Board b;
-    for (Pet &p : b.pets) { p = kNewPet; }
+    b.pet = kNewPet;
     b.world = {};
     return b;
   }
@@ -154,7 +154,7 @@ namespace fuzz
   Board memory(void)
   {
     Board b;
-    std::copy(std::begin(pets), std::end(pets), b.pets);
+    b.pet = pet;
     b.world = world;
     b.climber = screen != Screen::Play && !selectCanReturn ? sim::kFirstBoot : characterIndex;
     return b;
@@ -165,21 +165,14 @@ namespace fuzz
 
   bool same(const Board &a, const Board &b)
   {
-    for (int i = 0; i < kCharacterCount; ++i)
-    {
-      if (!same(a.pets[i], b.pets[i])) { return false; }
-    }
-    return a.world.lastCallYmd == b.world.lastCallYmd && sameClimber(a.climber, b.climber);
+    return same(a.pet, b.pet) && a.world.lastCallYmd == b.world.lastCallYmd && sameClimber(a.climber, b.climber);
   }
 
   // Only the parts that differ from other, so a message stays readable.
   std::string describe(const Board &m, const Board &other)
   {
     std::string s;
-    for (int i = 0; i < kCharacterCount; ++i)
-    {
-      if (!same(m.pets[i], other.pets[i])) { s += str("%s%s's pet: %s", s.empty() ? "" : "; ", kCharacters[i].name, describe(m.pets[i]).c_str()); }
-    }
+    if (!same(m.pet, other.pet)) { s += "the pet: " + describe(m.pet); }
     if (m.world.lastCallYmd != other.world.lastCallYmd) { s += str("%sworld: last call %d", s.empty() ? "" : "; ", m.world.lastCallYmd); }
     if (!sameClimber(m.climber, other.climber)) { s += str("%sclimber %s", s.empty() ? "" : "; ", kCharacters[m.climber].name); }
     return s.empty() ? "the same" : s;
@@ -228,7 +221,7 @@ namespace fuzz
     bool rtcSet = false;
     bool voltLow = false;
     Save save = Save::None;
-    // A v2 save holds all of it. Older saves hold one pet, pets[0].
+    // A v2 save holds all of it. Older saves hold some of the pet.
     Board saved = {};
   };
 
@@ -294,7 +287,9 @@ namespace fuzz
   Board savedBoard(Rng &rng)
   {
     Board b;
-    for (Pet &p : b.pets) { p = savedState(rng); }
+    b.pet = savedState(rng);
+    // Three more pets are drawn and dropped, so each seed keeps the steps it had.
+    for (int i = 1; i < kCharacterCount; ++i) { savedState(rng); }
     b.world.lastCallYmd = rng.in(0, 1) ? addDays(kRtcDay, -rng.in(0, 3)) : 0;
     return b;
   }
@@ -547,14 +542,12 @@ namespace fuzz
 
   std::string text(const Start &s)
   {
+    const Pet &m = s.saved.pet;
     std::string line = str("start %d %d %d %d %d", s.character, s.rtcSet, s.voltLow, (int)s.save, s.saved.world.lastCallYmd);
-    for (const Pet &m : s.saved.pets)
-    {
-      line += str(" %d %d %d %d", m.happiness, m.progress.ymd, m.progress.gained, m.progress.protectedDay);
-      for (const Count &c : kCounts) { line += str(" %d", m.progress.*c.day); }
-      for (const Count &c : kCounts) { line += str(" %d", m.session.*c.run); }
-      for (const Extra &e : kExtras) { line += str(" %d", extra(m, e)); }
-    }
+    line += str(" %d %d %d %d", m.happiness, m.progress.ymd, m.progress.gained, m.progress.protectedDay);
+    for (const Count &c : kCounts) { line += str(" %d", m.progress.*c.day); }
+    for (const Count &c : kCounts) { line += str(" %d", m.session.*c.run); }
+    for (const Extra &e : kExtras) { line += str(" %d", extra(m, e)); }
     return line;
   }
 
@@ -580,15 +573,15 @@ namespace fuzz
       s.character = n[0];
       s.rtcSet = n[2] != 0;
       s.save = n[0] == sim::kFirstBoot ? Save::None : Save::OldKeys;
-      s.saved.pets[0] = {n[1], {kRtcDay}};
+      s.saved.pet = {n[1], {kRtcDay}};
       return s;
     }
-    size_t pet = 4 + 2 * std::size(kCounts);
-    bool v1 = n.size() == 4 + pet && n[3] >= 0 && n[3] <= (int)Save::ForeignV1BlobOverOldKeys;
-    bool v2 = n.size() == 5 + kCharacterCount * kPetNumbers && n[3] >= 0 && n[3] <= (int)Save::ForeignV2BlobOverOldKeys;
+    size_t day = 4 + 2 * std::size(kCounts);
+    bool v1 = n.size() == 4 + day && n[3] >= 0 && n[3] <= (int)Save::ForeignV1BlobOverOldKeys;
+    bool v2 = n.size() == 5 + kPetNumbers && n[3] >= 0 && n[3] <= (int)Save::ForeignV2BlobOverOldKeys;
     if (!v1 && !v2)
     {
-      fprintf(stderr, "the first line must be: start <climber or -1> <rtc set> <volt low> <save 0-7> <last call>, then for each climber "
+      fprintf(stderr, "the first line must be: start <climber or -1> <rtc set> <volt low> <save 0-7> <last call>, then the pet's "
                       "<happiness> <day> <gained> <protected> <6 day counts> <6 session counts> <%zu growth, stats, and energy numbers>; "
                       "or the older start <climber or -1> <rtc set> <volt low> <save 0-4> <one pet without the last %zu>; "
                       "or the oldest start <climber or -1> <happiness> <rtc set>\n",
@@ -601,11 +594,11 @@ namespace fuzz
     s.save = (Save)n[3];
     if (v1)
     {
-      s.saved.pets[0] = parsePet(n, 4, false);
+      s.saved.pet = parsePet(n, 4, false);
       return s;
     }
     s.saved.world.lastCallYmd = n[4];
-    for (int i = 0; i < kCharacterCount; ++i) { s.saved.pets[i] = parsePet(n, 5 + i * kPetNumbers, true); }
+    s.saved.pet = parsePet(n, 5, true);
     return s;
   }
 
@@ -702,22 +695,20 @@ namespace fuzz
 
   bool relabels(const Pet &b, int today) { return b.progress.ymd == 0 || today <= b.progress.ymd; }
 
-  // A paused pet's days away decay nothing, restore no energy, and leave its
-  // streak as it was. A lived day without a log ends the streak, and a new
-  // week starts at zero.
-  Pet rolledTo(const Pet &b, int today, Gap gap = Gap::Lived)
+  // A day without a log ends the streak, and a new week starts at zero.
+  Pet rolledTo(const Pet &b, int today)
   {
     if (today == 0) { return b; }
     if (relabels(b, today)) { return relabeled(b, today); }
     Pet m = b;
-    int idle = gap == Gap::Lived ? dayNumber(today) - dayNumber(b.progress.ymd) - (b.progress.protectedDay ? 1 : 0) : 0;
+    int idle = dayNumber(today) - dayNumber(b.progress.ymd) - (b.progress.protectedDay ? 1 : 0);
     m.happiness = std::max(0, b.happiness - std::max(0, idle) * kDailyDecay);
-    if (kEnergy && gap == Gap::Lived)
+    if (kEnergy)
     {
       m.energy.level = std::clamp(b.energy.level + (dayNumber(today) - dayNumber(b.progress.ymd)) * kEnergyPerDay, 0, kEnergyFull);
     }
     bool yesterdayLogged = b.progress.protectedDay && dayNumber(today) - dayNumber(b.progress.ymd) == 1;
-    if (kStats && gap == Gap::Lived && !yesterdayLogged) { m.stats.streak = 0; }
+    if (kStats && !yesterdayLogged) { m.stats.streak = 0; }
     if (kStats && weekStart(today) != b.stats.weekStartYmd) { m.stats.weekGain = 0; }
     m.progress = {};
     return relabeled(m, today);
@@ -810,15 +801,12 @@ namespace fuzz
     return saved >= 0 && saved < kCharacterCount ? saved : sim::kFirstBoot;
   }
 
-  // The slot whose pet the sketch shows, for a climber index that may be kFirstBoot.
-  int slotOf(int climber) { return petSlot(climber == sim::kFirstBoot ? 0 : climber); }
-
   // What the next boot loads, through the sketch's own load path.
   Board readback(void)
   {
     Board saved;
     saved.climber = savedCharacter();
-    loadPets(saved.pets, saved.world, slotOf(saved.climber));
+    loadPet(saved.pet, saved.world);
     return saved;
   }
 
@@ -879,12 +867,8 @@ namespace fuzz
 
   void checkState(const Board &board)
   {
-    for (int i = 0; i < kCharacterCount; ++i)
-    {
-      std::string whose = str("memory, %s's pet,", kCharacters[i].name);
-      checkSaved(board.pets[i], whose.c_str());
-    }
-    const Pet &now = board.pets[petSlot(characterIndex)];
+    checkSaved(board.pet, "memory, the pet,");
+    const Pet &now = board.pet;
     checkNvs();
 
     check("held-exists", heldExists(held), [&] {
@@ -957,8 +941,10 @@ namespace fuzz
     if (b.stats.weekStartYmd != 0 && a.stats.weekStartYmd != b.stats.weekStartYmd) { current.tally["weeks-turned"] += 1; }
   }
 
-  const char *checkPetChange(const Pet &b, const Pet &a, uint32_t startMs)
+  // Only a call sets the world, by checkCall.
+  const char *checkChange(const Pet &b, const Pet &a, uint32_t startMs)
   {
+    tallyProgress(b, a);
     int endDay = rtcDay(millis());
     if (M5.Rtc.base != current.rtcBase || M5.Rtc.baseMs != current.rtcBaseMs)
     {
@@ -1066,7 +1052,7 @@ namespace fuzz
     int today = rtcDay(ms);
     if (!kCalls || screen != Screen::Play || today == 0 || M5.Rtc.voltLow) { return -1; }
     long second = rtcSecond(ms);
-    bool owed = !loggedOn(pet(), today) && world.lastCallYmd != today;
+    bool owed = !loggedOn(pet, today) && world.lastCallYmd != today;
     long from = kCallFrom * 3600L;
     if (owed && callHours((int)(second / 3600))) { return 0; }
     if (owed && second < from) { return from - second; }
@@ -1090,7 +1076,7 @@ namespace fuzz
     current.tally[watch.before == Presence::Asleep ? "calls-from-sleep" : "calls-while-awake"] += 1;
     int today = rtcDay(startMs);
     long second = rtcSecond(startMs);
-    const Pet &was = b.pets[slotOf(a.climber)];
+    const Pet &was = b.pet;
     check("call-rule", kCalls && today != 0 && a.world.lastCallYmd == today && callHours((int)(second / 3600)) && !loggedOn(was, today), [&] {
       return str("a call marked day %d at %02ld:%02ld on day %d, from %s", a.world.lastCallYmd, second / 3600, second / 60 % 60, today,
                  describe(was).c_str());
@@ -1147,8 +1133,7 @@ namespace fuzz
     {
       check("call-goes-quiet", (into < kTuneMs + kLateMs || !M5.Speaker.isRunning()) && (into < kBriefMs || M5.Power.vibration == 0),
             [&] { return str("%u ms into a call the amp is %s and the motor at %d", into, M5.Speaker.isRunning() ? "on" : "off", M5.Power.vibration); });
-      const Pet &shownPet = a.pets[slotOf(a.climber)];
-      check("call-ends-on-log", !loggedOn(shownPet, rtcDay(now)), [&] { return str("a call runs on after a log: %s", describe(shownPet).c_str()); });
+      check("call-ends-on-log", !loggedOn(a.pet, rtcDay(now)), [&] { return str("a call runs on after a log: %s", describe(a.pet).c_str()); });
     }
     else if (watch.before == Presence::Calling)
     {
@@ -1173,9 +1158,9 @@ namespace fuzz
 
     if (watch.waking)
     {
-      check("wake-touch-presses-nothing", ownerId == kNoOwner && !holding(held) && sessionLogs(pet()) <= watch.wakeLogs, [&] {
+      check("wake-touch-presses-nothing", ownerId == kNoOwner && !holding(held) && sessionLogs(pet) <= watch.wakeLogs, [&] {
         return str("the touch that woke the board %s and holds part %d, and the session went from %d to %d logs", ownerId == kNoOwner ? "owns nothing" : "owns the touch",
-                   (int)held.part, watch.wakeLogs, sessionLogs(pet()));
+                   (int)held.part, watch.wakeLogs, sessionLogs(pet));
       });
       if (presence != Presence::Asleep && !finger) { watch.waking = false; }
     }
@@ -1219,50 +1204,11 @@ namespace fuzz
     if ((s.kind == Kind::Touch || s.kind == Kind::Slide) && (rec.asleep || presence == Presence::Asleep))
     {
       watch.waking = true;
-      watch.wakeLogs = sessionLogs(pet());
+      watch.wakeLogs = sessionLogs(pet);
       current.tally["wake-touches"] += 1;
     }
   }
 
-  // Only the climber on screen has a live pet. The others are paused, and only
-  // a call sets the world, by checkCall. Confirming another climber lives the
-  // shown pet to today, then resumes the chosen one there.
-  const char *checkChange(const Board &b, const Board &a, uint32_t startMs)
-  {
-    int slot = slotOf(a.climber);
-    int from = slotOf(b.climber);
-    bool swap = b.climber != sim::kFirstBoot && from != slot;
-    for (int i = 0; i < kCharacterCount; ++i)
-    {
-      if (i == slot || (swap && i == from)) { continue; }
-      check("inactive-pets-paused", same(a.pets[i], b.pets[i]), [&] {
-        return str("%s's pet changed while %s was the climber: %s, was %s", kCharacters[i].name, kCharacters[characterIndex].name,
-                   describe(a.pets[i]).c_str(), describe(b.pets[i]).c_str());
-      });
-    }
-    tallyProgress(b.pets[slot], a.pets[slot]);
-    if (!swap) { return checkPetChange(b.pets[slot], a.pets[slot], startMs); }
-    int touchDay = rtcDay(startMs);
-    int endDay = rtcDay(millis());
-    const Pet &out = b.pets[from];
-    const Pet &in = b.pets[slot];
-    check("documented-change", same(a.pets[from], pulled(out, touchDay)) || same(a.pets[from], pulled(out, endDay)), [&] {
-      return str("leaving %s turned their pet %s into %s, want it lived to day %d", kCharacters[b.climber].name, describe(out).c_str(),
-                 describe(a.pets[from]).c_str(), endDay);
-    });
-    Pet resumedEarly = rolledTo(in, touchDay, Gap::Paused);
-    Pet resumedLate = rolledTo(in, endDay, Gap::Paused);
-    const Pet &now = a.pets[slot];
-    check("documented-change", same(now, resumedEarly) || same(now, pulled(resumedEarly, endDay)) || same(now, resumedLate), [&] {
-      return str("choosing %s turned their pet %s into %s, want it resumed on day %d", kCharacters[a.climber].name, describe(in).c_str(),
-                 describe(now).c_str(), endDay);
-    });
-    if (kStats && in.stats.streak > 0 && now.stats.streak == in.stats.streak && dayNumber(now.progress.ymd) - dayNumber(in.progress.ymd) > 1)
-    {
-      current.tally["streaks-kept-while-paused"] += 1;
-    }
-    return "switches";
-  }
 
   const char *view(void)
   {
@@ -1331,11 +1277,7 @@ namespace fuzz
       return str("power failed after %d writes since %s, and the next boot loads %s, but the last save NVS held whole was %s", landed,
                  current.armedAt.c_str(), describe(left, current.whole).c_str(), describe(current.whole, left).c_str());
     });
-    for (int i = 0; i < kCharacterCount; ++i)
-    {
-      std::string whose = str("after the power cut, NVS holds %s's pet with", kCharacters[i].name);
-      checkSaved(left.pets[i], whose.c_str());
-    }
+    checkSaved(left.pet, "after the power cut, NVS holds the pet with");
     reboot(booting ? -1 : current.bootWrites);
   }
 
@@ -1386,7 +1328,7 @@ namespace fuzz
     // cut-keeps-a-whole-save and the boot check judge what flash kept.
     if (!sim::nvsCut)
     {
-      if (const char *change = checkChange(current.before, now, startMs)) { current.tally[change] += 1; }
+      if (const char *change = checkChange(current.before.pet, now.pet, startMs)) { current.tally[change] += 1; }
       checkPresence(current.before, now, startMs);
     }
     checkGame(current.before, now);
@@ -1475,7 +1417,7 @@ namespace fuzz
     Saved blob;
     memset(&blob, 0, sizeof(blob));
     blob.version = version;
-    for (int i = 0; i < kCharacterCount; ++i) { storePet(blob.pets[i], b.pets[i]); }
+    storePet(blob.pet, b.pet);
     blob.world.lastCallYmd = b.world.lastCallYmd;
     prefs.putBytes("state", &blob, sizeof(blob));
   }
@@ -1487,9 +1429,9 @@ namespace fuzz
     Preferences prefs;
     prefs.begin("climb-buddy", false);
     if (s.character != sim::kFirstBoot) { prefs.putInt("character", s.character); }
-    const Pet &old = s.saved.pets[0];
+    const Pet &old = s.saved.pet;
     Board foreign = {};
-    for (Pet &p : foreign.pets) { p = stale(old); }
+    foreign.pet = stale(old);
     switch (s.save)
     {
     case Save::None: break;
@@ -1516,15 +1458,15 @@ namespace fuzz
     prefs.end();
   }
 
-  // Every pet starts new. A version 2 save fills in every pet and the world,
-  // and an older save fills in the pet of the saved climber.
+  // The pet starts new. A version 2 save fills in the pet and the world, and
+  // an older save some of the pet.
   Board loads(const Start &s)
   {
     Board b = s.save == Save::V2 || s.save == Save::V2OverOldKeys ? s.saved : freshBoard();
     b.climber = s.character;
     if (s.save == Save::None || s.save == Save::V2 || s.save == Save::V2OverOldKeys) { return b; }
-    Pet &p = b.pets[slotOf(s.character)];
-    const Pet &old = s.saved.pets[0];
+    Pet &p = b.pet;
+    const Pet &old = s.saved.pet;
     p.happiness = old.happiness;
     p.progress = old.progress;
     if (s.save == Save::V1Blob || s.save == Save::V1BlobOverOldKeys) { p.session = old.session; }
@@ -1561,14 +1503,13 @@ namespace fuzz
     return {"what NVS kept at the power cut", readback(), savedCharacter(), rtcDay(millis()) != 0 && !M5.Rtc.voltLow};
   }
 
-  // Only a shown climber's pet lives, and the first boot shows none until one is confirmed.
+  // The first boot shows no climber until one is confirmed, so its pet waits for one.
   void checkBoot(const Boot &b)
   {
-    int slot = slotOf(b.character);
-    const Pet &loaded = b.loaded.pets[slot];
+    const Pet &loaded = b.loaded.pet;
     Board want = b.loaded;
-    if (b.clockOk && b.character != sim::kFirstBoot) { want.pets[slot] = rolledTo(loaded, rtcDay(millis())); }
-    if (!same(want, b.loaded)) { current.tally[relabels(loaded, want.pets[slot].progress.ymd) ? "boots-that-relabel" : "boots-that-roll"] += 1; }
+    if (b.clockOk && b.character != sim::kFirstBoot) { want.pet = rolledTo(loaded, rtcDay(millis())); }
+    if (!same(want, b.loaded)) { current.tally[relabels(loaded, want.pet.progress.ymd) ? "boots-that-relabel" : "boots-that-roll"] += 1; }
     Board now = memory();
     bool climber = b.character == sim::kFirstBoot ? screen == Screen::CaveGrid : characterIndex == b.character;
     check("boot-restores-save", same(now, want) && climber, [&] {
