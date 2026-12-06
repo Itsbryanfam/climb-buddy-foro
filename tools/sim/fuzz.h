@@ -489,9 +489,9 @@ namespace fuzz
       steps.insert(steps.begin() + clocks.in(0, (int)steps.size()), episode.begin(), episode.end());
     }
     p.steps = steps;
-    // Each board's sleep timer runs up to 3% fast or slow, from its own stream.
+    // Each board's sleep timer runs up to 5% fast or slow, from its own stream.
     Rng drift{seed ^ 0xd41fu};
-    p.start.timerPpm = drift.in(-30000, 30000);
+    p.start.timerPpm = drift.in(-50000, 50000);
     return p;
   }
 
@@ -1106,10 +1106,12 @@ namespace fuzz
   Watch watch;
 
   // How far past the moment a rule names its check may come: a few loops. A
-  // brief buzz stops within a second, and the RTC counts whole seconds.
+  // brief buzz stops within a second. A sleeping board's last wait for the
+  // call, 10 s or less, is timed from the RTC's whole second, up to 1 s gone,
+  // and runs up to 5% slow, so it can end 1.5 s after the call is owed.
   const uint32_t kLateMs = 100;
   const uint32_t kBriefMs = 1000;
-  const uint64_t kRtcStepMs = 1000;
+  const uint64_t kCallWakeLateMs = 2000;
 
   bool callHours(int hour) { return hour >= kCallFrom && hour < kQuietFrom && hour >= kQuietUntil; }
   // A logged day later than day is day's log, since the next clock read moves it onto day.
@@ -1304,7 +1306,7 @@ namespace fuzz
   {
     if (!rec.asleep) { watch.jumpedBack = false; }
     long due = rec.asleep && !watch.jumpedBack ? secondsToCall(millis()) : -1;
-    check("sleep-wakes-for-the-call", due < 0 || (rec.sleepLeftMs != sim::Recorder::kNoTimer && rec.sleepLeftMs <= (uint64_t)due * 1000 + kRtcStepMs), [&] {
+    check("sleep-wakes-for-the-call", due < 0 || (rec.sleepLeftMs != sim::Recorder::kNoTimer && rec.sleepLeftMs <= (uint64_t)due * 1000 + kCallWakeLateMs), [&] {
       return str("the board sleeps %lld ms more, and a call is owed in %ld s",
                  rec.sleepLeftMs == sim::Recorder::kNoTimer ? -1ll : (long long)rec.sleepLeftMs, due);
     });
