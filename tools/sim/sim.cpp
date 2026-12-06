@@ -59,6 +59,7 @@
 #define M5UNIFIED_IMPLEMENTATION
 #include <M5Unified.h>
 #include <Preferences.h>
+#include <esp_sleep.h>
 #include <utility/Touch_Class.inl>
 
 namespace sim
@@ -71,6 +72,7 @@ namespace sim
   bool nvsCut = false;
   bool cutAfterClockWrite = false;
   void (*nvsWrote)(void) = nullptr;
+  esp_sleep_wakeup_cause_t wakeCause = ESP_SLEEP_WAKEUP_UNDEFINED;
   std::map<std::string, Namespace> &nvs(void)
   {
     static std::map<std::string, Namespace> store;
@@ -894,6 +896,7 @@ namespace sim
         else { handBack(); }
       }
       asleep = false;
+      wakeCause = strcmp(woke, "touch") == 0 ? ESP_SLEEP_WAKEUP_EXT0 : ESP_SLEEP_WAKEUP_TIMER;
       event("wake", "%s", woke);
       watchPaint();
       CALLGRIND_TOGGLE_COLLECT;

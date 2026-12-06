@@ -1023,6 +1023,11 @@ std::vector<Scenario> qaCases(void)
       wait(500), rest("bezel.left"), wait(70000), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204),
       lift("bezel.left"),
     }},
+    // The tap lifts before the touch driver's first read after the wake.
+    {"a-2-ms-tap-wakes-the-board-and-presses-nothing", kip, {
+      wait(91000), expectAsleep(true), hold("send", 2), wait(300), expectAsleep(false), expectBacklight(day), expectNoText("+10"),
+      expectNvs("dS", 0), tap("send"), wait(300), expectText("+10"), expectNvs("dS", 1),
+    }},
   };
   std::vector<Scenario> tapsBesideAThumb = inEitherSlotOrder({
     {"a-tap-beside-a-resting-thumb-presses-on-the-dimmed-screen", kip, {
