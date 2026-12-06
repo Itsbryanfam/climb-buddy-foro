@@ -263,7 +263,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ImuReads, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, Store, EraseStored, CutPower, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -338,6 +338,9 @@ namespace sim
   // stalls the board past the wrap, as a slow flash write can. Needs a seed
   // that boots within a minute of the wrap.
   Action stallAcrossWrap(void) { return {Op::StallAcrossWrap, 0, nullptr}; }
+  // Runs the board until the call's last note is due in 1 ms, then stalls it
+  // for ms, as a paint can. Needs a call under way.
+  Action stallBeforeLastNote(int ms) { return {Op::StallBeforeLastNote, ms, nullptr}; }
   // The board tips. It leans x, y and z in thousandths of g, as M5.Imu.lean
   // takes them: x below 0 toward its left edge, y below 0 toward its top,
   // and 0, 0, 1000 lying face up, 0, 0, -1000 face down.
@@ -346,6 +349,9 @@ namespace sim
   Action imuReads(int x, int y, int z) { return {Op::ImuReads, 0, nullptr, nullptr, {x, y, z}}; }
   // A tone loud enough to hear started since the last expectTone(), or none did.
   Action expectTone(bool sounded) { return {Op::ExpectTone, 0, nullptr, nullptr, {sounded}}; }
+  // The speaker went off before a tone on it had been heard to its end, since
+  // the last expectToneCut(), or it never did.
+  Action expectToneCut(bool cut) { return {Op::ExpectToneCut, 0, nullptr, nullptr, {cut}}; }
   // The vibration motor started since the last expectBuzz(), or it did not.
   Action expectBuzz(bool buzzed) { return {Op::ExpectBuzz, 0, nullptr, nullptr, {buzzed}}; }
   // The backlight's level now, 0 to 255. It reads 0 while the panel sleeps.
@@ -1557,8 +1563,10 @@ namespace qa
     return storedValue(key);
   }
 
-  // The tones and buzzes counted at the last expectTone() and expectBuzz().
+  // The tones, cut tones and buzzes counted at the last expectTone(),
+  // expectToneCut() and expectBuzz().
   uint32_t tonesChecked = 0;
+  uint32_t cutsChecked = 0;
   uint32_t buzzesChecked = 0;
 
   void expect(sim::Recorder &rec, const Action &a, size_t step)
@@ -1609,13 +1617,14 @@ namespace qa
       }
       ok = found == present;
     }
-    else if (a.op == Op::ExpectTone || a.op == Op::ExpectBuzz)
+    else if (a.op == Op::ExpectTone || a.op == Op::ExpectToneCut || a.op == Op::ExpectBuzz)
     {
       bool tone = a.op == Op::ExpectTone;
-      snprintf(want, sizeof(want), "%s(%s)", tone ? "expectTone" : "expectBuzz", a.n[0] ? "true" : "false");
-      uint32_t &checked = tone ? tonesChecked : buzzesChecked;
-      uint32_t now = tone ? M5.Speaker.tones : M5.Power.buzzes;
-      saw = std::to_string(now - checked) + (tone ? " tones" : " buzzes") + " since the last check";
+      bool cut = a.op == Op::ExpectToneCut;
+      snprintf(want, sizeof(want), "%s(%s)", tone ? "expectTone" : cut ? "expectToneCut" : "expectBuzz", a.n[0] ? "true" : "false");
+      uint32_t &checked = tone ? tonesChecked : cut ? cutsChecked : buzzesChecked;
+      uint32_t now = tone ? M5.Speaker.tones : cut ? M5.Speaker.cuts : M5.Power.buzzes;
+      saw = std::to_string(now - checked) + (tone ? " tones" : cut ? " cut tones" : " buzzes") + " since the last check";
       ok = (now != checked) == (a.n[0] != 0);
       checked = now;
     }
@@ -1664,6 +1673,21 @@ namespace qa
       }
     }
     sim::clockMs = 1;
+  }
+
+  void stallBeforeLastNote(sim::Recorder &rec, const Action &a)
+  {
+    const Note &last = kCallTune[kCallNotes - 1];
+    while (!(callNote == kCallNotes - 1 && sim::clockMs - callAt + 1 >= last.at))
+    {
+      if (presence != Presence::Calling || callNote == kCallNotes)
+      {
+        fprintf(stderr, "stallBeforeLastNote at %u ms: no call is under way with its last note to come\n", sim::clockMs);
+        exit(2);
+      }
+      rec.step();
+    }
+    rec.idle(a.ms);
   }
 
   void setRtc(sim::Recorder &rec, const Action &a)
@@ -1904,6 +1928,7 @@ int main(int argc, char **argv)
     case Op::TapLabel: qa::tapLabel(rec, s); break;
     case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
     case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
+    case Op::StallBeforeLastNote: qa::stallBeforeLastNote(rec, s); break;
     case Op::Store:
     {
       std::vector<uint8_t> bytes(s.n[1]);

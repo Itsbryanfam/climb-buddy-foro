@@ -968,6 +968,11 @@ std::vector<Scenario> qaCases(void)
       wait(121000), expectTone(true), expectBuzz(true), expectBacklight(day), wait(60000), expectBacklight(dayDim), wait(30500), expectAsleep(true),
       wait(600000), expectAsleep(true), expectTone(false), expectBuzz(false),
     }},
+    // A whole-screen paint takes 31 ms at the Core2's 40 MHz SPI clock, and the
+    // speaker still stays on until a last note it held up has been heard.
+    {"a-paint-before-the-calls-last-note-still-lets-it-be-heard", kipAt1858, {
+      wait(120200), expectTone(true), stallBeforeLastNote(31), wait(2000), expectToneCut(false),
+    }},
     {"an-answered-call-dims-a-minute-after-the-tap", kipAt1858, {
       wait(121000), tap("scene-left"), wait(59000), expectBacklight(day), wait(1500), expectBacklight(dayDim),
     }},
