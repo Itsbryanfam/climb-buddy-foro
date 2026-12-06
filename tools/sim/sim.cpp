@@ -1385,7 +1385,7 @@ namespace layout
       printf(", ");
       putRect(caveButtonRect(CaveButton::NoteConfirm));
       printf("], \"texts\": ");
-      putTexts(printedBy([&](M5Canvas &canvas) { drawSelectInfo(canvas, i, false, CaveButton::None); }));
+      putTexts(printedBy([&](M5Canvas &canvas) { drawSelectInfo(canvas, {i, false, true, CaveButton::None}); }));
       printf("}");
     }
 
