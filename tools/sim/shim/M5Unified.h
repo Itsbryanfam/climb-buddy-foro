@@ -52,6 +52,7 @@ namespace sim
   // time of the call; lightSleep() stops the board until its timer or a touch.
   void event(const char *kind, const char *format = "", ...) __attribute__((format(printf, 2, 3)));
   void lightSleep(std::uint64_t micro_seconds, bool touch_wakeup);
+  extern uint32_t clockMs;
 
   struct PanelCounters
   {
@@ -95,6 +96,18 @@ namespace sim
       return (uint16_t)((p[0] << 8) | p[1]);
     }
 
+    // The ILI9342C takes commands only 5 ms after sleep-out, and M5GFX's
+    // wakeup() sends sleep-out without waiting. Pixels sent sooner still cross
+    // the bus but never reach the panel's memory.
+    static constexpr uint32_t kSleepOutMs = 5;
+    bool waking = false;
+    uint32_t sleepOutAt = 0;
+    bool deaf(void)
+    {
+      if (waking && clockMs - sleepOutAt >= kSleepOutMs) { waking = false; }
+      return waking;
+    }
+
     void setWindow(uint_fast16_t xs, uint_fast16_t ys, uint_fast16_t xe, uint_fast16_t ye) override
     {
       count.windows += 1;
@@ -104,34 +117,40 @@ namespace sim
     {
       count.windows += 1;
       count.pixels += 1;
+      if (deaf()) { return; }
       Panel_FrameBufferBase::drawPixelPreclipped(x, y, raw);
     }
     void writeFillRectPreclipped(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uint_fast16_t h, uint32_t raw) override
     {
       count.windows += 1;
       count.pixels += (uint64_t)w * h;
+      if (deaf()) { return; }
       Panel_FrameBufferBase::writeFillRectPreclipped(x, y, w, h, raw);
     }
     void writeBlock(uint32_t raw, uint32_t length) override
     {
       count.pixels += length;
+      if (deaf()) { return; }
       Panel_FrameBufferBase::writeBlock(raw, length);
     }
     void writeImage(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uint_fast16_t h, lgfx::pixelcopy_t *param, bool dma) override
     {
       count.windows += 1;
       count.pixels += (uint64_t)w * h;
+      if (deaf()) { return; }
       Panel_FrameBufferBase::writeImage(x, y, w, h, param, dma);
     }
     void writeImageARGB(uint_fast16_t x, uint_fast16_t y, uint_fast16_t w, uint_fast16_t h, lgfx::pixelcopy_t *param) override
     {
       count.windows += 1;
       count.pixels += (uint64_t)w * h;
+      if (deaf()) { return; }
       Panel_FrameBufferBase::writeImageARGB(x, y, w, h, param);
     }
     void writePixels(lgfx::pixelcopy_t *param, uint32_t len, bool dma) override
     {
       count.pixels += len;
+      if (deaf()) { return; }
       Panel_FrameBufferBase::writePixels(param, len, dma);
     }
 
@@ -150,6 +169,8 @@ namespace sim
     {
       if (flg == asleep) { return; }
       asleep = flg;
+      waking = !flg;
+      sleepOutAt = clockMs;
       event("display-sleep", "%d", flg ? 1 : 0);
     }
     void setPowerSave(bool flg) override

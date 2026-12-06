@@ -892,6 +892,8 @@ void wakeScreen(uint32_t now) {
   M5.Display.setBrightness(0);
   light = 0;
   M5.Display.wakeup();
+  // The ILI9342C takes commands only 5 ms after sleep-out, while the backlight is still off.
+  delay(5);
   shown = {};
   paint(now);
   nextFrameAt = now + 33;
