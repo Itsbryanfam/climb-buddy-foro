@@ -53,8 +53,8 @@ void idlePlace(const Character &who, int mood, uint32_t ms, int &x, int &feet, b
       float phase = pacePhase(who, ms);
       float wave = 0.5f - 0.5f * cosf(phase * 6.2831853f);
       x = who.paceA + (int)((who.paceB - who.paceA) * wave + 0.5f);
-      flip = sinf(phase * 6.2831853f) <= 0.0f;
       clip = ((tick / 2) % 2) ? &who.okayAlt : &who.okay;
+      flip = flipToFace(clip->frames[0], sinf(phase * 6.2831853f) > 0.0f);
       return;
     }
     bool alt = false;
@@ -71,18 +71,17 @@ void idlePlace(const Character &who, int mood, uint32_t ms, int &x, int &feet, b
 
   float phase = pacePhase(who, ms);
   float wave = 0.5f - 0.5f * cosf(phase * 6.2831853f);
-  bool movingRight = sinf(phase * 6.2831853f) > 0.0f;
+  int hopPhase = tick % 4;
+  float hop = sinf(3.1415926f * (ms % kHopMs) / kHopMs) * 7.0f * who.hopTenths / 10.0f;
+  feet = who.homeFeet - (int)hop;
+  clip = (hopPhase == 1 || hopPhase == 2) ? &who.happyHop : &who.happy;
   if (who.paceInPlace) {
     int sway = who.hopTenths < 10 ? 4 : 10;
     x = who.homeX + (int)(sway * sinf(phase * 6.2831853f));
   } else {
     x = who.paceA + (int)((who.paceB - who.paceA) * wave + 0.5f);
-    flip = who.facesLeft ? movingRight : !movingRight;
+    flip = flipToFace(clip->frames[0], sinf(phase * 6.2831853f) > 0.0f);
   }
-  int hopPhase = tick % 4;
-  float hop = sinf(3.1415926f * (ms % kHopMs) / kHopMs) * 7.0f * who.hopTenths / 10.0f;
-  feet = who.homeFeet - (int)hop;
-  clip = (hopPhase == 1 || hopPhase == 2) ? &who.happyHop : &who.happy;
 }
 
 const int kNoCheer = -1;

@@ -169,8 +169,7 @@ GameSheet gameSheet(const Game &g, int who, uint32_t now) {
   }
   s.frame = frame;
   s.half = gameHalf(who);
-  // Mirrored by the way the frame was drawn facing, which facesLeft does not always match.
-  s.flip = frame->facing != Facing::Front && (frame->facing == Facing::Left) != g.facingLeft;
+  s.flip = flipToFace(*frame, !g.facingLeft);
   int size = s.half ? kSpriteW / 2 : kSpriteW;
   int bottom = s.half ? frame->opaqueBottom / 2 : frame->opaqueBottom;
   s.spriteX = kFieldRect.x + climberX(g) - size / 2;

@@ -53,7 +53,6 @@ struct Character {
   ArtClip slip;
   ArtClip cheer2;
   ArtClip dazed;
-  bool facesLeft;     // the drawing faces left, so a rightward walk is mirrored
   uint8_t hopTenths;  // 10 = full hop, 6 = a smaller bounce
   uint8_t heartLift;  // how far above the feet a heart pops
   uint8_t shadowHalf;
@@ -110,7 +109,7 @@ const Character kCharacters[] = {
     clipOf(dusty_fr_cling_wave, dusty_n_cling_wave),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
-    true, 10, 68, 18,
+    10, 68, 18,
     kDustySpot.homeX, kDustySpot.homeFeet, kDustySpot.paceA, kDustySpot.paceB,
     false, true, 0, false,
     kDustyClimb, sizeof(kDustyClimb) / sizeof(kDustyClimb[0]) / 2,
@@ -138,7 +137,7 @@ const Character kCharacters[] = {
     clipOf(kip_fr_slip, kip_n_slip),
     clipOf(kip_fr_cheer2, kip_n_cheer2),
     clipOf(kip_fr_dazed, kip_n_dazed),
-    false, 10, 44, 12,
+    10, 44, 12,
     kKipSpot.homeX, kKipSpot.homeFeet, kKipSpot.paceA, kKipSpot.paceB,
     false, true, 1, false,
     kKipClimb, sizeof(kKipClimb) / sizeof(kKipClimb[0]) / 2,
@@ -159,7 +158,7 @@ const Character kCharacters[] = {
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
-    false, 10, 68, 20,
+    10, 68, 20,
     kCraggySpot.homeX, kCraggySpot.homeFeet, kCraggySpot.paceA, kCraggySpot.paceB,
     true, false, 2, false,
     kCraggyClimb, sizeof(kCraggyClimb) / sizeof(kCraggyClimb[0]) / 2,
@@ -187,7 +186,7 @@ const Character kCharacters[] = {
     clipOf(momo_fr_hang_happy, momo_n_hang_happy),
     clipOf(momo_fr_hang_topout, momo_n_hang_topout),
     noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(), noClip(),
-    false, 6, 68, 16,
+    6, 68, 16,
     kMomoSpot.homeX, kMomoSpot.homeFeet, kMomoSpot.paceA, kMomoSpot.paceB,
     true, false, 3, true,
     kMomoClimb, sizeof(kMomoClimb) / sizeof(kMomoClimb[0]) / 2,
