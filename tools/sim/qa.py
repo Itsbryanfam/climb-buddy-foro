@@ -10,11 +10,12 @@ The cases live in tools/sim/qa_cases.h and drive the real sketch in the host
 simulator, built with full redraw so the labels drawn in a paint are all the
 text on screen. Each case runs in its own process. A failing case prints its
 step, the expectation, the text on screen, the saved NVS values, and a
-screenshot path. Four more checks run a sim flag instead of a case:
+screenshot path. Five more checks run a sim flag instead of a case:
 accessories-sit-on-the-head runs sim --check-anchors (tools/sim/anchors.h),
 frames-cover-any-box runs sim --check-frames (tools/sim/frames.h),
-climbers-face-the-way-they-walk runs sim --check-facing (tools/sim/facing.h), and
-the-gear-stays-whole runs sim --check-headgear (tools/sim/headgear.h).
+climbers-face-the-way-they-walk runs sim --check-facing (tools/sim/facing.h),
+the-gear-stays-whole runs sim --check-headgear (tools/sim/headgear.h), and
+the-gear-clears-the-notes-frame runs sim --check-note-gear (tools/sim/notegear.h).
 Exits non-zero when any fails.
 """
 
@@ -33,6 +34,7 @@ SIM_CHECKS = {
     "frames-cover-any-box": "--check-frames",
     "climbers-face-the-way-they-walk": "--check-facing",
     "the-gear-stays-whole": "--check-headgear",
+    "the-gear-clears-the-notes-frame": "--check-note-gear",
 }
 
 
