@@ -658,8 +658,9 @@ void paint(uint32_t now) {
 }
 
 Presence presence = Presence::Awake;
-// The last time a finger was on the glass or a round of Catch was in play,
-// or the board woke. A round is played by tilting, so it counts as a touch.
+// The last time a finger other than a resting thumb was down or a round of
+// Catch was in play, or the board woke. A round is played by tilting, so it
+// counts as a touch.
 uint32_t touchedAt = 0;
 // The backlight level last set.
 uint8_t light = kLightDay;
@@ -686,6 +687,24 @@ bool fingerLanded() {
 bool fingerDown() {
   for (int i = 0; i < M5.Touch.getCount(); ++i) {
     if (M5.Touch.getDetail(i).isPressed()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A thumb holding the board rests on the bezel below the glass. Once it has
+// been down a hold it presses nothing, and it is not using the board. Timed
+// from touch-down, because a thumb that shifts more than 8 px turns into a
+// flick, which never reports a hold.
+bool restingThumb(const m5::Touch_Class::touch_detail_t &t, uint32_t now) {
+  return t.base_y >= kScreenH && now - t.base_msec >= kHoldMs;
+}
+
+bool fingerInUse(uint32_t now) {
+  for (int i = 0; i < M5.Touch.getCount(); ++i) {
+    const auto &t = M5.Touch.getDetail(i);
+    if (t.isPressed() && !restingThumb(t, now)) {
       return true;
     }
   }
@@ -926,7 +945,7 @@ void sleepNow() {
 // that ends a call presses as usual, since the call lit the screen.
 bool stepPresence(uint32_t now) {
   bool landed = fingerLanded();
-  bool touching = landed || fingerDown();
+  bool touching = landed || fingerInUse(now);
   if (touching || roundInPlay()) {
     touchedAt = now;
   }
@@ -956,10 +975,13 @@ bool stepPresence(uint32_t now) {
     endCall(now);
   }
   uint32_t idle = now - touchedAt;
-  presence = idle >= kSleepAfterMs ? Presence::Asleep : idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
-  // A due call comes before sleep, and never under a finger or before the
-  // release of the press it made.
-  if (!touching && ownerId == kNoOwner && (presence == Presence::Asleep || now - callCheckedAt >= kCallCheckMs)) {
+  // Light sleep first waits for every finger to lift, and a tap in that wait
+  // could not wake the board, so the board stays dim under a resting thumb.
+  bool sleepy = idle >= kSleepAfterMs && !fingerDown();
+  presence = sleepy ? Presence::Asleep : idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
+  // A due call comes before sleep, and never under a finger in use or before
+  // the release of the press it made.
+  if (!touching && !holding(held) && (presence == Presence::Asleep || now - callCheckedAt >= kCallCheckMs)) {
     callCheckedAt = now;
     if (callDue(now)) {
       startCall(now);
@@ -1066,11 +1088,8 @@ bool handleTouch(uint32_t now) {
     held = {};
     acted = true;
   }
-  // A thumb holding the board rests on the bezel below the glass, so a press there
-  // that outlasts a hold presses nothing. Timed from touch-down, because a thumb
-  // that shifts more than 8 px turns into a flick, which never reports a hold.
   bool onBezel = owner->base_y >= kScreenH;
-  if (onBezel && holding(held) && now - owner->base_msec >= kHoldMs) {
+  if (holding(held) && restingThumb(*owner, now)) {
     held = {};
     acted = true;
   } else if (!onBezel && owner->wasHold() && screen == Screen::Play && overlay == kOverlayNone) {
