@@ -1450,7 +1450,9 @@ namespace fuzz
   }
 
   // The pet starts new. A version 2 save fills in the pet and the world, and
-  // an older save some of the pet.
+  // an older save some of the pet. An older save's logged day counts as if
+  // this firmware had logged it: the pet had that day, and it is one logged
+  // day, a streak of 1, the day's points this week, and its counts in the totals.
   Board loads(const Start &s)
   {
     Board b = s.save == Save::V2 || s.save == Save::V2OverOldKeys ? s.saved : freshBoard();
@@ -1461,6 +1463,15 @@ namespace fuzz
     p.happiness = old.happiness;
     p.progress = old.progress;
     if (s.save == Save::V1Blob || s.save == Save::V1BlobOverOldKeys) { p.session = old.session; }
+    if (!p.progress.protectedDay) { return b; }
+    if (p.progress.ymd != 0) { p = relabeled(p, p.progress.ymd); }
+    p.growth.loggedDays = 1;
+    p.growth.stage = stageAt(1);
+    p.stats.streak = p.stats.bestStreak = 1;
+    p.stats.weekGain = p.stats.bestWeek = p.progress.gained;
+    p.stats.totalAttempts = p.progress.attempts;
+    p.stats.totalSends = p.progress.sends;
+    for (const Count &c : kCounts) { p.stats.totalLogs += p.progress.*c.day; }
     return b;
   }
 
