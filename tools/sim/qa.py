@@ -14,7 +14,7 @@ screenshot path. Four more checks run a sim flag instead of a case:
 accessories-sit-on-the-head runs sim --check-anchors (tools/sim/anchors.h),
 frames-cover-any-box runs sim --check-frames (tools/sim/frames.h),
 climbers-face-the-way-they-walk runs sim --check-facing (tools/sim/facing.h), and
-headlamps-leave-the-gear-whole runs sim --check-lamps (tools/sim/lamps.h).
+the-gear-stays-whole runs sim --check-headgear (tools/sim/headgear.h).
 Exits non-zero when any fails.
 """
 
@@ -32,7 +32,7 @@ SIM_CHECKS = {
     "accessories-sit-on-the-head": "--check-anchors",
     "frames-cover-any-box": "--check-frames",
     "climbers-face-the-way-they-walk": "--check-facing",
-    "headlamps-leave-the-gear-whole": "--check-lamps",
+    "the-gear-stays-whole": "--check-headgear",
 }
 
 

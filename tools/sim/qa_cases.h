@@ -1153,7 +1153,37 @@ std::vector<Scenario> qaCases(void)
       wait(52200), expectTone(false), expectText("TIME!"), wait(16000), expectTone(true), bubble, expectNoText("TIME!"),
     }})},
   });
-  for (const std::vector<Scenario> *more : {&roundsHoldSleep, &roundsHoldCalls})
+  // A tired climber sweats and asks for a rest only while it idles awake: not
+  // asleep at night, and not while it calls, which has a bubble of its own.
+  // The REST? bubble shows 3 s of every 5 s, so a check each second meets it.
+  auto atTime = [](Seed s, int hour, int minute) {
+    s.clock[3] = hour;
+    s.clock[4] = minute;
+    return s;
+  };
+  const Action sweat = expectColorIn(0, 20, 320, 180, 130, 200, 255);
+  const Action noSweat = expectNoColorIn(0, 20, 320, 180, 130, 200, 255);
+  std::vector<Action> noRestAsk;
+  for (int i = 0; i < 6; ++i)
+  {
+    noRestAsk.push_back(wait(1000));
+    noRestAsk.push_back(expectNoText("REST?"));
+  }
+  std::vector<Scenario> tiredAtNight = requiring(kNight && kEnergy, {
+    {"a-tired-climber-asleep-at-night-neither-sweats-nor-asks-for-a-rest", atTime(kipWithEnergy(30), 23, 0), join({{
+      wait(500), expectText("Z"), noSweat,
+    }, noRestAsk, {
+      noSweat, shot("tired-asleep"),
+    }})},
+  });
+  std::vector<Scenario> tiredCalls = requiring(kCalls && kEnergy, {
+    {"a-tired-climber-calls-without-sweating-or-asking-for-a-rest", atTime(kipWithEnergy(30), 20, 30), join({{
+      wait(1500), expectTone(true), bubble, noSweat,
+    }, noRestAsk, {
+      noSweat, wait(28000), expectText("REST?"), sweat,
+    }})},
+  });
+  for (const std::vector<Scenario> *more : {&roundsHoldSleep, &roundsHoldCalls, &tiredAtNight, &tiredCalls})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }

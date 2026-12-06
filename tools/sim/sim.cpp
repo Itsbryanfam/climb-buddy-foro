@@ -263,7 +263,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -328,6 +328,8 @@ namespace sim
   // Some pixel in the box has the color. Moving things are checked this way,
   // because the last paint before the check lands anywhere in a 33 ms frame.
   Action expectColorIn(int x, int y, int w, int h, int r, int g, int b) { return {Op::ExpectColorIn, 0, nullptr, nullptr, {x, y, w, h, r, g, b}}; }
+  // No pixel in the box has the color.
+  Action expectNoColorIn(int x, int y, int w, int h, int r, int g, int b) { return {Op::ExpectNoColorIn, 0, nullptr, nullptr, {x, y, w, h, r, g, b}}; }
   Action reboot(void) { return {Op::Reboot, 0, nullptr}; }
   Action setRtc(int year, int month, int day, int hour, int minute) { return {Op::SetRtc, 0, nullptr, nullptr, {year, month, day, hour, minute}}; }
   // The RTC's backup supply dropped, so it raises its voltage-low flag until the time is written.
@@ -1027,7 +1029,7 @@ namespace sim
 #include "anchors.h"
 #include "frames.h"
 #include "facing.h"
-#include "lamps.h"
+#include "headgear.h"
 
 #ifdef SIM_LAYOUT
 // --layout prints no geometry of its own. Every box and position comes from the
@@ -1595,14 +1597,17 @@ namespace qa
       saw = rgb;
       ok = got == wanted;
     }
-    else if (a.op == Op::ExpectColorIn)
+    else if (a.op == Op::ExpectColorIn || a.op == Op::ExpectNoColorIn)
     {
-      snprintf(want, sizeof(want), "expectColorIn(%d, %d, %d, %d, %d, %d, %d)", a.n[0], a.n[1], a.n[2], a.n[3], a.n[4], a.n[5], a.n[6]);
+      bool present = a.op == Op::ExpectColorIn;
+      snprintf(want, sizeof(want), "%s(%d, %d, %d, %d, %d, %d, %d)", present ? "expectColorIn" : "expectNoColorIn", a.n[0], a.n[1], a.n[2], a.n[3], a.n[4], a.n[5], a.n[6]);
       uint16_t wanted = (uint16_t)(((a.n[4] & 0xF8) << 8) | ((a.n[5] & 0xFC) << 3) | (a.n[6] >> 3));
-      for (int y = a.n[1]; y < a.n[1] + a.n[3] && !ok; ++y)
+      bool found = false;
+      for (int y = a.n[1]; y < a.n[1] + a.n[3] && !found; ++y)
       {
-        for (int x = a.n[0]; x < a.n[0] + a.n[2] && !ok; ++x) { ok = M5.Display.panel.rgb565At(x, y) == wanted; }
+        for (int x = a.n[0]; x < a.n[0] + a.n[2] && !found; ++x) { found = M5.Display.panel.rgb565At(x, y) == wanted; }
       }
+      ok = found == present;
     }
     else if (a.op == Op::ExpectTone || a.op == Op::ExpectBuzz)
     {
@@ -1773,7 +1778,7 @@ int main(int argc, char **argv)
     else if (a == "--check-anchors") { return anchors::check(); }
     else if (a == "--check-frames") { return frames::check(); }
     else if (a == "--check-facing") { return facing::check(); }
-    else if (a == "--check-lamps") { return lamps::check(); }
+    else if (a == "--check-headgear") { return headgear::check(); }
 #ifdef SIM_LAYOUT
     else if (a == "--layout")
     {
