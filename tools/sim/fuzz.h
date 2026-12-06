@@ -721,6 +721,9 @@ namespace fuzz
     uint32_t undoSinceBefore = 0;
     time_t rtcBase = 0;
     uint32_t rtcBaseMs = 0;
+    // The day as this loop went to sleep, before a jump of the clock while it
+    // slept could move it; 0 when the loop has not slept.
+    int sleepDay = 0;
     bool behind = false;
     uint32_t behindSince = 0;
     const char *view = "";
@@ -947,8 +950,10 @@ namespace fuzz
     if (same(a, b)) { return nullptr; }
     int touchDay = rtcDay(startMs);
     bool pulls = screen == Screen::Play && overlay != kOverlayClock;
+    int sleepDay = current.sleepDay;
     auto thenPull = [&](const Pet &x) {
-      return same(a, x) || (pulls && (same(a, pulled(x, touchDay)) || same(a, pulled(x, endDay))));
+      return same(a, x) ||
+             (pulls && (same(a, pulled(x, touchDay)) || same(a, pulled(x, endDay)) || (sleepDay != 0 && same(a, pulled(x, sleepDay)))));
     };
     for (const Count &c : kCounts)
     {
@@ -1333,9 +1338,13 @@ namespace fuzz
     current.undoSinceBefore = undoSince;
     current.rtcBase = M5.Rtc.base;
     current.rtcBaseMs = M5.Rtc.baseMs;
+    current.sleepDay = 0;
     if (sim::nvsCut) { powerCut(false); }
     current.writesAtLoop = sim::nvsWrites;
   }
+
+  // On the board's thread, as lightSleep() stops it mid-loop.
+  void beforeSleep(void) { current.sleepDay = rtcDay(sim::clockMs); }
 
   void perform(sim::Recorder &rec, const Step &s)
   {
@@ -1559,6 +1568,7 @@ namespace fuzz
     current.rtcBase = M5.Rtc.base;
     current.rtcBaseMs = M5.Rtc.baseMs;
     rec.afterLoop = afterLoop;
+    rec.beforeSleep = beforeSleep;
     int lastX = 0, lastY = 0;
     for (size_t i = from; i < p.steps.size(); ++i)
     {

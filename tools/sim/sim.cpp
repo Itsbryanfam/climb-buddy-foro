@@ -579,6 +579,8 @@ namespace sim
     uint32_t nextVideoMs = 0;
     int videoIndex = 0;
     void (*afterLoop)(uint32_t startMs) = nullptr;
+    // As lightSleep() stops the board mid-loop, before the script can act.
+    void (*beforeSleep)(void) = nullptr;
     // Device time before the last reboot, so frames and segments stay in order across it.
     uint32_t earlierBootsMs = 0;
 
@@ -856,6 +858,7 @@ namespace sim
     void lightSleep(uint64_t us, bool touchWakeup)
     {
       if (us == 0) { return; }
+      if (beforeSleep) { beforeSleep(); }
       CALLGRIND_TOGGLE_COLLECT;
       flushPushed();
       keepPaint();
