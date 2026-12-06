@@ -98,7 +98,8 @@ def facts(scenarios, results):
         "- A white ring marks a finger on the screen. A ring at the bottom edge is a touch on the strip below "
         "the screen.",
         "- The screen is drawn as bright as its backlight makes it: dimmer when the board dims it, black when "
-        "the light is off. Light level 127 of 255 is drawn at full brightness.",
+        "the light is off. Captions give the screen light as the level the board sets, from 1 to 255, not as a "
+        "share of full brightness. Level 127 is drawn at full brightness.",
         "- Moments play at the board's own speed: touches, sounds, vibration, changes of the screen light, the "
         "board falling asleep, tilts, restarts, and big changes on screen. Any other stretch longer than %d s "
         "becomes a %.1f s card that says how much time passed, and so does every jump the script makes in the "
