@@ -75,6 +75,27 @@ inline void savePet(const Pet &p, const World &w) {
   prefs.end();
 }
 
+// Older saves kept only the day, so a logged day counts as this firmware
+// counts a day's logs: one logged day, a streak of 1, the day's points this
+// week, and its counts in the totals. An unlogged day counts nothing.
+inline void countSavedDay(Pet &p) {
+  const Progress &day = p.progress;
+  if (!day.protectedDay) {
+    return;
+  }
+  if (day.ymd != 0) {
+    relabel(p, day.ymd);
+  }
+  growOnLog(p.growth, true);
+  p.stats.streak = 1;
+  p.stats.bestStreak = 1;
+  p.stats.weekGain = day.gained;
+  p.stats.bestWeek = day.gained;
+  p.stats.totalAttempts = day.attempts;
+  p.stats.totalSends = day.sends;
+  p.stats.totalLogs = day.attempts + day.sends + day.warm + day.train + day.endure + day.rest;
+}
+
 // The pet starts new, and a save fills in what it kept: version 2 the pet and
 // the world, and older saves the happiness, the day, and the session.
 inline void loadPet(Pet &p, World &w) {
@@ -97,6 +118,7 @@ inline void loadPet(Pet &p, World &w) {
     p.happiness = v1.happiness;
     p.progress = v1.progress;
     p.session = v1.session;
+    countSavedDay(p);
   } else {
     p.happiness = prefs.getInt("happy", p.happiness);
     p.progress.ymd = prefs.getInt("ymd", 0);
@@ -108,6 +130,7 @@ inline void loadPet(Pet &p, World &w) {
     p.progress.train = prefs.getInt("dT", 0);
     p.progress.endure = prefs.getInt("dE", 0);
     p.progress.rest = prefs.getInt("dR", 0);
+    countSavedDay(p);
   }
   prefs.end();
 }

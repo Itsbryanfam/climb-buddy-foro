@@ -769,6 +769,28 @@ std::vector<Scenario> qaCases(void)
     }, openStats, {
       expectText("DAYS TOGETHER 1"),
     }})},
+    // An older save kept only the day, and a logged day counts as if this firmware had logged it.
+    {"a-day-logged-in-a-version-1-save-counts-once-on-stats", kipWithV1, join({{wait(500)}, openStats, {
+      expectText("NEXT: SCRAMBLER 1/3 DAYS"), expectText("DAYS TOGETHER 1"), expectText("CLIMBS 1 SENDS 0"),
+      expectText("STREAK 1 DAY BEST 1 DAY"), expectText("THIS WEEK +9 BEST +9"),
+      tap("sheet.back"), wait(300), tap("log.done"), wait(300), tap("attempt"), wait(300), expectText("HAPPY 72"),
+    }, openStats, {
+      expectText("NEXT: SCRAMBLER 1/3 DAYS"), expectText("CLIMBS 2 SENDS 0"), expectText("STREAK 1 DAY BEST 1 DAY"),
+      expectText("THIS WEEK +11 BEST +11"),
+    }})},
+    {"a-day-logged-in-the-old-keys-counts-once-on-stats", kip, join({{
+      wait(500), eraseStored("state"),
+      storeInt("happy", 70), storeInt("ymd", 20261204), storeInt("gained", 12), storeUChar("prot", 1),
+      storeInt("dA", 1), storeInt("dS", 1), storeInt("dW", 0), storeInt("dT", 0), storeInt("dE", 0), storeInt("dR", 0),
+      reboot(), wait(500), expectText("HAPPY 70"),
+    }, openStats, {
+      expectText("NEXT: SCRAMBLER 1/3 DAYS"), expectText("DAYS TOGETHER 1"), expectText("CLIMBS 2 SENDS 1"),
+      expectText("STREAK 1 DAY BEST 1 DAY"), expectText("THIS WEEK +12 BEST +12"),
+      tap("sheet.back"), wait(300), tap("log.done"), wait(300), tap("attempt"), wait(300), expectText("HAPPY 72"),
+    }, openStats, {
+      expectText("NEXT: SCRAMBLER 1/3 DAYS"), expectText("CLIMBS 3 SENDS 1"), expectText("STREAK 1 DAY BEST 1 DAY"),
+      expectText("THIS WEEK +14 BEST +14"),
+    }})},
   };
   std::vector<Scenario> stageOnStats = {
     {"stats-shows-the-stage-and-the-logged-days-to-the-next", kipAfter(5, 1), join({{wait(500)}, openStats, {
