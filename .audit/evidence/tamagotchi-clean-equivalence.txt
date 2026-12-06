@@ -1,0 +1,89 @@
+base: a9d78b7 -DCLIMB_BUDDY_SHARED_PET
+new:  e7d12d8
+
+acceptance: 218 cases before (218 pass), 218 after (218 pass)
+  same case names, same results
+
+simulator recordings:
+  parity (--fixed-step --all)  frames.csv    DIFFERS: 31241 rows before, 31241 after
+    row 14666: fuzz-1,step-102,46577,840,1,1691,338.2,120,7194f0a338bc42b6 -> fuzz-1,step-102,46574,840,1,1691,338.2,120,7194f0a338bc42b6
+    row 24874: fuzz-5,step-161,40712,837,2,1696,339.2,440,8f284f1aa32002a1 -> fuzz-5,step-161,40709,837,2,1696,339.2,440,8f284f1aa32002a1
+    row 24875: fuzz-5,step-161,40745,909,4,1862,372.4,454,d00f81d3c3191e11 -> fuzz-5,step-161,40742,874,3,1781,356.2,434,fb0c59dadd64c2de
+    row 24876: fuzz-5,step-161,40778,874,4,1792,358.4,488,c9c564970f1238ee -> fuzz-5,step-161,40775,909,5,1873,374.6,508,c9c564970f1238ee
+    row 24877: fuzz-5,step-161,40811,927,5,1909,381.8,485,6e8031564b66b9f1 -> fuzz-5,step-161,40808,927,5,1909,381.8,485,6e8031564b66b9f1
+    row 24878: fuzz-5,step-161,40844,944,5,1943,388.6,413,08b96972cb2f33a3 -> fuzz-5,step-161,40841,944,5,1943,388.6,413,08b96972cb2f33a3
+    row 24879: fuzz-5,step-161,40877,926,5,1907,381.4,315,ab3c62253b50a3b4 -> fuzz-5,step-161,40874,914,4,1872,374.4,309,629c7b7fa383a1fc
+    row 24880: fuzz-5,step-161,40910,22,2,66,13.2,11,4a899f247f550359 -> fuzz-5,step-161,40907,12,1,35,7.0,5,ad9f63ecae192229
+    row 24881: fuzz-5,step-161,40943,924,5,1903,380.6,316,2c116957cf712d0e -> fuzz-5,step-161,40940,926,5,1907,381.4,317,7ff066c1d25e08c4
+    row 24882: fuzz-5,step-163,40955,138,2,298,59.6,48,ce3c511a1ffaebd4 -> fuzz-5,step-163,40955,138,2,298,59.6,45,ce3c511a1ffaebd4
+    row 24885: fuzz-5,step-163,41054,1023,5,2101,420.2,467,4a6c709114e6475e -> fuzz-5,step-163,41054,1100,6,2266,453.2,495,9a1077044430bfbd
+    row 24886: fuzz-5,step-163,41087,1085,6,2236,447.2,451,354ff72c5073555a -> fuzz-5,step-163,41087,1036,6,2138,427.6,397,354ff72c5073555a
+    row 24889: fuzz-5,step-163,41154,840,3,1713,342.6,362,7f6f5492ccd809ae -> fuzz-5,step-163,41154,840,3,1713,342.6,483,01ec6245c77ac781
+    row 24890: fuzz-5,step-163,41187,895,4,1834,366.8,432,ee60f0ace5e9424e -> fuzz-5,step-163,41187,870,4,1784,356.8,323,ee60f0ace5e9424e
+    row 24901: fuzz-5,step-165,41550,18,1,47,9.4,7,9937d3f0b71a54db -> fuzz-5,step-165,41550,875,3,1783,356.6,378,86bcc91a9d271583
+    row 24902: fuzz-5,step-166,41583,936,4,1916,383.2,518,8f67b1a1d0394da6 -> fuzz-5,step-166,41583,916,4,1876,375.2,424,8f67b1a1d0394da6
+    row 24907: fuzz-5,step-166,41748,828,2,1678,335.6,564,5096b384b0fd661c -> fuzz-5,step-166,41748,852,2,1726,345.2,600,f0f0677cec098448
+    row 24908: fuzz-5,step-166,41781,864,3,1761,352.2,482,326bafd1c7bdb958 -> fuzz-5,step-166,41781,840,3,1713,342.6,348,326bafd1c7bdb958
+    row 24925: fuzz-5,step-166,42342,866,3,1765,353.0,295,a0bd3c75cc4f2217 -> fuzz-5,step-166,42342,892,3,1817,363.4,389,26ff9b080f049713
+    row 24926: fuzz-5,step-166,42375,869,4,1782,356.4,349,614b971c711c45c7 -> fuzz-5,step-166,42375,24,2,70,14.0,12,614b971c711c45c7
+  parity (--fixed-step --all)  events.csv    identical, 1432 rows
+  parity (--fixed-step --all)  taps.csv      identical, 145 rows
+  parity (--fixed-step --all)  segments.csv  identical, 1322 rows
+  bench                        frames.csv    identical, 9254 rows
+  bench                        events.csv    identical, 203 rows
+  bench                        taps.csv      identical, 71 rows
+  bench                        segments.csv  identical, 109 rows
+  life climbing-day            frames.csv    identical, 8809 rows
+  life climbing-day            events.csv    identical, 113 rows
+  life climbing-day            taps.csv      identical, 16 rows
+  life climbing-day            segments.csv  identical, 7 rows
+  life lazy-day                frames.csv    identical, 7552 rows
+  life lazy-day                events.csv    identical, 74 rows
+  life lazy-day                taps.csv      identical, 3 rows
+  life lazy-day                segments.csv  identical, 5 rows
+  life two-weeks               frames.csv    identical, 25873 rows
+  life two-weeks               events.csv    identical, 247 rows
+  life two-weeks               taps.csv      identical, 21 rows
+  life two-weeks               segments.csv  identical, 13 rows
+  layout (sim --layout)        layout.json   identical, 1567 values
+
+fuzz before: 200 seeds, 11.78 device-hours, 200 clean
+fuzz after:  200 seeds, 11.78 device-hours, 200 clean
+  boots-that-roll: 60 -> 65
+
+2 differences
+
+--- notes
+
+Made with:
+  python3 .audit/evidence/tamagotchi-clean-equivalence.py record --out /tmp/eq-base2 --ref a9d78b7 --defs=-DCLIMB_BUDDY_SHARED_PET
+  python3 .audit/evidence/tamagotchi-clean-equivalence.py record --out /tmp/eq-new --ref e7d12d8
+  python3 .audit/evidence/tamagotchi-clean-equivalence.py compare /tmp/eq-base2 /tmp/eq-new
+
+Two recordings of the base were byte for byte the same, so the simulator adds no noise. f9fc414,
+which removes the pet per climber and nothing else, recorded byte for byte the same as e7d12d8, so
+both differences come from that commit and removing the switches changed nothing.
+
+Both come from deleting the climber switch's paused roll from confirmSelect (readRtc, rollToToday
+with Gap::Paused, remember). With one pet, readRtc there already rolled the pet a lived day and saved
+it, and the paused roll after it found the pet at today and wrote nothing. Without it, the clock pull
+in the next paint saves the rolled pet, after the character key instead of before it. The writes and
+their bytes are the same; only their order at that confirm changed.
+
+parity frames.csv: in the previews fuzz-1 and fuzz-5 the date turned while the cave was open.
+loop() sets the frame clock (nextFrameAt = now + 33) before paint(), and the 3 ms write now lands
+inside paint(), so the next frames come 3 ms sooner: one frame in fuzz-1 (46577 -> 46574 ms, same
+pixels), and eight in fuzz-5 (40712 to 40943 ms) until a touch at 40954 ms paints at the same instant
+in both. Kip, pacing the ledge since that confirm, stays 3 ms out of step until 43189 ms: 10 fuzz-5
+frames from 41054 to 43156 ms show him and the hearts over him a pixel apart (at most 451 pixels, all
+inside x 175-223, y 93-156; tamagotchi-clean-fuzz5-41054ms.png, base left), and the frame after each
+shows the same screen in both, reached by sending a different set of pixels. The other six previews
+and every other row match.
+
+fuzz boots-that-roll 60 -> 65: seeds 9, 52, 86, 120 and 169 cut the power after one more write at
+such a confirm. That write used to be the rolled pet, so the boot found it at today; now it is the
+character key, so the boot rolls the pet itself, to the same day and values the pull would have.
+boot-restores-save holds in all 200 seeds, and every other exercised count matches.
+
+The smaller save, 120 bytes instead of 456, changes nothing the simulator can see: a write costs 3 ms
+whatever its size, and a write that changes no byte is skipped in both.
