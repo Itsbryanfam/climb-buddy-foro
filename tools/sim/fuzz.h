@@ -1067,8 +1067,9 @@ namespace fuzz
   }
 
   // Presence: sleep, night, the headlamp and the evening call, checked after
-  // every loop, and the sleep timer, checked before every step while the board
-  // sleeps. What the checks carry from one loop to the next:
+  // every loop, the sleep timer, checked before every step while the board
+  // sleeps, and the wake on a touch, checked as the board goes to sleep. What
+  // the checks carry from one loop to the next:
   struct Watch
   {
     Presence before = Presence::Awake;
@@ -1085,6 +1086,10 @@ namespace fuzz
     // A touch that began while the board slept, and the logs before it.
     bool waking = false;
     int wakeLogs = 0;
+    // A touch landed on the board in light sleep, at this time, and the loop
+    // after the wake has not ended yet.
+    bool woken = false;
+    uint32_t wokenAt = 0;
     // The RTC went back while the board slept, which only the fuzzer can do.
     bool jumpedBack = false;
     // A round of Catch was in play as the loop began, which counts as a finger.
@@ -1111,6 +1116,27 @@ namespace fuzz
 
   long rtcSecond(uint32_t ms) { return (long)((M5.Rtc.base + std::max<int32_t>(0, (int32_t)(ms - M5.Rtc.baseMs)) / 1000) % 86400); }
 
+  // The fingers as M5Unified reports them, a few ms after they land, so a loop
+  // that slept ends without the finger that woke it. A thumb that landed on
+  // the bezel and has rested there a hold is down but not using the board.
+  struct Fingers
+  {
+    bool any = false;
+    bool inUse = false;
+  };
+  Fingers fingers(uint32_t now)
+  {
+    Fingers f;
+    for (int i = 0; i < M5.Touch.getCount(); ++i)
+    {
+      const auto &t = M5.Touch.getDetail(i);
+      if (!t.isPressed()) { continue; }
+      f.any = true;
+      f.inUse = f.inUse || t.base_y < kScreenH || now - t.base_msec < kHoldMs;
+    }
+    return f;
+  }
+
   // Seconds until a call is owed: none while today has neither a log nor a
   // call and it is 19:00 to 21:00, else until today's 19:00 or tomorrow's.
   // -1 when no call can come: calls off, the RTC unset, or no climber in play.
@@ -1128,7 +1154,8 @@ namespace fuzz
 
   // Only a call moves the world. It marks today as it starts, so it comes at
   // most once a day, and only from 19:00 to 21:00 on a day with no log. It
-  // lights the play screen, sounds and buzzes, and never starts under a finger.
+  // lights the play screen, sounds and buzzes, and never starts under a finger
+  // in use.
   void checkCall(const Board &b, const Board &a, uint32_t startMs)
   {
     bool started = presence == Presence::Calling && watch.before != Presence::Calling;
@@ -1148,8 +1175,9 @@ namespace fuzz
       return str("a call marked day %d at %02ld:%02ld on day %d, from %s", a.world.lastCallYmd, second / 3600, second / 60 % 60, today,
                  describe(was).c_str());
     });
-    check("call-rule", screen == Screen::Play && overlay == kOverlayNone && !fingerDown() && !holding(held),
-          [&] { return str("a call started on screen %d overlay %d, a finger %s, holding part %d", (int)screen, overlay, fingerDown() ? "down" : "up", (int)held.part); });
+    bool finger = fingers(startMs).inUse;
+    check("call-rule", screen == Screen::Play && overlay == kOverlayNone && !finger && !holding(held),
+          [&] { return str("a call started on screen %d overlay %d, a finger %s, holding part %d", (int)screen, overlay, finger ? "in use" : "up", (int)held.part); });
     check("call-sounds", M5.Speaker.tones > watch.tones && M5.Speaker.isRunning() && M5.Power.vibration > 0, [&] {
       return str("a call started with %u new tones, the amp %s, the motor at %d", M5.Speaker.tones - watch.tones, M5.Speaker.isRunning() ? "on" : "off",
                  M5.Power.vibration);
@@ -1164,10 +1192,16 @@ namespace fuzz
   {
     checkCall(b, a, startMs);
     uint32_t now = startMs;
-    // A finger as M5Unified reports it, a few ms after it lands, so a loop
-    // that slept ends without the finger that woke it.
-    bool finger = fingerDown();
+    Fingers touch = fingers(now);
+    bool finger = touch.inUse;
     if (finger || watch.round) { watch.fingerAt = now; }
+    // The loop after a touch wake counts the wake as a touch, even when the
+    // finger lifted before the sketch read the chip.
+    if (watch.woken && now > watch.wokenAt)
+    {
+      watch.woken = false;
+      watch.fingerAt = now;
+    }
     uint32_t idle = now - std::max(watch.fingerAt, watch.calledAt);
     bool calling = presence == Presence::Calling;
     check("rounds-hold-presence", !watch.round || presence == Presence::Awake,
@@ -1179,13 +1213,16 @@ namespace fuzz
       if (watch.before == Presence::Asleep && presence == Presence::Awake) { current.tally["wakes"] += 1; }
     }
 
+    // The board sleeps only once every finger is up, so a resting thumb keeps it dim.
     uint32_t into = now - watch.calledAt;
     bool idleOk = presence == Presence::Awake    ? idle < kDimAfterMs + kLateMs
-                  : presence == Presence::Dim    ? idle >= kDimAfterMs && idle < kSleepAfterMs + kLateMs
-                  : presence == Presence::Asleep ? idle >= kSleepAfterMs
+                  : presence == Presence::Dim    ? idle >= kDimAfterMs && (idle < kSleepAfterMs + kLateMs || touch.any)
+                  : presence == Presence::Asleep ? idle >= kSleepAfterMs && !touch.any
                                                  : into < kCallMs + kLateMs;
-    check("presence-follows-idle", idleOk,
-          [&] { return str("presence %d after %u ms without a touch or a call (the last call started at %u)", (int)presence, idle, watch.calledAt); });
+    check("presence-follows-idle", idleOk, [&] {
+      return str("presence %d after %u ms without a touch or a call (the last call started at %u), a finger %s", (int)presence, idle,
+                 watch.calledAt, touch.any ? "down" : "up");
+    });
 
     uint8_t level = M5.Display.panel.brightness;
     bool lightOk = presence == Presence::Asleep
@@ -1273,6 +1310,11 @@ namespace fuzz
       watch.waking = true;
       watch.wakeLogs = sessionLogs(pet);
       current.tally["wake-touches"] += 1;
+    }
+    if ((s.kind == Kind::Touch || s.kind == Kind::Slide) && rec.asleep)
+    {
+      watch.woken = true;
+      watch.wokenAt = sim::clockMs;
     }
   }
 
@@ -1436,10 +1478,16 @@ namespace fuzz
 
   // On the board's thread, as lightSleep() stops it mid-loop. That loop ends
   // only after the wake, so a day it caught up to before sleeping counts now.
+  // A touch that landed in the last sleep woke the board, so the loop after
+  // the wake ends awake, before the board sleeps again.
   void beforeSleep(void)
   {
     current.sleepDay = rtcDay(sim::clockMs);
     if (!dayBehind(pet, current.sleepDay)) { current.behind = false; }
+    check("touch-wakes", !watch.woken, [&] {
+      return str("the board sleeps again at %u ms, in the loop after a touch landed on it at %u ms, with a finger %s", sim::clockMs, watch.wokenAt,
+                 fingers(sim::clockMs).any ? "down" : "up");
+    });
   }
 
   void perform(sim::Recorder &rec, const Step &s)
