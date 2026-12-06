@@ -663,6 +663,10 @@ std::vector<Scenario> qaCases(void)
     {"a-send-at-night-climbs-and-then-sleeps-again", kipAt2300, {
       wait(500), tap("send"), wait(300), expectText("+10"), expectNoText("Z"), wait(10000), expectText("Z"), expectNvs("dS", 1),
     }},
+    {"a-workout-wakes-the-sleeping-climber-and-a-rest-lets-it-sleep-on", kipAt2300, {
+      wait(500), expectText("Z"), tap("log"), wait(300), tap("log.warmup"), wait(300), expectText("+3"), expectNoText("Z"), wait(1500),
+      expectText("Z"), tap("log"), wait(300), tap("log.rest"), wait(300), expectText("+4"), expectText("Z"),
+    }},
     {"the-clock-sheet-keeps-the-scene-until-the-new-time-is-saved", kip, {
       wait(500), tap("log"), wait(300), tap("log.clock"), wait(300), tap("clock.ampm+"), wait(300), expectBacklight(day), daySky,
       tap("clock.save"), wait(800), expectBacklight(night), nightSky,
@@ -728,6 +732,13 @@ std::vector<Scenario> qaCases(void)
     {"a-call-waits-while-a-sheet-is-in-use", {1, 50, true, 0, 0, {2026, 12, 4, 18, 59}}, {
       wait(500), tap("log"), wait(30000), tap("bezel.left"), wait(40000), expectTone(false), expectText("WARM-UP"),
       wait(25000), expectTone(true), expectNoText("WARM-UP"), expectBacklight(day), bubble,
+    }},
+    {"the-cave-holds-the-call-until-play", {1, 50, true, 0, 0, {2026, 12, 4, 18, 59}}, join({{wait(500)}, openCave, {
+      expectText("CHOOSE CLIMBER"), wait(60000), expectTone(false), expectText("CHOOSE CLIMBER"),
+      tap("select.back"), wait(800), expectTone(true), bubble, expectNvs("lastCall", 20261204),
+    }})},
+    {"a-board-turned-on-after-7-pm-calls", {1, 50, true, 0, 0, {2026, 12, 4, 20, 30}}, {
+      wait(1500), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204),
     }},
   });
   std::vector<Scenario> noCalls = requiring(!kCalls, {
