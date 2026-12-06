@@ -7,7 +7,8 @@ events.csv comes from tools/sim/sim.cpp. Every stretch of device time is
 charged at the current the board draws in it: awake or in light sleep, plus
 the backlight at its level, the speaker amplifier while it is switched on,
 each tone while it sounds, and the vibration motor at its level. Time the
-script skips with setRtc() is charged at the board's state when it skipped.
+script skips with setRtc() is charged at the board's state when it skipped,
+with a tone sounding only until its end.
 The hours are the battery's capacity over the average current.
 
 Every figure below comes from ASSUMPTIONS, and both versions in a judging
@@ -54,7 +55,8 @@ ASSUMPTIONS = [
     ("Vibration", "80 mA at 3.0 V, scaled with the motor's voltage.",
      "The Core2's 1027 coin motor is rated 80 mA at 3.0 V (1027RFN01-33d datasheet, from M5Stack). M5Unified "
      "feeds it from the AXP192's LDO3 at 480 + 12 x level mV, held between 1.8 and 3.3 V."),
-    ("Skipped time", "Hours the script skips are charged at the board's state when it skipped.",
+    ("Skipped time", "Hours the script skips are charged at the board's state when it skipped, a tone only until "
+     "it ends.",
      "The scenarios leave the board untouched for two minutes before each skip, so it has settled."),
 ]
 
@@ -133,6 +135,14 @@ class Board:
             t = edge
         self.tones = {ch: v for ch, v in self.tones.items() if v[0] is None or v[0] > end_ms}
 
+    def skip(self, t_ms, seconds):
+        """Device time the script skipped at t_ms, as if it were inserted there.
+
+        The board's clock does not move in a skip, so a tone that outlasts it plays on after."""
+        skipped = seconds * 1000
+        self.run(t_ms, t_ms + skipped)
+        self.tones = {ch: (None if u is None else u - skipped, loud) for ch, (u, loud) in self.tones.items()}
+
 
 def charge(rows, scenario):
     board = Board()
@@ -165,7 +175,7 @@ def charge(rows, scenario):
         elif kind == "vibration":
             board.vibration = int(args[0])
         elif kind == "jump" and int(args[0]) > 0:
-            board.spend(t, float(args[0]))
+            board.skip(t, int(args[0]))
     if board.seconds <= 0:
         return None
     average = board.mas / board.seconds
