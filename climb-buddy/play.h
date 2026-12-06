@@ -1869,8 +1869,10 @@ Rect caveClimberRect(int index, bool hop) {
   return {kSelectXs[index] - kSpriteW / 2, kSelectFeet - bob - kSpriteH, kSpriteW, kSpriteH};
 }
 
+// Low enough that Kip's LEGEND flag, the tallest gear, clears the note's
+// frame as Kip hops.
 Rect infoClimberRect(bool hop) {
-  int feet = hop ? 114 : 116;
+  int feet = hop ? 117 : 119;
   return {120, feet - kSpriteH, kSpriteW, kSpriteH};
 }
 
