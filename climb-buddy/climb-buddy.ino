@@ -620,7 +620,9 @@ int tiltMg() {
   float z = 0;
   // getAccel reports false when no new sample came in, yet still gives the last one.
   M5.Imu.getAccel(&x, &y, &z);
-  return (int)lroundf(x * 1000.0f);
+  // The MPU6886 reads the push that holds the board up, and M5Unified keeps its
+  // axes on a Core2, so leaning toward the left edge reads x above 0.
+  return (int)lroundf(-x * 1000.0f);
 }
 
 void paint(uint32_t now) {
