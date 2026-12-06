@@ -870,10 +870,10 @@ std::vector<Scenario> qaCases(void)
     {"a-tap-on-the-bezel-that-wakes-the-board-logs-nothing", kip, {
       wait(91000), tap("bezel.left"), wait(300), expectAsleep(false), expectNoText("+2"), expectNvs("dA", 0),
     }},
-    {"a-finger-resting-on-the-glass-keeps-the-screen-lit", kip, {
-      wait(500), rest("bezel.left"), wait(100000), expectBacklight(day), expectAsleep(false), lift("bezel.left"),
-      wait(59000), expectBacklight(day), wait(1500), expectBacklight(dayDim),
-    }},
+    {"a-finger-resting-on-the-glass-keeps-the-screen-lit", kip, join({{wait(500)}, openLog, {
+      rest("log.gap"), wait(100000), expectBacklight(day), expectAsleep(false), lift("log.gap"),
+      wait(59000), expectBacklight(day), wait(1500), expectBacklight(dayDim), expectText("CLOSE"),
+    }})},
     {"a-board-that-slept-past-midnight-wakes-on-the-new-day", kip, {
       wait(500), setRtc(2026, 12, 4, 23, 58), wait(150000), expectAsleep(true), expectNvs("ymd", 20261204),
       tap("scene-left"), wait(100), expectText("HAPPY 40 DEC 5 12:00 AM Kip"), expectNvs("ymd", 20261205), expectNvs("happy", 40),
@@ -1006,6 +1006,31 @@ std::vector<Scenario> qaCases(void)
     }});
   }
   for (const std::vector<Scenario> *more : {&sleep, &nights, &nightDims, &headlamp, &everyLamp, &calls, &callsFromSleep, &everyCall})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
+
+  // Touches around sleep. A thumb holding the board rests on the bezel. Once
+  // it has been down half a second it is not using the board, so the screen
+  // dims under it and the call rings. The board still sleeps only once every
+  // finger is up.
+  std::vector<Scenario> touchesAroundSleep = {
+    {"a-resting-thumb-lets-the-screen-dim-and-the-board-sleeps-once-it-lifts", kip, {
+      wait(500), rest("bezel.left"), wait(60000), expectBacklight(day), wait(1000), expectBacklight(dayDim),
+      wait(89000), expectAsleep(false), expectBacklight(dayDim), lift("bezel.left"), wait(300), expectAsleep(true), expectBacklight(0),
+    }},
+    {"a-resting-thumb-does-not-hold-the-call", {1, 50, true, 0, 0, {2026, 12, 4, 18, 59}}, {
+      wait(500), rest("bezel.left"), wait(70000), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204),
+      lift("bezel.left"),
+    }},
+  };
+  std::vector<Scenario> tapsBesideAThumb = inEitherSlotOrder({
+    {"a-tap-beside-a-resting-thumb-presses-on-the-dimmed-screen", kip, {
+      wait(500), rest("bezel.left"), wait(100000), expectAsleep(false), expectBacklight(dayDim),
+      tap("send"), wait(300), expectBacklight(day), expectText("+10"), expectNvs("dS", 1), lift("bezel.left"),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&touchesAroundSleep, &tapsBesideAThumb})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }

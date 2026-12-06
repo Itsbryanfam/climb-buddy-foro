@@ -1111,6 +1111,27 @@ namespace fuzz
 
   long rtcSecond(uint32_t ms) { return (long)((M5.Rtc.base + std::max<int32_t>(0, (int32_t)(ms - M5.Rtc.baseMs)) / 1000) % 86400); }
 
+  // The fingers as M5Unified reports them, a few ms after they land, so a loop
+  // that slept ends without the finger that woke it. A thumb that landed on
+  // the bezel and has rested there a hold is down but not using the board.
+  struct Fingers
+  {
+    bool any = false;
+    bool inUse = false;
+  };
+  Fingers fingers(uint32_t now)
+  {
+    Fingers f;
+    for (int i = 0; i < M5.Touch.getCount(); ++i)
+    {
+      const auto &t = M5.Touch.getDetail(i);
+      if (!t.isPressed()) { continue; }
+      f.any = true;
+      f.inUse = f.inUse || t.base_y < kScreenH || now - t.base_msec < kHoldMs;
+    }
+    return f;
+  }
+
   // Seconds until a call is owed: none while today has neither a log nor a
   // call and it is 19:00 to 21:00, else until today's 19:00 or tomorrow's.
   // -1 when no call can come: calls off, the RTC unset, or no climber in play.
@@ -1128,7 +1149,8 @@ namespace fuzz
 
   // Only a call moves the world. It marks today as it starts, so it comes at
   // most once a day, and only from 19:00 to 21:00 on a day with no log. It
-  // lights the play screen, sounds and buzzes, and never starts under a finger.
+  // lights the play screen, sounds and buzzes, and never starts under a finger
+  // in use.
   void checkCall(const Board &b, const Board &a, uint32_t startMs)
   {
     bool started = presence == Presence::Calling && watch.before != Presence::Calling;
@@ -1148,8 +1170,9 @@ namespace fuzz
       return str("a call marked day %d at %02ld:%02ld on day %d, from %s", a.world.lastCallYmd, second / 3600, second / 60 % 60, today,
                  describe(was).c_str());
     });
-    check("call-rule", screen == Screen::Play && overlay == kOverlayNone && !fingerDown() && !holding(held),
-          [&] { return str("a call started on screen %d overlay %d, a finger %s, holding part %d", (int)screen, overlay, fingerDown() ? "down" : "up", (int)held.part); });
+    bool finger = fingers(startMs).inUse;
+    check("call-rule", screen == Screen::Play && overlay == kOverlayNone && !finger && !holding(held),
+          [&] { return str("a call started on screen %d overlay %d, a finger %s, holding part %d", (int)screen, overlay, finger ? "in use" : "up", (int)held.part); });
     check("call-sounds", M5.Speaker.tones > watch.tones && M5.Speaker.isRunning() && M5.Power.vibration > 0, [&] {
       return str("a call started with %u new tones, the amp %s, the motor at %d", M5.Speaker.tones - watch.tones, M5.Speaker.isRunning() ? "on" : "off",
                  M5.Power.vibration);
@@ -1164,9 +1187,8 @@ namespace fuzz
   {
     checkCall(b, a, startMs);
     uint32_t now = startMs;
-    // A finger as M5Unified reports it, a few ms after it lands, so a loop
-    // that slept ends without the finger that woke it.
-    bool finger = fingerDown();
+    Fingers touch = fingers(now);
+    bool finger = touch.inUse;
     if (finger || watch.round) { watch.fingerAt = now; }
     uint32_t idle = now - std::max(watch.fingerAt, watch.calledAt);
     bool calling = presence == Presence::Calling;
@@ -1179,13 +1201,16 @@ namespace fuzz
       if (watch.before == Presence::Asleep && presence == Presence::Awake) { current.tally["wakes"] += 1; }
     }
 
+    // The board sleeps only once every finger is up, so a resting thumb keeps it dim.
     uint32_t into = now - watch.calledAt;
     bool idleOk = presence == Presence::Awake    ? idle < kDimAfterMs + kLateMs
-                  : presence == Presence::Dim    ? idle >= kDimAfterMs && idle < kSleepAfterMs + kLateMs
-                  : presence == Presence::Asleep ? idle >= kSleepAfterMs
+                  : presence == Presence::Dim    ? idle >= kDimAfterMs && (idle < kSleepAfterMs + kLateMs || touch.any)
+                  : presence == Presence::Asleep ? idle >= kSleepAfterMs && !touch.any
                                                  : into < kCallMs + kLateMs;
-    check("presence-follows-idle", idleOk,
-          [&] { return str("presence %d after %u ms without a touch or a call (the last call started at %u)", (int)presence, idle, watch.calledAt); });
+    check("presence-follows-idle", idleOk, [&] {
+      return str("presence %d after %u ms without a touch or a call (the last call started at %u), a finger %s", (int)presence, idle,
+                 watch.calledAt, touch.any ? "down" : "up");
+    });
 
     uint8_t level = M5.Display.panel.brightness;
     bool lightOk = presence == Presence::Asleep
