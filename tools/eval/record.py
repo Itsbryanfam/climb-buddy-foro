@@ -504,12 +504,13 @@ def record(sim, scenario, video, log, work, fps=30):
 
     composer = Composer(run, fps)
     log_rows = []
-    touches = {down: (up, path) for down, up, path in run.fingers}
+    # run.fingers holds one entry per touch event, in order. Two fingers can land in the same ms.
+    fingers = iter(run.fingers)
     booted = False
     for t, kind, args in run.events:
         text = say(kind, args)
-        if kind == "touch" and t in touches:
-            up, path = touches[t]
+        if kind == "touch":
+            _, up, path = next(fingers)
             (_, x, y), (_, x2, y2) = path[0], path[-1]
             if up is None:
                 text = "Finger down at %d, %d" % (x, y)
