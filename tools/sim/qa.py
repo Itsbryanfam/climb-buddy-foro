@@ -46,13 +46,14 @@ def run_case(sim, out, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("cases", nargs="*", help="case names (default: every case)")
-    parser.add_argument("--out", default="/tmp/climb-buddy-qa", help="output folder (replaced)")
+    parser.add_argument("--out", help="output folder (replaced); by default one under /tmp per checkout and build, so runs can overlap")
     parser.add_argument("--list", action="store_true", help="print the case names")
     parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_SLEEP")
     args = parser.parse_args()
 
     sketch = ROOT / "climb-buddy"
-    sim = build(sketch, build_name("qa", args.defs), touch_layout(sketch), QA_DEFS + " " + args.defs)
+    name = build_name("qa", args.defs)
+    sim = build(sketch, name, touch_layout(sketch), QA_DEFS + " " + args.defs)
     names = subprocess.run([str(sim), "--list"], check=True, capture_output=True, text=True).stdout.splitlines() + list(SIM_CHECKS)
     if args.list:
         print("\n".join(names))
@@ -62,7 +63,7 @@ def main():
         print("no case %s (try --list)" % ", ".join(unknown))
         return 2
 
-    out = Path(args.out).resolve()
+    out = Path(args.out or "/tmp/climb-buddy-%s%s" % (name, str(ROOT).replace("/", "-"))).resolve()
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
