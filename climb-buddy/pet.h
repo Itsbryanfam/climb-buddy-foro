@@ -6,6 +6,8 @@
 
 #include "calendar.h"
 #include "characters.h"
+#include "energy.h"
+#include "kinds.h"
 #include "rewards.h"
 #include "switches.h"
 #include "trace.h"
@@ -49,10 +51,6 @@ struct Stats {
   int bestWeek;
 };
 
-struct Energy {
-  int level;
-};
-
 struct Pet {
   int happiness;
   Progress progress;
@@ -80,8 +78,6 @@ inline int petSlot(int climber) {
 inline Pet &pet() {
   return pets[petSlot(characterIndex)];
 }
-
-enum class LogKind { Attempt, Send, WarmUp, Training, Endurance, Rest };
 
 inline int logGain(LogKind kind) {
   switch (kind) {
@@ -150,6 +146,7 @@ inline int applyLog(Pet &p, LogKind kind, int today) {
   p.progress.gained += got;
   p.progress.protectedDay = true;
   countLog(p, kind);
+  logEnergy(p.energy, kind);
   return got;
 }
 
@@ -161,10 +158,6 @@ inline void relabel(Pet &p, int ymd) {
   }
   p.progress.ymd = ymd;
 }
-
-// How the days since a pet's saved day went. The pet of a climber who is
-// not shown is paused, so its days away pass without decay.
-enum class Gap { Lived, Paused };
 
 // Drop happiness for each day that passed with nothing logged.
 // A protected day (any log, including rest) does not decay.
@@ -189,6 +182,7 @@ inline void rollToToday(Pet &p, int today, Gap gap = Gap::Lived) {
       p.happiness = 0;
     }
   }
+  restOvernight(p.energy, daysBetween(day.ymd, today), gap);
   traceLine("day from=%d to=%d decay_days=%d happy=%d", day.ymd, today, decayDays, p.happiness);
   day = {};
   relabel(p, today);
