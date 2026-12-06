@@ -17,7 +17,9 @@ What the board does on its own with its light and sleep (lighting up,
 dimming, going dark, sleeping, waking) shows the first time each way.
 After that it happens inside a card, which counts it, so a board that
 sleeps every few minutes does not stretch the video. Within 2 s of a touch
-everything shows. A wake shows only through the light it turns on.
+everything shows. A wake shows only through the light it turns on. The
+light a board turns on as it starts shows with the start and counts for
+none of these.
 
 Each frame is the 320x240 screen at twice its size, dimmed as the backlight
 dims it, with a ring where a finger touches, over a caption strip with the
@@ -161,11 +163,14 @@ class Run:
         return any(down <= t <= (self.end if up is None else up) + PROMPTED_MS for down, up, _ in self.fingers)
 
     def _folded(self):
-        """Indexes of the events the board did on its own in a way it had already shown QUIET_SHOWN times."""
+        """Indexes of the events the board did on its own in a way it had already shown QUIET_SHOWN times.
+
+        The light a board turns on as it starts, in the ms of its boot event, is part of starting."""
+        starts = {t for t, kind, _ in self.events if kind == "boot"}
         shown, folded = {}, set()
         for i, (t, kind, args) in enumerate(self.events):
             way = self.way(t, kind, args)
-            if way is None or self.prompted(t):
+            if way is None or t in starts or self.prompted(t):
                 continue
             shown[(way, kind)] = shown.get((way, kind), 0) + 1
             if shown[(way, kind)] > QUIET_SHOWN:
@@ -197,7 +202,7 @@ class Run:
     @staticmethod
     def at(steps, t):
         times, values = steps
-        return values[bisect.bisect_right(times, t) - 1]
+        return values[max(0, bisect.bisect_right(times, t) - 1)]
 
     def rtc(self, t, after=True):
         """The board's clock in seconds at t, after or before what happened at t."""
@@ -420,13 +425,14 @@ class Composer:
                  ("%s  to  %s" % (clock_text(before, False), clock_text(after, False)), self.mid, (220, 220, 220))]
         ways = {}
         for i, (t, kind, args) in enumerate(run.events):
-            if i in run.folded and start <= t <= end:
+            if i in run.folded and start <= t < end:
                 ways.setdefault(run.way(t, kind, args), set()).add(t)
         if ways:
             text = quiet_text([(way, len(times)) for way, times in ways.items()])
             lines += [(line, self.small, (190, 190, 190)) for line in wrap(draw, text, self.small, W * SCALE - 40)]
-        asleep = run.at(run.asleep, end)
-        level = run.at(run.levels, end)
+        # What happens at the card's end opens the play after it.
+        asleep = run.at(run.asleep, end - 1)
+        level = run.at(run.levels, end - 1)
         state = "Board asleep" if asleep else "Screen light off" if level == 0 else "Screen light %d%%" % round(level * 100 / 255)
         lines.append((state if ways else state + " the whole time", self.small, (190, 190, 190)))
         y = (H * SCALE + CAPTION_H) // 2 - 60
@@ -494,11 +500,11 @@ def record(sim, scenario, video, log, work, fps=30):
         raise SystemExit("%s: no capture at %d of %d times, first %d ms" % (scenario, len(missing), len(wanted), missing[0]))
 
     def video_time(t):
-        """Where t falls in the video, and whether a card covers it."""
+        """Where t falls in the video, and whether a card covers it. A card ends where the play after it starts."""
         for (kind, start, end), (lo, hi) in zip(plan, spans):
             if kind == "play" and start <= t < end:
                 return lo / fps + (t - start) / 1000.0, False
-            if kind == "card" and start <= t <= end:
+            if kind == "card" and start <= t < end:
                 return lo / fps, True
         return len(times) / fps, False
 
