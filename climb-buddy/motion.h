@@ -545,6 +545,17 @@ Landing lastLanding(const Character &who, int whoIndex, int frame, int part, int
   return {};
 }
 
+// How long an attempt's or a send's script runs, from its first step until
+// the climber is home again.
+uint32_t scriptMs(int whoIndex, int act) {
+  Step step;
+  int frames = 0;
+  while (actionStep(kCharacters[whoIndex], whoIndex, act, frames, step) == Script::Running) {
+    frames++;
+  }
+  return (uint32_t)frames * kTickMs;
+}
+
 void settleAction(int whoIndex, uint32_t now) {
   Step step;
   int frame = (int)((now - gActStart) / kTickMs);
