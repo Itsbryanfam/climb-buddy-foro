@@ -13,6 +13,9 @@ Animals: gecko, goat, boulder, monkey.
 Poses: happy, happy_hop, okay, okay_alt, sad, sad_alt, send_climb, send_cheer.
 Moods: happy, okay, sad.
 
+Each place's night and the frame each climber sleeps in are made from the
+same pictures, into generated/night_art.h. See NIGHT_SKY and NIGHT_SLEEP.
+
 Words are written byte-swapped, the order a 16-bit M5Canvas keeps its
 pixels, so the sketch's pushImage copies them without converting.
 Transparent sprite pixels are stored as magenta (0xF81F, written 0x1FF8).
@@ -334,12 +337,275 @@ def convert_gear():
     print("wrote %s (%d bytes)" % (path.relative_to(ROOT), path.stat().st_size))
 
 
+# Night: each climber's place after dark, graded from its okay background, and
+# the frame it sleeps in. The sky keeps the day's bands, recolored by
+# brightness, so the dither and the glow around the sun survive. The sun
+# becomes the moon, and stars come out where the sky is open.
+NIGHT_MOOD = "okay"
+# Runs of clear sky (x, top row, bottom row). Every color on them is a sky band.
+NIGHT_SKY = {
+    "gecko": ((5, 0, 58), (150, 0, 65)),
+    "goat": ((81, 0, 101),),
+    "boulder": (),
+    "monkey": ((13, 0, 50),),
+}
+# From the darkest band to the lightest.
+NIGHT_BANDS = ((10, 12, 34), (16, 20, 50), (24, 30, 66), (34, 42, 84), (46, 54, 100), (60, 66, 116))
+# The painted sun: its centre, how far its glow reaches, the moon's radius, and
+# whether rock cuts into the glow. Where it does, only colors found nowhere
+# else in the picture belong to the sun.
+Sun = namedtuple("Sun", "x y glow moon behind_rock")
+NIGHT_SUN = {
+    "gecko": Sun(202, 62, 23, 9, True),
+    "goat": Sun(56, 30, 16, 8, False),
+    "monkey": Sun(31.5, 24, 17, 7, False),
+}
+# The ordered dither the day skies were painted with, centred on zero.
+BAYER = tuple(tuple(v / 16 - 0.5 for v in row) for row in ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5)))
+NIGHT_STARS = {"gecko": 40, "goat": 34, "boulder": 0, "monkey": 16}
+# The forest has no sky, so it gets fireflies, kept off the climber's spot.
+NIGHT_FIREFLIES = {"boulder": 9}
+NIGHT_KEEP_CLEAR = {"boulder": (40, 70, 135, 170)}
+# Each climber sleeps in a day pose with its eyes shut. Each eye box (left, top,
+# right, bottom) is filled with the color at `skin`, then a lid (left, top,
+# width) is drawn in the color at `ink`, the eye's own outline.
+Sleep = namedtuple("Sleep", "pose skin ink eyes lids")
+NIGHT_SLEEP = {
+    "gecko": Sleep("okay_alt", None, None, (), ()),
+    "goat": Sleep("sad_alt", (46, 72), None, ((43, 71, 44, 72), (48, 71, 49, 71)), ()),
+    "boulder": Sleep("okay", (44, 46), (36, 47), ((33, 42, 39, 50), (49, 42, 54, 50)), ((33, 45, 7), (49, 45, 6))),
+    "monkey": Sleep("okay_alt", (48, 44), (42, 45), ((39, 40, 45, 48), (52, 41, 58, 47)), ((39, 44, 7), (52, 44, 7))),
+}
+
+
+def luma(color):
+    r, g, b = color
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def mix(a, b, t):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+
+def night_land(color):
+    """Darker, with less than half the color, and the light pushed to blue."""
+    lum = luma(color)
+
+    def channel(c, gain, lift):
+        return max(0, min(255, int(round((lum + (c - lum) * 0.42) * 0.46 * gain + lift))))
+
+    return channel(color[0], 0.66, 3), channel(color[1], 0.82, 6), channel(color[2], 1.22, 22)
+
+
+def night_band(rank, bands):
+    t = rank / max(1, bands - 1) * (len(NIGHT_BANDS) - 1)
+    i = min(int(t), len(NIGHT_BANDS) - 2)
+    return mix(NIGHT_BANDS[i], NIGHT_BANDS[i + 1], t - i)
+
+
+class Scatter:
+    """The same positions on every run, so the generated file does not churn."""
+
+    def __init__(self, seed):
+        self.state = seed
+
+    def below(self, n):
+        self.state = (self.state * 1103515245 + 12345) & 0x7FFFFFFF
+        return (self.state >> 8) % n
+
+
+def draw_moon(out, sky, sun):
+    lit = (246, 246, 230)
+    face = (226, 228, 208)
+    shade = (194, 200, 190)
+    r = sun.moon
+    craters = ((round(r * 0.3), round(-r * 0.25)), (round(-r * 0.35), round(r * 0.3)), (round(r * 0.2), round(r * 0.55)))
+    for y in range(int(sun.y - r - 4), int(sun.y + r + 5)):
+        for x in range(int(sun.x - r - 4), int(sun.x + r + 5)):
+            i = y * BG_W + x
+            if not (0 <= x < BG_W and 0 <= y < BG_H and sky[i]):
+                continue
+            dx, dy = x - sun.x, y - sun.y
+            d = (dx * dx + dy * dy) ** 0.5
+            if d <= r + 0.3:
+                toward = (dx + dy) / r
+                color = lit if toward < -0.9 else shade if toward > 0.75 else face
+                for cx, cy in craters:
+                    if abs(dx - cx) + abs(dy - cy) <= 1:
+                        color = shade
+                out[i] = color
+            elif d <= r + 2.3:
+                out[i] = mix(out[i], (120, 128, 170), 0.35)
+            elif d <= r + 4.3 and (x + y) % 2 == 0:
+                out[i] = mix(out[i], (120, 128, 170), 0.25)
+
+
+def open_sky(sky, x, y, reach):
+    for ny in range(y - reach, y + reach + 1):
+        for nx in range(x - reach, x + reach + 1):
+            if not (0 <= nx < BG_W and 0 <= ny < BG_H and sky[ny * BG_W + nx]):
+                return False
+    return True
+
+
+def scatter_stars(out, sky, count, sun, seed):
+    pick = Scatter(seed)
+    placed = []
+    tries = 0
+    while len(placed) < count and tries < 20000:
+        tries += 1
+        x, y = pick.below(BG_W), pick.below(BG_H)
+        if not open_sky(sky, x, y, 2):
+            continue
+        if sun and (x - sun.x) ** 2 + (y - sun.y) ** 2 < (sun.moon + 7) ** 2:
+            continue
+        if any(abs(x - px) < 4 and abs(y - py) < 4 for px, py in placed):
+            continue
+        placed.append((x, y))
+        kind = pick.below(10)
+        if kind < 6:
+            out[y * BG_W + x] = (112, 122, 182)
+        elif kind < 9:
+            out[y * BG_W + x] = (214, 220, 250)
+        else:
+            out[y * BG_W + x] = (244, 246, 255)
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                out[(y + dy) * BG_W + x + dx] = (120, 130, 190)
+    if len(placed) < count:
+        sys.exit("only room for %d of %d stars" % (len(placed), count))
+
+
+def leafy(color):
+    r, g, b = color
+    return g > r + 12 and g > b + 12 and 40 < luma(color) < 150
+
+
+def scatter_fireflies(out, day, count, keep_clear, seed):
+    pick = Scatter(seed)
+    placed = []
+    tries = 0
+    while len(placed) < count and tries < 20000:
+        tries += 1
+        x, y = 2 + pick.below(BG_W - 4), 30 + pick.below(120)
+        left, top, right, bottom = keep_clear
+        if left <= x <= right and top <= y <= bottom:
+            continue
+        if not all(leafy(day[(y + dy) * BG_W + x + dx]) for dx in (-2, 0, 2) for dy in (-2, 0, 2)):
+            continue
+        if any(abs(x - px) < 22 and abs(y - py) < 22 for px, py in placed):
+            continue
+        placed.append((x, y))
+        out[y * BG_W + x] = (250, 244, 150)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            out[(y + dy) * BG_W + x + dx] = mix(out[(y + dy) * BG_W + x + dx], (190, 200, 96), 0.7)
+        for dx, dy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+            out[(y + dy) * BG_W + x + dx] = mix(out[(y + dy) * BG_W + x + dx], (150, 160, 80), 0.35)
+    if len(placed) < count:
+        sys.exit("only room for %d of %d fireflies" % (len(placed), count))
+
+
+def night_background(animal, seed):
+    path = BG_DIR / ("%s_%s.png" % (animal, NIGHT_MOOD))
+    image = Image.open(path).convert("RGB")
+    if image.size != (BG_W, BG_H):
+        sys.exit("%s is %s, expected 320x180" % (path, image.size))
+    day = image_pixels(image)
+    bands = []
+    for x, top, bottom in NIGHT_SKY[animal]:
+        for y in range(top, bottom + 1):
+            if day[y * BG_W + x] not in bands:
+                bands.append(day[y * BG_W + x])
+    bands.sort(key=luma)
+    band_night = {color: night_band(rank, len(bands)) for rank, color in enumerate(bands)}
+    sky = [color in band_night for color in day]
+    out = [band_night.get(color) or night_land(color) for color in day]
+    sun = NIGHT_SUN.get(animal)
+    if sun:
+        def in_glow(i):
+            return (i % BG_W - sun.x) ** 2 + (i // BG_W - sun.y) ** 2 <= sun.glow ** 2
+
+        elsewhere = set(color for i, color in enumerate(day) if not in_glow(i))
+        around = [out[i] for i, color in enumerate(day) if sky[i] and sun.glow ** 2 < (i % BG_W - sun.x) ** 2 + (i // BG_W - sun.y) ** 2 <= (sun.glow + 3) ** 2]
+        dusk = max(set(around), key=around.count)
+        for i, color in enumerate(day):
+            if in_glow(i) and not sky[i] and not (sun.behind_rock and color in elsewhere):
+                sky[i] = True
+                x, y = i % BG_W, i // BG_W
+                near = (sun.glow - ((x - sun.x) ** 2 + (y - sun.y) ** 2) ** 0.5) / (sun.glow - sun.moon)
+                step = max(0, min(2, round(2 * near + BAYER[y % 4][x % 4])))
+                out[i] = (dusk, mix(dusk, NIGHT_BANDS[-1], 0.5), NIGHT_BANDS[-1])[step]
+        draw_moon(out, sky, sun)
+    if NIGHT_STARS[animal]:
+        scatter_stars(out, sky, NIGHT_STARS[animal], sun, seed)
+    if animal in NIGHT_FIREFLIES:
+        scatter_fireflies(out, day, NIGHT_FIREFLIES[animal], NIGHT_KEEP_CLEAR[animal], seed)
+    return [rgb565(*color) for color in out]
+
+
+def closed_eye(left, top, width):
+    """A thick U, the way Dusty's own shut eyes are drawn."""
+    right = left + width - 1
+    lid = [(left, top), (right, top), (left, top + 1), (left + 1, top + 1), (right - 1, top + 1), (right, top + 1)]
+    lid += [(x, top + 2) for x in range(left + 1, right)]
+    lid += [(x, top + 3) for x in range(left + 2, right - 1)]
+    return lid
+
+
+def sleeping_sprite(animal):
+    recipe = NIGHT_SLEEP[animal]
+    sprite = load_sprite(SPRITE_DIR / ("%s_%s.png" % (animal, recipe.pose)))
+    pixels = list(sprite.pixels)
+    if recipe.eyes:
+        skin = pixels[recipe.skin[1] * SPRITE_W + recipe.skin[0]]
+        for left, top, right, bottom in recipe.eyes:
+            for y in range(top, bottom + 1):
+                for x in range(left, right + 1):
+                    pixels[y * SPRITE_W + x] = skin
+    if recipe.lids:
+        ink = sprite.pixels[recipe.ink[1] * SPRITE_W + recipe.ink[0]]
+        for left, top, width in recipe.lids:
+            for x, y in closed_eye(left, top, width):
+                pixels[y * SPRITE_W + x] = ink
+    if CLEAR in (pixels[i] for i in range(len(pixels)) if sprite.pixels[i] != CLEAR):
+        sys.exit("%s's sleeping frame paints a transparent pixel" % animal)
+    return Sprite(pixels, sprite.opaque, sprite.head), FACING[animal][recipe.pose]
+
+
+def convert_night():
+    path = OUT_DIR / "night_art.h"
+    with path.open("w") as out:
+        out.write("#pragma once\n\n")
+        out.write("// Generated by tools/convert_art.py from art/backgrounds and art/sprites.\n")
+        out.write("// Do not edit this file. Change the PNGs and run the script again.\n")
+        out.write("// Each climber's place at night, graded from its okay background, and the\n")
+        out.write("// frame it sleeps in, a day pose with the eyes shut.\n")
+        out.write("// Words are byte-swapped RGB565, the order a 16-bit M5Canvas keeps.\n")
+        out.write("// Included after anim.h, which defines ArtFrame.\n\n")
+        for seed, animal in enumerate(ANIMALS, 1):
+            prefix = PREFIX[animal]
+            out.write("const uint16_t %s_bg_night[%d] = {\n" % (prefix, BG_W * BG_H))
+            write_words(out, night_background(animal, seed))
+            out.write("};\n\n")
+            sprite, facing = sleeping_sprite(animal)
+            name = "%s_px_sleep_0" % prefix
+            out.write("const uint16_t %s[%d] = {\n" % (name, SPRITE_W * SPRITE_H))
+            write_words(out, sprite.pixels)
+            out.write("};\n\n")
+            out.write("const ArtFrame %s_fr_sleep[] = {\n" % prefix)
+            frame = (name,) + sprite.opaque + sprite.head + ("Facing::" + facing.capitalize(),)
+            out.write("  { %s, %d, %d, %d, %d, %d, %d, %s },\n" % frame)
+            out.write("};\n")
+            out.write("const uint8_t %s_n_sleep = 1;\n\n" % prefix)
+    print("wrote %s (%d bytes)" % (path.relative_to(ROOT), path.stat().st_size))
+
+
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for animal in ANIMALS:
         convert_animal(animal)
     convert_select()
     convert_gear()
+    convert_night()
     from make_ui import main as make_ui
     make_ui()
     from font_to_gfx import main as make_font

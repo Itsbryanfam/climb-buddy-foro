@@ -962,5 +962,179 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+
+  // Presence. The seeds boot at 3:05 PM with nothing logged that day.
+  const uint8_t day = 127;
+  const uint8_t dayDim = 42;
+  std::vector<Scenario> sleep = requiring(kSleep, {
+    {"the-screen-dims-a-minute-after-the-last-touch", kip, {
+      wait(500), expectBacklight(day), wait(59000), expectBacklight(day), wait(1000), expectBacklight(dayDim), expectAsleep(false),
+    }},
+    {"the-screen-sleeps-90-seconds-after-the-last-touch", kip, {
+      wait(500), tap("attempt"), wait(89000), expectAsleep(false), expectBacklight(dayDim), wait(1000), expectAsleep(true), expectBacklight(0),
+    }},
+    {"a-touch-on-a-dimmed-screen-lights-it-and-presses", kip, {
+      wait(61000), expectBacklight(dayDim), tap("send"), wait(300), expectBacklight(day), expectText("+10"), expectText("HAPPY 60"),
+    }},
+    {"the-touch-that-wakes-the-board-presses-nothing", kip, {
+      wait(91000), expectAsleep(true), tap("send"), wait(300), expectAsleep(false), expectBacklight(day), expectNoText("+10"),
+      expectText("HAPPY 50"), expectNvs("dS", 0), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"), expectNvs("dS", 1),
+    }},
+    {"a-hold-that-wakes-the-board-opens-nothing", kip, {
+      wait(91000), hold("scene-right", 900), wait(300), expectAsleep(false), expectNoText("CHOOSE CLIMBER"), expectText("HAPPY 50"),
+    }},
+    {"a-tap-on-the-bezel-that-wakes-the-board-logs-nothing", kip, {
+      wait(91000), tap("bezel.left"), wait(300), expectAsleep(false), expectNoText("+2"), expectNvs("dA", 0),
+    }},
+    {"a-finger-resting-on-the-glass-keeps-the-screen-lit", kip, {
+      wait(500), rest("bezel.left"), wait(100000), expectBacklight(day), expectAsleep(false), lift("bezel.left"),
+      wait(59000), expectBacklight(day), wait(1500), expectBacklight(dayDim),
+    }},
+    {"a-board-that-slept-past-midnight-wakes-on-the-new-day", kip, {
+      wait(500), setRtc(2026, 12, 4, 23, 58), wait(150000), expectAsleep(true), expectNvs("ymd", 20261204),
+      tap("scene-left"), wait(100), expectText("HAPPY 40 DEC 5 12:00 AM Kip"), expectNvs("ymd", 20261205), expectNvs("happy", 40),
+    }},
+  });
+  std::vector<Scenario> noSleep = requiring(!kSleep, {
+    {"without-sleep-the-screen-stays-lit", kip, {
+      wait(120000), expectAsleep(false), expectBacklight(day), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"),
+    }},
+  });
+  // Night runs from 9 PM to 7 AM. A tap on the bezel keeps the screen awake
+  // while a case waits for the hour to turn. The sky is checked in the top
+  // left corner of Kip's place, the darkest blue by day and by night, and
+  // the sleeping climber's Zzz reads as the letter Z.
+  const Seed kipAt2059 = {1, 50, true, 0, 0, {2026, 12, 4, 20, 59}};
+  const Seed kipAt2300 = {1, 50, true, 0, 0, {2026, 12, 4, 23, 0}};
+  const Seed kipAt0659 = {1, 50, true, 0, 0, {2026, 12, 5, 6, 59}};
+  const uint8_t night = 64;
+  const uint8_t nightDim = 21;
+  const Action daySky = expectColorIn(0, 21, 15, 10, 30, 146, 242);
+  const Action nightSky = expectColorIn(0, 21, 15, 10, 10, 12, 34);
+  std::vector<Scenario> nights = requiring(kNight, {
+    {"at-9-pm-the-place-goes-dark-and-the-climber-falls-asleep", kipAt2059, {
+      wait(500), expectBacklight(day), daySky, expectNoText("Z"), wait(30000), tap("bezel.left"), wait(31000),
+      expectBacklight(night), nightSky, expectText("Z"), shot("night"),
+    }},
+    {"at-7-am-the-day-comes-back", kipAt0659, {
+      wait(500), expectBacklight(night), nightSky, expectText("Z"), wait(30000), tap("bezel.left"), wait(31000),
+      expectBacklight(day), daySky, expectNoText("Z"),
+    }},
+    {"a-pet-wakes-the-sleeping-climber-for-a-moment", kipAt2300, {
+      wait(500), expectText("Z"), tap("pet"), wait(150), expectNoText("Z"), wait(1500), expectText("Z"),
+    }},
+    {"a-send-at-night-climbs-and-then-sleeps-again", kipAt2300, {
+      wait(500), tap("send"), wait(300), expectText("+10"), expectNoText("Z"), wait(10000), expectText("Z"), expectNvs("dS", 1),
+    }},
+    {"a-workout-wakes-the-sleeping-climber-and-a-rest-lets-it-sleep-on", kipAt2300, {
+      wait(500), expectText("Z"), tap("log"), wait(300), tap("log.warmup"), wait(300), expectText("+3"), expectNoText("Z"), wait(1500),
+      expectText("Z"), tap("log"), wait(300), tap("log.rest"), wait(300), expectText("+4"), expectText("Z"),
+    }},
+    {"the-clock-sheet-keeps-the-scene-until-the-new-time-is-saved", kip, {
+      wait(500), tap("log"), wait(300), tap("log.clock"), wait(300), tap("clock.ampm+"), wait(300), expectBacklight(day), daySky,
+      tap("clock.save"), wait(800), expectBacklight(night), nightSky,
+    }},
+  });
+  std::vector<Scenario> nightDims = requiring(kNight && kSleep, {
+    {"a-dimmed-night-screen-keeps-a-third-of-the-night-light", kipAt2300, {
+      wait(500), expectBacklight(night), wait(60000), expectBacklight(nightDim),
+    }},
+  });
+  std::vector<Scenario> noNight = requiring(!kNight, {
+    {"without-night-the-evening-keeps-the-day", kipAt2300, {
+      wait(500), expectBacklight(day), daySky, expectNoText("Z"),
+    }},
+  });
+  // The lens of the headlamp, a color no art uses.
+  const Action lens = expectColorIn(0, 20, 320, 180, 255, 236, 150);
+  std::vector<Scenario> headlamp = requiring(kHeadlamp, {
+    {"a-send-at-night-is-climbed-in-a-headlamp", kipAt2300, {
+      wait(500), tap("send"), wait(800), lens, shot("headlamp-send"), wait(500), lens,
+    }},
+    {"an-attempt-at-night-wears-the-headlamp-too", kipAt2300, {
+      wait(500), tap("attempt"), wait(300), lens, shot("headlamp-attempt"),
+    }},
+  });
+  std::vector<Scenario> everyLamp;
+  for (int c = 0; kHeadlamp && c < 4; ++c)
+  {
+    everyLamp.push_back({std::string("every-climber-climbs-at-night-in-a-headlamp-") + kNames[c], {c, 50, true, 0, 0, {2026, 12, 4, 23, 0}}, {
+      wait(500), shot("asleep"), tap("send"), wait(800), lens, shot("send"), wait(12000), tap("attempt"), wait(400), lens, shot("attempt"),
+    }});
+  }
+  // The evening call. Left alone from 6:58 PM, the board dims, sleeps at
+  // 6:59:30, and its timer wakes it at 7 PM. A board that never sleeps calls
+  // within half a second of 7 PM. The mark in the call's bubble is a red no
+  // art uses.
+  const Seed kipAt1858 = {1, 50, true, 0, 0, {2026, 12, 4, 18, 58}};
+  const Action bubble = expectColorIn(0, 20, 320, 180, 232, 56, 64);
+  std::vector<Scenario> calls = requiring(kCalls, {
+    {"a-tap-answers-the-call-and-presses-what-it-lands-on", kipAt1858, {
+      wait(121000), expectTone(true), tap("send"), wait(300), expectText("+10"), expectNvs("dS", 1),
+    }},
+    {"a-climber-with-a-log-today-does-not-call", kipAt1858, {
+      wait(500), tap("attempt"), wait(130000), expectTone(false), expectBuzz(false), expectNvs("lastCall", 0),
+    }},
+    {"a-rest-day-counts-as-a-log-and-brings-no-call", kipAt1858, {
+      wait(500), tap("log"), wait(300), tap("log.rest"), wait(130000), expectTone(false), expectNvs("lastCall", 0),
+    }},
+    {"the-board-calls-once-a-day-even-after-a-restart", kipAt1858, {
+      wait(121000), expectTone(true), wait(30000), reboot(), wait(132500), expectTone(false), expectNvs("lastCall", 20261204),
+      setRtc(2026, 12, 5, 18, 59), wait(70000), expectAsleep(false), expectTone(true), expectNvs("lastCall", 20261205),
+    }},
+    {"no-call-from-9-pm", {1, 50, true, 0, 0, {2026, 12, 4, 21, 30}}, {
+      wait(130000), expectTone(false), expectBuzz(false), expectNvs("lastCall", 0),
+    }},
+    {"a-call-waits-while-a-sheet-is-in-use", {1, 50, true, 0, 0, {2026, 12, 4, 18, 59}}, {
+      wait(500), tap("log"), wait(30000), tap("bezel.left"), wait(40000), expectTone(false), expectText("WARM-UP"),
+      wait(25000), expectTone(true), expectNoText("WARM-UP"), expectBacklight(day), bubble,
+    }},
+    {"the-cave-holds-the-call-until-play", {1, 50, true, 0, 0, {2026, 12, 4, 18, 59}}, join({{wait(500)}, openCave, {
+      expectText("CHOOSE CLIMBER"), wait(60000), expectTone(false), expectText("CHOOSE CLIMBER"),
+      tap("select.back"), wait(800), expectTone(true), bubble, expectNvs("lastCall", 20261204),
+    }})},
+    {"a-board-turned-on-after-7-pm-calls", {1, 50, true, 0, 0, {2026, 12, 4, 20, 30}}, {
+      wait(1500), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204),
+    }},
+  });
+  std::vector<Scenario> callsFromSleep = requiring(kCalls && kSleep, {
+    {"at-7-pm-a-climber-with-nothing-logged-calls", kipAt1858, {
+      wait(500), expectTone(false), expectBuzz(false), wait(119000), expectAsleep(true), wait(1500), expectAsleep(false),
+      expectBacklight(day), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204), shot("call"),
+    }},
+    {"an-unanswered-call-ends-and-the-board-sleeps-again", kipAt1858, {
+      wait(121000), expectTone(true), expectBuzz(true), expectBacklight(day), wait(60000), expectBacklight(dayDim), wait(30500), expectAsleep(true),
+      wait(600000), expectAsleep(true), expectTone(false), expectBuzz(false),
+    }},
+    {"an-answered-call-dims-a-minute-after-the-tap", kipAt1858, {
+      wait(121000), tap("scene-left"), wait(59000), expectBacklight(day), wait(1500), expectBacklight(dayDim),
+    }},
+    {"a-board-asleep-past-9-pm-stays-quiet", {1, 50, true, 0, 0, {2026, 12, 4, 18, 0}}, {
+      wait(100000), expectAsleep(true), setRtc(2026, 12, 4, 21, 5), wait(60000), expectAsleep(true), expectTone(false),
+      expectNvs("lastCall", 0),
+    }},
+  });
+  std::vector<Scenario> callsAwake = requiring(kCalls && !kSleep, {
+    {"without-sleep-the-call-comes-on-the-lit-screen", kipAt1858, {
+      wait(119500), expectTone(false), wait(1500), expectTone(true), expectBuzz(true), expectBacklight(day), bubble,
+      expectNvs("lastCall", 20261204), wait(40000), expectBacklight(day), expectAsleep(false),
+    }},
+  });
+  std::vector<Scenario> noCalls = requiring(!kCalls, {
+    {"without-calls-7-pm-passes-quietly", kipAt1858, {
+      wait(150000), expectTone(false), expectBuzz(false), expectNvs("lastCall", 0),
+    }},
+  });
+  std::vector<Scenario> everyCall;
+  for (int c = 0; kCalls && c < 4; ++c)
+  {
+    everyCall.push_back({std::string("every-climber-calls-at-7-pm-") + kNames[c], {c, 50, true, 0, 0, {2026, 12, 4, 18, 58}}, {
+      wait(121200), bubble, shot("wave"), wait(300), bubble, shot("wave-up"), wait(3000), bubble, shot("stand"),
+    }});
+  }
+  for (const std::vector<Scenario> *more : {&sleep, &noSleep, &nights, &nightDims, &noNight, &headlamp, &everyLamp, &calls, &callsFromSleep, &callsAwake, &noCalls, &everyCall})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }
