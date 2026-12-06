@@ -34,7 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -189,9 +189,10 @@ def main():
     run_id = hashlib.sha1(("%s|%s|%s|%s|%s" % (args.seed, args.a_defs, args.b_defs, args.a_sketch.resolve(),
                                                args.b_sketch.resolve())).encode()).hexdigest()[:8]
 
-    with ThreadPoolExecutor(2) as pool:
-        sims = dict(zip("ab", pool.map(lambda job: build(*job), [
-            (args.a_sketch, "ab-%s-a" % run_id, args.a_defs), (args.b_sketch, "ab-%s-b" % run_id, args.b_defs)])))
+    # build.sh fetches the libraries and builds M5GFX into shared folders the
+    # first time, so two builds at once can trip over each other.
+    sims = {"a": build(args.a_sketch, "ab-%s-a" % run_id, args.a_defs),
+            "b": build(args.b_sketch, "ab-%s-b" % run_id, args.b_defs)}
     scenarios = args.scenarios or listed(sims["a"])
     if not args.scenarios and listed(sims["b"]) != scenarios:
         raise SystemExit("the two builds list different scenarios")
