@@ -957,7 +957,23 @@ std::vector<Scenario> qaCases(void)
       expectText("DAYS TOGETHER 34"), expectNoText("SCRAMBLER"), expectNoText("NEXT:"),
     }})},
   });
-  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps, &statsSheet, &stageOnStats, &noStageOnStats})
+  // Kip one logged day short of SCRAMBLER and tired, so a warm-up levels up
+  // and leaves the climber idling with the tired look 1.2 s later.
+  auto tiredKipAfter = [](int loggedDays, int stage, int energy) {
+    Pet board[kCharacterCount] = {kNewPet, kNewPet, kNewPet, kNewPet};
+    Pet &p = board[petSlot(1)];
+    p.progress.ymd = 20261204;
+    p.growth = {20261101, loggedDays, stage};
+    p.energy.level = energy;
+    return Seed{1, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
+  };
+  std::vector<Scenario> levelUpWithEnergy = requiring(kGrowth && kEnergy, {
+    {"the-gauge-and-the-tired-look-wait-for-the-level-up-banner", tiredKipAfter(2, 0, 30), join({{wait(500)}, openLog, {
+      tap("log.warmup"), wait(1500), expectText("LEVEL UP!"), expectNoText("ENERGY"), expectNoText("REST?"),
+      wait(2000), expectNoText("LEVEL UP!"), expectText("ENERGY 25"),
+    }})},
+  });
+  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps, &statsSheet, &stageOnStats, &noStageOnStats, &levelUpWithEnergy})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
