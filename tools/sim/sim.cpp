@@ -353,6 +353,35 @@ namespace sim
   const char *kNames[] = {"dusty", "kip", "craggy", "momo"};
   const char *kSelectTargets[] = {"select.dusty", "select.kip", "select.craggy", "select.momo"};
 
+  std::vector<uint8_t> bytesOf(const void *data, size_t size)
+  {
+    const uint8_t *bytes = (const uint8_t *)data;
+    return {bytes, bytes + size};
+  }
+
+  std::vector<uint8_t> v2Save(const Pet (&all)[kCharacterCount], const World &w)
+  {
+    Saved blob;
+    memset(&blob, 0, sizeof(blob));
+    blob.version = 2;
+    for (int i = 0; i < kCharacterCount; ++i) { storePet(blob.pets[i], all[i]); }
+    blob.world.lastCallYmd = w.lastCallYmd;
+    return bytesOf(&blob, sizeof(blob));
+  }
+
+  // A climber born on Nov 1, saved on Dec 4 at 3:05 PM.
+  Seed grown(int who, int loggedDays, int stage, const Stats &stats = {}, int energy = kNewPet.energy.level)
+  {
+    Pet board[kCharacterCount];
+    for (Pet &p : board) { p = kNewPet; }
+    Pet &p = board[petSlot(who)];
+    p.progress.ymd = 20261204;
+    p.growth = {20261101, loggedDays, stage};
+    p.stats = stats;
+    p.energy.level = energy;
+    return Seed{who, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
+  }
+
   std::vector<Scenario> scenarios(void)
   {
     std::vector<Scenario> all;
@@ -465,6 +494,27 @@ namespace sim
         tap("sheet.back"), label("log"), wait(500),
       }, true, CLIMB_BUDDY_UI_LOG_TILES});
     }
+    // Grown climbers wear their gear on the scene and in Catch, Kip at full
+    // size and Momo at half. Tired Kip levels up on a warm-up, so the banner
+    // hides the gauge and the tired look, and Momo levels up on a send. The
+    // bench does not time these, and the parity check runs them.
+    all.push_back({"grown-kip", grown(1, 2, 0, {}, 30), {
+      label("idle"), wait(1500),
+      tap("log"), label("log"), wait(500),
+      tap("log.warmup"), label("level-up"), wait(4500), shot("leveled-up"),
+      tap("log"), label("log"), wait(500),
+      tap("log.play"), label("game"), wait(1200),
+      tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(1600), tilt(0, 0, 1000), wait(600), shot("game"),
+      tap("sheet.back"), label("log"), wait(500),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    all.push_back({"grown-momo", grown(3, 2, 0), {
+      label("idle"), wait(1500),
+      tap("send"), label("level-up"), wait(7000), shot("leveled-up"),
+      tap("log"), label("log"), wait(500),
+      tap("log.play"), label("game"), wait(1200),
+      tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(1600), tilt(0, 0, 1000), wait(600), shot("game"),
+      tap("sheet.back"), label("log"), wait(500),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
     // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
     // this second release lands 1 ms after the first attempt ends, before a paint settles it.
     all.push_back({"race-kip", {1, 50, true}, {

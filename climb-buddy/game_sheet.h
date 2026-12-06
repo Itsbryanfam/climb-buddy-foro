@@ -77,6 +77,7 @@ struct GameSheet {
   int spriteY;
   bool flip;
   bool half;
+  const GearArt *gear;
   GameHold holds[kMaxHolds];
   GamePop pops[kCatches];
   int confettiMs;  // into the end's confetti, or -1
@@ -134,10 +135,12 @@ bool gameHalf(int who) {
   return f.opaqueBottom - f.opaqueTop + 1 > kSpriteH / 2;
 }
 
-GameSheet gameSheet(const Game &g, int who, uint32_t now) {
+// gear is what the climber wears on the scene, or nullptr.
+GameSheet gameSheet(const Game &g, int who, uint32_t now, const GearArt *gear) {
   const Character &c = kCharacters[who];
   GameSheet s = {};
   s.on = true;
+  s.gear = gear;
   s.over = g.over;
   s.score = g.score;
   s.best = g.best;
@@ -248,20 +251,24 @@ Rect roundBarChange(int was, int now) {
   return {kRoundBarRect.x + lo, kRoundBarRect.y, hi - lo, kRoundBarRect.h};
 }
 
-// A 2x2 block of the art becomes one pixel, the average of its opaque
-// pixels, when at least two are opaque. The art's words are byte-swapped.
-void blitHalf(M5Canvas &canvas, const ArtFrame &frame, int x, int y, bool flip) {
-  const int w = kSpriteW / 2;
-  uint16_t row[w];
-  for (int oy = frame.opaqueTop / 2; oy <= frame.opaqueBottom / 2; oy++) {
-    const uint16_t *src = frame.pixels + 2 * oy * kSpriteW;
-    for (int ox = 0; ox < w; ox++) {
-      const uint16_t block[4] = {src[2 * ox], src[2 * ox + 1], src[kSpriteW + 2 * ox], src[kSpriteW + 2 * ox + 1]};
+// A 2x2 block of a w x h picture becomes one pixel, the average of its opaque
+// pixels, when at least two are opaque. A block past an odd edge counts the
+// missing pixels as clear. Halved rows top to bottom are drawn, with the
+// halved picture's top left at x, y. A picture wider than a sprite is cut at
+// the sprite's width. Its words are byte-swapped like the art's.
+void blitHalfRows(M5Canvas &canvas, const uint16_t *pixels, int w, int h, int top, int bottom, int x, int y, bool flip) {
+  const int halfW = std::min((w + 1) / 2, kSpriteW / 2);
+  uint16_t row[kSpriteW / 2];
+  for (int oy = top; oy <= bottom; oy++) {
+    for (int ox = 0; ox < halfW; ox++) {
       int n = 0;
       int r = 0;
       int g = 0;
       int b = 0;
-      for (uint16_t word : block) {
+      for (int i = 0; i < 4; i++) {
+        int px = 2 * ox + i % 2;
+        int py = 2 * oy + i / 2;
+        uint16_t word = px < w && py < h ? pixels[py * w + px] : kClear;
         if (word == kClear) {
           continue;
         }
@@ -279,9 +286,44 @@ void blitHalf(M5Canvas &canvas, const ArtFrame &frame, int x, int y, bool flip) 
           out ^= 0x0100;
         }
       }
-      row[flip ? w - 1 - ox : ox] = out;
+      row[flip ? halfW - 1 - ox : ox] = out;
     }
-    canvas.pushImage(x, y + oy, w, 1, row, kClear);
+    canvas.pushImage(x, y + oy, halfW, 1, row, kClear);
+  }
+}
+
+void blitHalf(M5Canvas &canvas, const ArtFrame &frame, int x, int y, bool flip) {
+  blitHalfRows(canvas, frame.pixels, kSpriteW, kSpriteH, frame.opaqueTop / 2, frame.opaqueBottom / 2, x, y, flip);
+}
+
+// The climber wears its gear in the field as on the scene, halved with the
+// climbers that play at half size.
+Rect gameGearRect(const GameSheet &s) {
+  if (!s.on || !s.frame || !s.gear) {
+    return kNoRect;
+  }
+  if (!s.half) {
+    return gearRect({s.frame, s.spriteX, s.spriteY, s.flip}, s.gear);
+  }
+  const ArtFrame &f = *s.frame;
+  const GearArt &g = *s.gear;
+  int w = (g.w + 1) / 2;
+  int left = f.headX / 2 - g.anchorX / 2;
+  if (s.flip) {
+    left = kSpriteW / 2 - left - w;
+  }
+  return {s.spriteX + left, s.spriteY + f.headY / 2 - g.anchorY / 2, w, (g.h + 1) / 2};
+}
+
+void drawGameGear(M5Canvas &canvas, const GameSheet &s) {
+  Rect r = gameGearRect(s);
+  if (rectEmpty(r) || !meetsClip(canvas, r)) {
+    return;
+  }
+  if (s.half) {
+    blitHalfRows(canvas, s.gear->pixels, s.gear->w, s.gear->h, 0, r.h - 1, r.x, r.y, s.flip);
+  } else {
+    drawGear(canvas, {s.frame, s.spriteX, s.spriteY, s.flip}, s.gear);
   }
 }
 
@@ -370,6 +412,7 @@ void drawField(M5Canvas &canvas, const GameSheet &s) {
       blitPicture(canvas, s.frame->pixels, s.spriteX, s.spriteY, kSpriteW, kSpriteH, s.flip);
     }
   }
+  drawGameGear(canvas, s);
   for (const GameHold &h : s.holds) {
     if (h.on && h.y + kHoldSize <= kFieldRect.y + kPadTop) {
       drawHold(canvas, h);
@@ -419,7 +462,8 @@ void drawRound(M5Canvas &canvas, int theme, const GameSheet &sheet) {
 }
 
 bool sameGameClimber(const GameSheet &a, const GameSheet &b) {
-  return a.frame == b.frame && a.spriteX == b.spriteX && a.spriteY == b.spriteY && a.flip == b.flip && a.half == b.half;
+  return a.frame == b.frame && a.spriteX == b.spriteX && a.spriteY == b.spriteY && a.flip == b.flip && a.half == b.half
+      && a.gear == b.gear;
 }
 
 bool sameGameHold(const GameHold &a, const GameHold &b) {
@@ -437,9 +481,10 @@ bool sameGamePop(const GamePop &a, const GamePop &b) {
 }
 
 // The most rects gameDamage adds in one frame: where each thing that moves
-// was and is (the climber, the holds, the pops with their sparks, and the
-// confetti), plus AGAIN, the score, the round's bar, and the hint.
-const int kRoundDamage = 2 * (1 + kMaxHolds + 2 * kCatches + kGameConfetti) + 4;
+// was and is (the climber and its gear, the holds, the pops with their
+// sparks, and the confetti), plus AGAIN, the score, the round's bar, and the
+// hint.
+const int kRoundDamage = 2 * (2 + kMaxHolds + 2 * kCatches + kGameConfetti) + 4;
 
 // A round that starts or ends redraws the sheet. In between, each thing that
 // moves in the field damages where it was and where it is. add takes a Rect.
@@ -470,6 +515,7 @@ void gameDamage(const GameSheet &was, const GameSheet &now, Add add) {
   }
   if (!sameGameClimber(was, now)) {
     moved(gameClimberRect(was), gameClimberRect(now));
+    moved(gameGearRect(was), gameGearRect(now));
   }
   for (int i = 0; i < kMaxHolds; i++) {
     if (!sameGameHold(was.holds[i], now.holds[i])) {

@@ -615,7 +615,7 @@ Scene buildScene(uint32_t now) {
     play.overlay.stats = {held.part == HeldPart::Back, currentStatsBoard()};
   } else if (overlay == kOverlayGame) {
     if (kGame) {
-      play.overlay.game = gameSheet(game, characterIndex, now);
+      play.overlay.game = gameSheet(game, characterIndex, now, play.gear);
     }
     play.overlay.game.backDown = held.part == HeldPart::Back;
     play.overlay.game.againDown = held.part == HeldPart::Again;
