@@ -125,15 +125,9 @@ fuzz after:  200 seeds, 11.80 device-hours, 200 clean
 9 differences
 
 Control: the HEAD sketch with the cave's stage forced to 0 (buildScene's
-
 int stage = 0;), built and run as record runs it, matches 48503d4 exactly:
-
 parity frames/events/taps/segments identical once the new cave-grown rows are
-
 left out, and life two-weeks identical. So every other difference above comes
-
 from the cave dressing a grown pet's climbers: fuzz-5 and fuzz-6 parity runs
-
 and two-weeks days 10 and 13 open the cave with the pet past ROOKIE. Those rows
-
 differ only in hash and changed; pixels, windows, and spi bytes are the same.
