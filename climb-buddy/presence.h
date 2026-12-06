@@ -27,8 +27,9 @@ bool nightHour(int hour) {
 }
 
 // Backlight levels for M5.Display.setBrightness(). 127 is the level M5GFX
-// sets at boot. The night screen glows at half that, and a dimmed screen
-// keeps a third of its light.
+// sets at boot, and the night screen and a dimmed screen take lower levels.
+// On a Core2 M5GFX turns a level into the AXP192's backlight voltage, so the
+// light does not scale with the level.
 const uint8_t kLightDay = 127;
 const uint8_t kLightNight = 64;
 const uint8_t kDimDivisor = 3;
