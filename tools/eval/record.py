@@ -341,7 +341,7 @@ def say(kind, args):
         return "Vibration on" if args[0] != "0" else "Vibration off"
     if kind == "backlight":
         level = int(args[0])
-        return "Screen light off" if level == 0 else "Screen light %d%%" % round(level * 100 / 255)
+        return "Screen light off" if level == 0 else "Screen light %d" % level
     if kind == "sleep":
         timer = int(args[0])
         wakes = []
@@ -392,7 +392,7 @@ class Composer:
         draw.rectangle([0, top, W * SCALE, top + CAPTION_H], fill=(24, 24, 28))
         draw.text((14, top + 10), clock_text(self.run.rtc(t)), font=self.clock, fill=(255, 255, 255))
         asleep = self.run.at(self.run.asleep, t)
-        state = "ASLEEP" if asleep else ("SCREEN OFF" if level == 0 else "LIGHT %d%%" % round(level * 100 / 255))
+        state = "ASLEEP" if asleep else ("SCREEN OFF" if level == 0 else "LIGHT %d" % level)
         width = draw.textlength(state, font=self.small)
         draw.text((W * SCALE - 14 - width, top + 14), state, font=self.small,
                   fill=(150, 170, 255) if asleep else (200, 200, 200))
@@ -433,7 +433,7 @@ class Composer:
         # What happens at the card's end opens the play after it.
         asleep = run.at(run.asleep, end - 1)
         level = run.at(run.levels, end - 1)
-        state = "Board asleep" if asleep else "Screen light off" if level == 0 else "Screen light %d%%" % round(level * 100 / 255)
+        state = "Board asleep" if asleep else "Screen light off" if level == 0 else "Screen light %d" % level
         lines.append((state if ways else state + " the whole time", self.small, (190, 190, 190)))
         y = (H * SCALE + CAPTION_H) // 2 - 60
         for text, face, color in lines:
