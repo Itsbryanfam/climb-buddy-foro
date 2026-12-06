@@ -6,7 +6,6 @@
 // changes happiness or the points a log earns, so logging always pays.
 
 #include "kinds.h"
-#include "switches.h"
 
 struct Energy {
   int level;
@@ -52,18 +51,14 @@ inline void addEnergy(Energy &e, int change) {
 }
 
 inline void logEnergy(Energy &e, LogKind kind) {
-  if (kEnergy) {
-    addEnergy(e, energyChange(kind));
-  }
+  addEnergy(e, energyChange(kind));
 }
 
 // Each day the climber lives through brings some back.
 inline void restOvernight(Energy &e, int days) {
-  if (kEnergy) {
-    addEnergy(e, days * kEnergyPerDay);
-  }
+  addEnergy(e, days * kEnergyPerDay);
 }
 
 inline bool tired(const Energy &e) {
-  return kEnergy && e.level < kEnergyTired;
+  return e.level < kEnergyTired;
 }

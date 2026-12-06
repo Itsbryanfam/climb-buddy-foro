@@ -4,7 +4,7 @@
   python3 tools/sim/qa.py                     build the QA sim and run every case
   python3 tools/sim/qa.py attempt-adds-2 ...  run only these cases
   python3 tools/sim/qa.py --list              print the case names
-  python3 tools/sim/qa.py --defs=-DCLIMB_BUDDY_SHARED_PET   with a feature switch set
+  python3 tools/sim/qa.py --defs=-DCLIMB_BUDDY_TRACE  with the serial trace built in
 
 The cases live in tools/sim/qa_cases.h and drive the real sketch in the host
 simulator, built with full redraw so the labels drawn in a paint are all the
@@ -50,7 +50,7 @@ def main():
     parser.add_argument("cases", nargs="*", help="case names (default: every case)")
     parser.add_argument("--out", help="output folder (replaced); by default one under /tmp per checkout and build, so runs can overlap")
     parser.add_argument("--list", action="store_true", help="print the case names")
-    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_SLEEP")
+    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_TRACE")
     args = parser.parse_args()
 
     sketch = ROOT / "climb-buddy"

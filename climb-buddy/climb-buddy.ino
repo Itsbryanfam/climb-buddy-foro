@@ -17,7 +17,6 @@
 
 #include <M5Unified.h>
 #include <Preferences.h>
-#include "switches.h"
 #include "play.h"
 #include "day.h"
 #include "trace.h"
@@ -578,9 +577,7 @@ Scene buildScene(uint32_t now) {
   // The level-up banner covers the gauge's corner, and a tired climber's
   // bubble can reach it, so both wait for the banner to go.
   if (overlay == kOverlayNone && !play.levelUp.on) {
-    if (kEnergy) {
-      play.energy = {true, pet.energy.level};
-    }
+    play.energy = {true, pet.energy.level};
     if (tired(pet.energy)) {
       stageTired(play, now);
     }
@@ -608,9 +605,7 @@ Scene buildScene(uint32_t now) {
   } else if (overlay == kOverlayStats) {
     play.overlay.stats = {held.part == HeldPart::Back, currentStatsBoard()};
   } else if (overlay == kOverlayGame) {
-    if (kGame) {
-      play.overlay.game = gameSheet(game, characterIndex, now, play.gear);
-    }
+    play.overlay.game = gameSheet(game, characterIndex, now, play.gear);
     play.overlay.game.backDown = held.part == HeldPart::Back;
     play.overlay.game.againDown = held.part == HeldPart::Again;
   }
@@ -640,7 +635,7 @@ void paint(uint32_t now) {
     popStart = {};
   }
   expireLevelUp(now);
-  if (kGame && screen == Screen::Play && overlay == kOverlayGame) {
+  if (screen == Screen::Play && overlay == kOverlayGame) {
     stepGame(game, now, tiltMg());
   }
   // Static: a Damage is 2 KB, and the ESP32 Arduino loop task has an 8 KB stack.
@@ -688,7 +683,7 @@ bool fingerDown() {
 }
 
 bool roundInPlay() {
-  return kGame && screen == Screen::Play && overlay == kOverlayGame && !game.over;
+  return screen == Screen::Play && overlay == kOverlayGame && !game.over;
 }
 
 // The hour the scene shows. While the clock sheet is open its hour is being
@@ -698,7 +693,7 @@ int sceneHour() {
 }
 
 bool nightScene() {
-  return kNight && nightHour(sceneHour());
+  return nightHour(sceneHour());
 }
 
 void sleepAtHome(PlayScene &scene, uint32_t now) {
@@ -757,7 +752,7 @@ void stagePresence(PlayScene &scene, uint32_t now) {
       sleepAtHome(scene, now);
     }
   }
-  if (kHeadlamp && nightHour(sceneHour()) && (gAct == kActTry || gAct == kActClimb)) {
+  if (nightHour(sceneHour()) && (gAct == kActTry || gAct == kActClimb)) {
     scene.lamp = {true};
   }
   if (presence == Presence::Calling) {
@@ -785,9 +780,9 @@ bool callOwed(int today) {
 }
 
 // A sheet touched in the last minute holds the call until it closes. The
-// minute is the dimming's, kept even in a build that never dims.
+// minute is the dimming's.
 bool callDue(uint32_t now) {
-  if (!kCalls || screen != Screen::Play || presence == Presence::Calling) {
+  if (screen != Screen::Play || presence == Presence::Calling) {
     return false;
   }
   if (overlay != kOverlayNone && now - touchedAt < kDimAfterMs) {
@@ -807,7 +802,7 @@ const long kTimerCapS = 3600;
 uint64_t callTimerUs() {
   int today;
   long second;
-  if (!kCalls || screen != Screen::Play || !rtcClock(today, second)) {
+  if (screen != Screen::Play || !rtcClock(today, second)) {
     return M5.Power.sleep_no_timer;
   }
   long left = kCallFrom * 3600L - second;
@@ -941,7 +936,7 @@ bool stepPresence(uint32_t now) {
     endCall(now);
   }
   uint32_t idle = now - touchedAt;
-  presence = kSleep && idle >= kSleepAfterMs ? Presence::Asleep : kSleep && idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
+  presence = idle >= kSleepAfterMs ? Presence::Asleep : idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
   // A due call comes before sleep, and never under a finger or before the
   // release of the press it made.
   if (!touching && ownerId == kNoOwner && (presence == Presence::Asleep || now - callCheckedAt >= kCallCheckMs)) {
@@ -990,7 +985,7 @@ void setup() {
     pickIndex = 0;
   }
   loadPet(pet, world);
-  // The first boot shows no climber yet, so its pet waits for one.
+  // The first boot shows no climber yet, so the pet waits for one.
   if (!clockOk()) {
     needClock = true;
   } else if (chosen) {

@@ -7,7 +7,6 @@
 // structs it uses.
 
 #include "calendar.h"
-#include "switches.h"
 
 // ymd's own Monday, at most six days back.
 inline int mondayOf(int ymd) {
@@ -26,9 +25,6 @@ inline int mondayOf(int ymd) {
 }
 
 inline void statsOnLog(Stats &s, LogKind kind, int got, bool firstToday) {
-  if (!kStats) {
-    return;
-  }
   if (kind == LogKind::Attempt) {
     s.totalAttempts += 1;
   } else if (kind == LogKind::Send) {
@@ -49,9 +45,6 @@ inline void statsOnLog(Stats &s, LogKind kind, int got, bool firstToday) {
 
 // ended is the day that is over, today the one starting.
 inline void statsOnRoll(Stats &s, const Progress &ended, int today) {
-  if (!kStats) {
-    return;
-  }
   bool nextDay = ended.protectedDay && daysBetween(ended.ymd, today) == 1;
   if (!nextDay) {
     s.streak = 0;
@@ -62,8 +55,5 @@ inline void statsOnRoll(Stats &s, const Progress &ended, int today) {
 }
 
 inline void statsOnRelabel(Stats &s, int ymd) {
-  if (!kStats) {
-    return;
-  }
   s.weekStartYmd = mondayOf(ymd);
 }

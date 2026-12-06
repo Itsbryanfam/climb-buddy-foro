@@ -461,10 +461,7 @@ namespace fuzz
     else if (screen == Screen::CaveNote) { all = {caveButtonRect(CaveButton::NoteBack), caveButtonRect(CaveButton::NoteConfirm)}; }
     else if (overlay == kOverlayLog)
     {
-      for (const LogTileFace &face : kLogTiles)
-      {
-        if (logTileShown(face.tile)) { all.push_back(logTileRect(face.tile)); }
-      }
+      for (const LogTileFace &face : kLogTiles) { all.push_back(logTileRect(face.tile)); }
       all.push_back(buttonRect(BarButton::Log));
     }
     else if (overlay == kOverlaySummary) { all.push_back(kPanelRect); }
@@ -656,23 +653,20 @@ namespace fuzz
     m.progress.protectedDay = true;
     m.progress.*c.day += 1;
     m.session.*c.run += 1;
-    if (kEnergy) { m.energy.level = std::clamp(b.energy.level + kEnergyChanges[&c - kCounts], 0, kEnergyFull); }
+    m.energy.level = std::clamp(b.energy.level + kEnergyChanges[&c - kCounts], 0, kEnergyFull);
     bool first = !b.progress.protectedDay;
-    if (kGrowth && first)
+    if (first)
     {
       m.growth.loggedDays += 1;
       m.growth.stage = std::max(b.growth.stage, stageAt(m.growth.loggedDays));
     }
-    if (kStats)
-    {
-      m.stats.totalAttempts += c.day == &Progress::attempts ? 1 : 0;
-      m.stats.totalSends += c.day == &Progress::sends ? 1 : 0;
-      m.stats.totalLogs += 1;
-      m.stats.streak += first ? 1 : 0;
-      m.stats.bestStreak = std::max(b.stats.bestStreak, m.stats.streak);
-      m.stats.weekGain += got;
-      m.stats.bestWeek = std::max(b.stats.bestWeek, m.stats.weekGain);
-    }
+    m.stats.totalAttempts += c.day == &Progress::attempts ? 1 : 0;
+    m.stats.totalSends += c.day == &Progress::sends ? 1 : 0;
+    m.stats.totalLogs += 1;
+    m.stats.streak += first ? 1 : 0;
+    m.stats.bestStreak = std::max(b.stats.bestStreak, m.stats.streak);
+    m.stats.weekGain += got;
+    m.stats.bestWeek = std::max(b.stats.bestWeek, m.stats.weekGain);
     return m;
   }
 
@@ -689,7 +683,7 @@ namespace fuzz
     Pet m = b;
     if (m.growth.bornYmd == 0) { m.growth.bornYmd = day; }
     m.progress.ymd = day;
-    if (kStats) { m.stats.weekStartYmd = weekStart(day); }
+    m.stats.weekStartYmd = weekStart(day);
     return m;
   }
 
@@ -703,13 +697,10 @@ namespace fuzz
     Pet m = b;
     int idle = dayNumber(today) - dayNumber(b.progress.ymd) - (b.progress.protectedDay ? 1 : 0);
     m.happiness = std::max(0, b.happiness - std::max(0, idle) * kDailyDecay);
-    if (kEnergy)
-    {
-      m.energy.level = std::clamp(b.energy.level + (dayNumber(today) - dayNumber(b.progress.ymd)) * kEnergyPerDay, 0, kEnergyFull);
-    }
+    m.energy.level = std::clamp(b.energy.level + (dayNumber(today) - dayNumber(b.progress.ymd)) * kEnergyPerDay, 0, kEnergyFull);
     bool yesterdayLogged = b.progress.protectedDay && dayNumber(today) - dayNumber(b.progress.ymd) == 1;
-    if (kStats && !yesterdayLogged) { m.stats.streak = 0; }
-    if (kStats && weekStart(today) != b.stats.weekStartYmd) { m.stats.weekGain = 0; }
+    if (!yesterdayLogged) { m.stats.streak = 0; }
+    if (weekStart(today) != b.stats.weekStartYmd) { m.stats.weekGain = 0; }
     m.progress = {};
     return relabeled(m, today);
   }
@@ -901,7 +892,7 @@ namespace fuzz
       return str("a level-up to stage %d from %u ms still set at the frame painted at %u ms", gLevelUp.to, gLevelUp.at, paintedAt());
     });
     // Undo takes a level-up back with the stage, and leaving the climber ends it.
-    check("level-up-matches-stage", !gLevelUp.on || (kGrowth && gLevelUp.from < gLevelUp.to && gLevelUp.to == now.growth.stage), [&] {
+    check("level-up-matches-stage", !gLevelUp.on || (gLevelUp.from < gLevelUp.to && gLevelUp.to == now.growth.stage), [&] {
       return str("a level-up from stage %d to %d is set while the climber is at stage %d", gLevelUp.from, gLevelUp.to, now.growth.stage);
     });
 
@@ -1050,7 +1041,7 @@ namespace fuzz
   long secondsToCall(uint32_t ms)
   {
     int today = rtcDay(ms);
-    if (!kCalls || screen != Screen::Play || today == 0 || M5.Rtc.voltLow) { return -1; }
+    if (screen != Screen::Play || today == 0 || M5.Rtc.voltLow) { return -1; }
     long second = rtcSecond(ms);
     bool owed = !loggedOn(pet, today) && world.lastCallYmd != today;
     long from = kCallFrom * 3600L;
@@ -1077,7 +1068,7 @@ namespace fuzz
     int today = rtcDay(startMs);
     long second = rtcSecond(startMs);
     const Pet &was = b.pet;
-    check("call-rule", kCalls && today != 0 && a.world.lastCallYmd == today && callHours((int)(second / 3600)) && !loggedOn(was, today), [&] {
+    check("call-rule", today != 0 && a.world.lastCallYmd == today && callHours((int)(second / 3600)) && !loggedOn(was, today), [&] {
       return str("a call marked day %d at %02ld:%02ld on day %d, from %s", a.world.lastCallYmd, second / 3600, second / 60 % 60, today,
                  describe(was).c_str());
     });
@@ -1113,9 +1104,9 @@ namespace fuzz
     }
 
     uint32_t into = now - watch.calledAt;
-    bool idleOk = presence == Presence::Awake    ? !kSleep || idle < kDimAfterMs + kLateMs
-                  : presence == Presence::Dim    ? kSleep && idle >= kDimAfterMs && idle < kSleepAfterMs + kLateMs
-                  : presence == Presence::Asleep ? kSleep && idle >= kSleepAfterMs
+    bool idleOk = presence == Presence::Awake    ? idle < kDimAfterMs + kLateMs
+                  : presence == Presence::Dim    ? idle >= kDimAfterMs && idle < kSleepAfterMs + kLateMs
+                  : presence == Presence::Asleep ? idle >= kSleepAfterMs
                                                  : into < kCallMs + kLateMs;
     check("presence-follows-idle", idleOk,
           [&] { return str("presence %d after %u ms without a touch or a call (the last call started at %u)", (int)presence, idle, watch.calledAt); });
@@ -1123,7 +1114,7 @@ namespace fuzz
     uint8_t level = M5.Display.panel.brightness;
     bool lightOk = presence == Presence::Asleep
                        ? M5.Display.panel.asleep && level == 0 && light == 0
-                       : !M5.Display.panel.asleep && level == light && (level == lightFor(presence, false) || (kNight && level == lightFor(presence, true)));
+                       : !M5.Display.panel.asleep && level == light && (level == lightFor(presence, false) || level == lightFor(presence, true));
     check("light-follows-presence", lightOk, [&] {
       return str("presence %d with the panel %s at backlight %d, the sketch's light %d", (int)presence, M5.Display.panel.asleep ? "asleep" : "awake", level,
                  light);
@@ -1169,7 +1160,7 @@ namespace fuzz
     {
       check("bubble-while-calling", shown.play.call.on == calling,
             [&] { return str("the call's bubble %s on screen with presence %d", shown.play.call.on ? "shows" : "is gone", (int)presence); });
-      bool lamp = kHeadlamp && nightHour(sceneHour()) && (gAct == kActTry || gAct == kActClimb);
+      bool lamp = nightHour(sceneHour()) && (gAct == kActTry || gAct == kActClimb);
       check("lamp-on-night-climbs", shown.play.lamp.on == lamp, [&] {
         return str("the headlamp %s at hour %d with act %d", shown.play.lamp.on ? "shows" : "is off", sceneHour(), (int)gAct);
       });
@@ -1503,7 +1494,7 @@ namespace fuzz
     return {"what NVS kept at the power cut", readback(), savedCharacter(), rtcDay(millis()) != 0 && !M5.Rtc.voltLow};
   }
 
-  // The first boot shows no climber until one is confirmed, so its pet waits for one.
+  // The first boot shows no climber until one is confirmed, so the pet waits for one.
   void checkBoot(const Boot &b)
   {
     const Pet &loaded = b.loaded.pet;

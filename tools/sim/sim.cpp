@@ -199,8 +199,8 @@ namespace sim
     {"clock.cancel", 91, 170, {26, 150, 130, 40}},
   };
 #elif CLIMB_BUDDY_UI == CLIMB_BUDDY_UI_LOG_TILES
-  // The tool row and the sheet chips move with the feature switches, so these
-  // targets come from the sketch's own boxes.
+  // Each tool tile is as wide as its label, so these targets come from the
+  // sketch's own boxes.
   Target centerOf(const char *name, const ::Rect &r) { return {name, r.x + r.w / 2, r.y + r.h / 2, {r.x, r.y, r.w, r.h}}; }
 
   const Target kTargets[] = {
@@ -1151,7 +1151,6 @@ namespace layout
     }
     for (int sheet : {kOverlayLog, kOverlaySummary, kOverlayClock, kOverlayStats, kOverlayGame})
     {
-      if ((sheet == kOverlayStats && !kStats) || (sheet == kOverlayGame && !kGame)) { continue; }
       overlay = sheet;
       // A finished round shows AGAIN too.
       game.over = sheet == kOverlayGame;
@@ -1211,7 +1210,7 @@ namespace layout
       printf("]");
     }
     printf("], \"samples\": [");
-    for (int stage = 0; stage < (kGrowth ? kStageCount : 1); ++stage)
+    for (int stage = 0; stage < kStageCount; ++stage)
     {
       StatsBoard board = widestStats(stage);
       printf("%s\n    {\"stage\": \"%s\", \"texts\": ", stage ? "," : "", kStages[stage].name);
@@ -1281,20 +1280,17 @@ namespace layout
     printf(", \"texts\": ");
     putTexts(printedBy([](M5Canvas &canvas) { drawChip(canvas, 0, {true, kUndoLineW, false}); }));
 
-    if (kEnergy)
-    {
-      const Bubble bubble = {true, kScreenW / 2, kButtonY / 2, true};
-      printf("},\n  \"energy\": {\"plate\": ");
-      putRect(kEnergyRect);
-      printf(", \"track\": ");
-      putRect(kEnergyTrack);
-      printf(", \"texts\": ");
-      putTexts(printedBy([](M5Canvas &canvas) { drawEnergyGauge(canvas, {true, kEnergyFull}); }));
-      printf(", \"bubble\": ");
-      putRect({bubble.x, bubble.y, kBubbleW, kBubbleH});
-      printf(", \"bubble_texts\": ");
-      putTexts(printedBy([&](M5Canvas &canvas) { drawBubble(canvas, bubble); }));
-    }
+    const Bubble bubble = {true, kScreenW / 2, kButtonY / 2, true};
+    printf("},\n  \"energy\": {\"plate\": ");
+    putRect(kEnergyRect);
+    printf(", \"track\": ");
+    putRect(kEnergyTrack);
+    printf(", \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawEnergyGauge(canvas, {true, kEnergyFull}); }));
+    printf(", \"bubble\": ");
+    putRect({bubble.x, bubble.y, kBubbleW, kBubbleH});
+    printf(", \"bubble_texts\": ");
+    putTexts(printedBy([&](M5Canvas &canvas) { drawBubble(canvas, bubble); }));
 
     printf("},\n  \"summary\": {\"date\": ");
     putRect(summaryDateRect());
@@ -1351,59 +1347,51 @@ namespace layout
     }
 
     printf("\n  ],\n  \"sheets\": [");
-    const char *sheets = "";
-    if (kStats)
-    {
-      printf("\n    {\"title\": \"STATS\", \"back\": ");
-      putRect(backChipRect());
-      printf(", \"content\": ");
-      putRect(statsContentRect());
-      printf(", \"texts\": ");
-      putTexts(printedBy([](M5Canvas &canvas) { drawStats(canvas, 0, {false, widestStats(kGrowth ? 1 : 0)}); }));
-      printf("}");
-      sheets = ",";
-    }
-    if (kGame)
-    {
-      // A round under way with the widest score and the hint up, and two
-      // ended rounds, one with a new best.
-      GameSheet playing = {};
-      playing.on = true;
-      playing.score = 999;
-      playing.hint = true;
-      playing.barW = kFieldW;
-      playing.confettiMs = -1;
-      GameSheet over = playing;
-      over.over = true;
-      over.hint = false;
-      over.best = 999;
-      GameSheet best = over;
-      best.newBest = true;
-      printf("%s\n    {\"title\": \"PLAY\", \"back\": ", sheets);
-      putRect(backChipRect());
-      printf(", \"texts\": ");
-      putTexts(printedBy([](M5Canvas &canvas) { drawGame(canvas, 0, {}); }));
-      printf(", \"game\": {\"playing_texts\": ");
-      putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, playing); }));
-      printf(", \"field\": ");
-      putRect(kFieldRect);
-      printf(", \"bar\": ");
-      putRect(kRoundBarRect);
-      printf(", \"hint\": ");
-      putRect(kHintRect);
-      printf(", \"results\": ");
-      putRect(kResultsRect);
-      printf(", \"again\": ");
-      putRect(againChipRect());
-      printf(", \"over_texts\": ");
-      putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, over); }));
-      printf(", \"best_texts\": ");
-      putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, best); }));
-      printf("}}");
-    }
+    printf("\n    {\"title\": \"STATS\", \"back\": ");
+    putRect(backChipRect());
+    printf(", \"content\": ");
+    putRect(statsContentRect());
+    printf(", \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawStats(canvas, 0, {false, widestStats(1)}); }));
+    printf("}");
+    // A round under way with the widest score and the hint up, and two
+    // ended rounds, one with a new best.
+    GameSheet playing = {};
+    playing.on = true;
+    playing.score = 999;
+    playing.hint = true;
+    playing.barW = kFieldW;
+    playing.confettiMs = -1;
+    GameSheet over = playing;
+    over.over = true;
+    over.hint = false;
+    over.best = 999;
+    GameSheet best = over;
+    best.newBest = true;
+    printf(",\n    {\"title\": \"PLAY\", \"back\": ");
+    putRect(backChipRect());
+    printf(", \"texts\": ");
+    putTexts(printedBy([](M5Canvas &canvas) { drawGame(canvas, 0, {}); }));
+    printf(", \"game\": {\"playing_texts\": ");
+    putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, playing); }));
+    printf(", \"field\": ");
+    putRect(kFieldRect);
+    printf(", \"bar\": ");
+    putRect(kRoundBarRect);
+    printf(", \"hint\": ");
+    putRect(kHintRect);
+    printf(", \"results\": ");
+    putRect(kResultsRect);
+    printf(", \"again\": ");
+    putRect(againChipRect());
+    printf(", \"over_texts\": ");
+    putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, over); }));
+    printf(", \"best_texts\": ");
+    putTexts(printedBy([&](M5Canvas &canvas) { drawGame(canvas, 0, best); }));
+    printf("}}");
 
     printf("\n  ]");
-    if (kStats) { putStats(); }
+    putStats();
     printf(",\n  \"touch\": [");
     bool first = true;
     for (const auto &area : touchAreas())

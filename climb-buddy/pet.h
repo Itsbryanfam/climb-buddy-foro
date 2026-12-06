@@ -8,7 +8,6 @@
 #include "energy.h"
 #include "kinds.h"
 #include "rewards.h"
-#include "switches.h"
 #include "trace.h"
 
 struct Progress {

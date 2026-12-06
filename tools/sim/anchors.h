@@ -22,13 +22,11 @@ namespace anchors
       {"dusty cling_reach_l", dusty_fr_cling_reach_l[0], {30, 16, 13, 6}, Facing::Left},
       {"craggy happy", craggy_fr_happy[0], {34, 25, 13, 6}, Facing::Front},
       {"momo hang_reach_r, a fist above the head", momo_fr_hang_reach_r[0], {36, 14, 13, 6}, Facing::Front},
-#ifndef CLIMB_BUDDY_NO_NIGHT
       // The frames the climbers sleep in at night, in their gear.
       {"dusty asleep", dusty_fr_sleep[0], {39, 22, 13, 6}, Facing::Right},
       {"kip asleep, lying down", kip_fr_sleep[0], {39, 61, 10, 7}, Facing::Right},
       {"craggy asleep", craggy_fr_sleep[0], {32, 26, 13, 6}, Facing::Front},
       {"momo asleep", momo_fr_sleep[0], {37, 25, 13, 6}, Facing::Right},
-#endif
     };
     // Byte-swapped like the art arrays and the canvas.
     const uint16_t ink = 0x1F00;
