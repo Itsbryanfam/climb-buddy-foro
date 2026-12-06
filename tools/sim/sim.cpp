@@ -1103,6 +1103,7 @@ namespace sim
 #include "frames.h"
 #include "facing.h"
 #include "headgear.h"
+#include "notegear.h"
 
 #ifdef SIM_LAYOUT
 // --layout prints no geometry of its own. Every box and position comes from the
@@ -1845,6 +1846,7 @@ int main(int argc, char **argv)
     else if (a == "--check-frames") { return frames::check(); }
     else if (a == "--check-facing") { return facing::check(); }
     else if (a == "--check-headgear") { return headgear::check(); }
+    else if (a == "--check-note-gear") { return notegear::check(); }
 #ifdef SIM_LAYOUT
     else if (a == "--layout")
     {
