@@ -1136,6 +1136,17 @@ std::vector<Scenario> qaCases(void)
       wait(500), rest("bezel.left"), wait(100000), expectAsleep(false), expectBacklight(dayDim),
       tap("send"), wait(300), expectBacklight(day), expectText("+10"), expectNvs("dS", 1), lift("bezel.left"),
     }},
+    // A finger that lands before the one that woke the board is up, or has
+    // rested on the bezel half a second, is part of the touch that woke it.
+    {"a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests", kip, {
+      wait(91000), expectAsleep(true), rest("bezel.left"), wait(200), tap("send"), wait(300), expectAsleep(false),
+      expectNoText("+10"), expectNvs("dS", 0), tap("send"), wait(300), expectText("+10"), expectNvs("dS", 1), lift("bezel.left"),
+    }},
+    {"a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts", kip, {
+      wait(91000), expectAsleep(true), rest("scene-left"), wait(200), tap("send"), wait(1000), expectAsleep(false),
+      expectNoText("+10"), expectNvs("dS", 0), lift("scene-left"), wait(300), tap("send"), wait(300), expectText("+10"),
+      expectNvs("dS", 1), expectNoText("CHOOSE CLIMBER"),
+    }},
   });
   for (const std::vector<Scenario> *more : {&touchesAroundSleep, &tapsBesideAThumb})
   {
