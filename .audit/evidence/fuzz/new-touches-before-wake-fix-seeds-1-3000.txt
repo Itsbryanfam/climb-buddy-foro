@@ -1,0 +1,12 @@
+python3 tools/sim/fuzz.py --seeds 1-3000, with the new thumb and brief-tap steps, before the wake-touch fix
+
+3000 seeds, 258.70 device-hours, 2983 clean
+exercised: attempts 9186, boots-needing-the-clock 1169, boots-that-relabel 989, boots-that-roll 1193, calls-answered 923, calls-from-sleep 458, calls-unanswered 584, calls-under-a-resting-thumb 131, calls-while-awake 1090, cancels-while-the-clock-is-required 1260, clock-relabels 1070, cuts 2882, cuts-after-0-writes 1037, cuts-after-1-writes 847, cuts-after-10-writes 21, cuts-after-11-writes 13, cuts-after-12-writes 6, cuts-after-2-writes 555, cuts-after-3-writes 88, cuts-after-4-writes 73, cuts-after-5-writes 75, cuts-after-6-writes 46, cuts-after-7-writes 43, cuts-after-8-writes 49, cuts-after-9-writes 29, cuts-armed 5031, cuts-in-boot 25, cuts-mid-clock-save 8, cuts-mid-clock-save-behind-the-rtc 36, cuts-mid-loop 200, dims 3394, endurances 785, gains-held-at-100 645, level-ups 1188, logs-that-roll 288, maxes 6441, night-climbs 2564, reboots 2882, relabels 1123, rests 779, rollovers 4587, rounds-played 104, rtc-jumps 9966, rtc-jumps-back 1732, sends 9294, sleeps 2673, starts-foreign-v1-blob-over-old-keys 339, starts-foreign-v2-blob-over-old-keys 355, starts-nothing 578, starts-old-keys 323, starts-v1-blob 371, starts-v1-blob-over-old-keys 364, starts-v2 338, starts-v2-over-old-keys 315, streaks-ended 2115, summary-closes 756, taps-beside-a-resting-thumb 3474, taps-of-1-to-5-ms 5249, taps-of-1-to-5-ms-while-asleep 497, thumb-rests 2702, thumb-rests-past-the-dim-time 221, thumb-rests-past-the-sleep-time 797, tilts 57476, tilts-held-in-the-game 257, trainings 806, undos 2609, views-cave 13036, views-clock 1155, views-game 749, views-log 10292, views-note 11874, views-play 15216, views-stats 756, views-summary 979, wake-touches 2359, wakes 2165, warm-ups 785, weeks-turned 1748
+
+wake-touch-presses-nothing: 17 seeds (218 261 435 472 631 733 1419 1447 1525 1930 2165 2234 ...)
+  fuzz-218 violates wake-touch-presses-nothing at step 100 (touch 97 213 134), 611130 ms: the touch that woke the board owns the touch and holds part 1, and the session went from 14 to 14 logs
+
+real	4m7.964s
+user	30m27.327s
+sys	0m7.248s
+DONE
