@@ -719,12 +719,13 @@ bool callOwed(int today) {
   return !logged && world.lastCallYmd != today;
 }
 
-// A sheet in use holds the call until it closes or the screen dims.
-bool callDue() {
+// A sheet touched in the last minute holds the call until it closes. The
+// minute is the dimming's, kept even in a build that never dims.
+bool callDue(uint32_t now) {
   if (!kCalls || screen != Screen::Play || presence == Presence::Calling) {
     return false;
   }
-  if (overlay != kOverlayNone && presence == Presence::Awake) {
+  if (overlay != kOverlayNone && now - touchedAt < kDimAfterMs) {
     return false;
   }
   int today;
@@ -861,7 +862,7 @@ bool stepPresence(uint32_t now) {
       wakeScreen(now);
       return false;
     }
-    if (callDue()) {
+    if (callDue(now)) {
       startCall(now);
       return false;
     }
@@ -880,7 +881,7 @@ bool stepPresence(uint32_t now) {
   // release of the press it made.
   if (!touching && ownerId == kNoOwner && (presence == Presence::Asleep || now - callCheckedAt >= kCallCheckMs)) {
     callCheckedAt = now;
-    if (callDue()) {
+    if (callDue(now)) {
       startCall(now);
       return true;
     }

@@ -1025,7 +1025,7 @@ namespace fuzz
       });
     }
 
-    bool mayCall = !finger && (presence == Presence::Awake || presence == Presence::Dim) && (overlay == kOverlayNone || presence == Presence::Dim) &&
+    bool mayCall = !finger && (presence == Presence::Awake || presence == Presence::Dim) && (overlay == kOverlayNone || idle >= kDimAfterMs) &&
                    secondsToCall(now) == 0;
     if (!mayCall) { watch.owed = false; }
     else if (!watch.owed)
