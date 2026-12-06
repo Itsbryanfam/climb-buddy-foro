@@ -72,7 +72,7 @@ namespace sim
   bool nvsCut = false;
   bool cutAfterClockWrite = false;
   void (*nvsWrote)(void) = nullptr;
-  esp_sleep_wakeup_cause_t wakeCause = ESP_SLEEP_WAKEUP_UNDEFINED;
+  uint32_t wakeCauses = 1u << ESP_SLEEP_WAKEUP_UNDEFINED;
   std::map<std::string, Namespace> &nvs(void)
   {
     static std::map<std::string, Namespace> store;
@@ -266,7 +266,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, WaitForSleepTimer, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -353,6 +353,9 @@ namespace sim
   // the backlight's I2C write and the sleep-in command take time, and the
   // second can turn in it; a loop here takes no time between the two.
   Action rtcTurnsAtSleepIn(void) { return {Op::RtcTurnsAtSleepIn, 0, nullptr}; }
+  // Waits for the sleeping board's timer to run out, so the next action comes
+  // in that ms, before the board wakes.
+  Action waitForSleepTimer(void) { return {Op::WaitForSleepTimer, 0, nullptr}; }
   // The board tips. It leans x, y and z in thousandths of g, as M5.Imu.lean
   // takes them: x below 0 toward its left edge, y below 0 toward its top,
   // and 0, 0, 1000 lying face up, 0, 0, -1000 face down.
@@ -901,21 +904,25 @@ namespace sim
       sleepLeftMs = us == Power::sleep_no_timer ? kNoTimer : (us * 1000000 / (uint64_t)(1000000 + timerPpm) + 999) / 1000;
       asleep = true;
       event("sleep", "%lld %d", sleepLeftMs == kNoTimer ? -1ll : (long long)sleepLeftMs, touchWakeup ? 1 : 0);
-      const char *woke = nullptr;
-      while (!woke)
+      bool touch = false, timer = false;
+      for (;;)
       {
-        if (touchWakeup && fingerDown()) { woke = "touch"; }
-        else if (sleepLeftMs == 0) { woke = "timer"; }
-        else if (uint64_t ms = room(sleepLeftMs))
+        touch = touchWakeup && fingerDown();
+        timer = sleepLeftMs == 0;
+        if (touch || timer) { break; }
+        if (uint64_t ms = room(sleepLeftMs))
         {
           idle(ms);
           if (sleepLeftMs != kNoTimer) { sleepLeftMs -= ms; }
+          // The script acts in the ms its wait ends before the board reads
+          // what woke it, so a finger landing as the timer runs out wakes it too.
+          if (turns.ask == Ask::Until && askMet()) { handBack(); }
         }
         else { handBack(); }
       }
       asleep = false;
-      wakeCause = strcmp(woke, "touch") == 0 ? ESP_SLEEP_WAKEUP_EXT0 : ESP_SLEEP_WAKEUP_TIMER;
-      event("wake", "%s", woke);
+      wakeCauses = (touch ? 1u << ESP_SLEEP_WAKEUP_EXT0 : 0) | (timer ? 1u << ESP_SLEEP_WAKEUP_TIMER : 0);
+      event("wake", "%s", touch && timer ? "touch timer" : touch ? "touch" : "timer");
       watchPaint();
       CALLGRIND_TOGGLE_COLLECT;
     }
@@ -1733,6 +1740,16 @@ namespace qa
     rec.idle(a.ms);
   }
 
+  void waitForSleepTimer(sim::Recorder &rec)
+  {
+    if (!rec.asleep || rec.sleepLeftMs == sim::Recorder::kNoTimer)
+    {
+      fprintf(stderr, "waitForSleepTimer at %u ms: the board is not asleep on a timer\n", sim::clockMs);
+      exit(2);
+    }
+    rec.run((uint32_t)rec.sleepLeftMs);
+  }
+
   void setRtc(sim::Recorder &rec, const Action &a)
   {
     time_t was = M5.Rtc.now();
@@ -1975,6 +1992,7 @@ int main(int argc, char **argv)
     case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
     case Op::StallBeforeLastNote: qa::stallBeforeLastNote(rec, s); break;
     case Op::RtcTurnsAtSleepIn: sim::turnRtcAtSleepIn = true; break;
+    case Op::WaitForSleepTimer: qa::waitForSleepTimer(rec); break;
     case Op::Store:
     {
       std::vector<uint8_t> bytes(s.n[1]);

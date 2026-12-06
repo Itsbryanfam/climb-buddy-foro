@@ -1119,6 +1119,12 @@ std::vector<Scenario> qaCases(void)
       wait(91000), expectAsleep(true), hold("send", 2), wait(300), expectAsleep(false), expectBacklight(day), expectNoText("+10"),
       expectNvs("dS", 0), tap("send"), wait(300), expectText("+10"), expectNvs("dS", 1),
     }},
+    // The tap lands in the ms the hour-long sleep timer runs out, so the touch
+    // and the timer end the same sleep.
+    {"a-2-ms-tap-as-the-sleep-timer-runs-out-wakes-the-board", kip, {
+      wait(91000), expectAsleep(true), waitForSleepTimer(), hold("send", 2), wait(300), expectAsleep(false), expectBacklight(day),
+      expectNoText("+10"), expectNvs("dS", 0),
+    }},
   };
   std::vector<Scenario> tapsBesideAThumb = inEitherSlotOrder({
     {"a-tap-beside-a-resting-thumb-presses-on-the-dimmed-screen", kip, {
