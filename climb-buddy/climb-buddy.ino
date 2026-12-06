@@ -908,6 +908,9 @@ void sleepNow() {
   M5.Display.sleep();
   light = 0;
   M5.Power.lightSleep(callTimerUs(), true);
+  // M5.update() skips the touch chip within TOUCH_MIN_UPDATE_MSEC of its last
+  // read, which came before the sleep, and would miss the touch that woke it.
+  delay(m5::Touch_Class::TOUCH_MIN_UPDATE_MSEC + 1);
 }
 
 // Every change of presence happens here. Returns false when the touch woke

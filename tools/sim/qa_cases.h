@@ -853,6 +853,11 @@ std::vector<Scenario> qaCases(void)
       wait(91000), expectAsleep(true), tap("send"), wait(300), expectAsleep(false), expectBacklight(day), expectNoText("+10"),
       expectText("HAPPY 50"), expectNvs("dS", 0), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"), expectNvs("dS", 1),
     }},
+    // The board sleeps at 90,000 ms and the tap lands 1 ms later, inside the
+    // touch driver's 4 ms between chip reads.
+    {"a-touch-a-moment-after-the-board-sleeps-wakes-it", kip, {
+      wait(90001), expectAsleep(true), tap("send"), wait(300), expectAsleep(false), expectBacklight(day), expectNoText("+10"),
+    }},
     {"a-hold-that-wakes-the-board-opens-nothing", kip, {
       wait(91000), hold("scene-right", 900), wait(300), expectAsleep(false), expectNoText("CHOOSE CLIMBER"), expectText("HAPPY 50"),
     }},
