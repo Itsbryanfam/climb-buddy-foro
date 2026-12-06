@@ -1,0 +1,309 @@
+This round against 48503d4, every difference explained by commit
+
+python3 .audit/evidence/tamagotchi-clean-equivalence.py record --out /tmp/eq-48503d4 --ref 48503d4
+python3 .audit/evidence/tamagotchi-clean-equivalence.py record --out /tmp/eq-new          (worktree at 2b88ab1)
+python3 .audit/evidence/tamagotchi-clean-equivalence.py compare /tmp/eq-48503d4 /tmp/eq-new
+
+The same record ran with --ref at each commit of the round, and compare ran
+on each neighbouring pair. What each commit changed:
+
+32554f8  the three merged branches
+  acceptance +13 cases, all pass.
+  parity cave-grown is new (a48b14c). life two-weeks frames differ from day-10 on,
+  where the cave and the note show stage gear (540b25e). parity fuzz-3, fuzz-4 and
+  fuzz-6 sleep for other times (6752318 draws a sleep timer drift per seed, 0 before).
+  parity fuzz-4, fuzz-5 and fuzz-6 frames follow those sleeps, and fuzz-5's cave
+  shows gear. Fuzz 1-200 tallies: maxes 427 -> 426, sends 640 -> 639 (inferred:
+  the gear's paint time moves later steps, as 7d643d8 shows below).
+abccc7b  acceptance the-gear-clears-the-notes-frame is new and FAILS. Nothing else.
+7d643d8  the-gear-clears-the-notes-frame passes. layout .note[0..3].climber y 36 -> 39.
+  Frames of the note (select-info) differ in parity first-boot, preview-dusty,
+  preview-kip, preview-craggy, preview-momo, cave-grown, fuzz-1 to fuzz-8, bench
+  first-boot and life two-weeks, with the same pixel counts. Fuzz 1-200: maxes
+  426 -> 424, sends 639 -> 638. Per seed, 26 of 200 seeds end 1 ms apart, because the
+  note's paint takes another time and a later step starts up to 10 ms apart. In
+  seed 166 that moved a reboot, an aimed tap then resolved to 117,146 in place of
+  96,150, and the seed logged one send fewer.
+07a4635  acceptance a-2-ms-tap-as-the-sleep-timer-runs-out-wakes-the-board is new and
+  FAILS. The sim's wake change moves no recording.
+f1afb86  that case passes. Nothing else.
+6359073  acceptance a-sleep-timer-5-percent-fast-... is new and passes,
+  a-sleep-timer-5-percent-slow-... is new and FAILS. Nothing else.
+e71d94a  the 5% slow case passes. Sleeps toward the call stop a sixteenth short:
+  parity fuzz-4 sleep 359489 -> 347605 ms, life lazy-day sleep 290000 -> 281000 ms and
+  one more timer wake before 7 PM (2 more events, 4 fewer frames, and the 8 PM tap's
+  response 3 -> 7 ms, as the loop's phase moved), life two-weeks 6 PM sleeps
+  3487000 -> 3374000 ms. Fuzz 1-200 tallies the same.
+822023b  fuzz drift drawn within 5%: parity fuzz-3, fuzz-4, fuzz-6 sleep for other times,
+  and fuzz-4 and fuzz-6 frames follow. Fuzz 1-200: logs-that-roll 18 -> 17,
+  relabels 71 -> 72.
+35ea9a7  thumb and brief-tap steps: parity fuzz-1, 2, 4, 5, 6, 7, 8 run other steps
+  (fuzz-3 drew none). Fuzz 1-200: 11.80 -> 16.02 device-hours, 59 tallies differ, 7
+  of them new: calls-under-a-resting-thumb 5, taps-beside-a-resting-thumb 243,
+  taps-of-1-to-5-ms 377, taps-of-1-to-5-ms-while-asleep 48, thumb-rests 184,
+  thumb-rests-past-the-dim-time 18, thumb-rests-past-the-sleep-time 49.
+32b7558  4 new acceptance cases, all FAIL. Nothing else.
+e5fbd00  the 4 pass. Fuzz 1-200 the same: the 17 seeds it fixed are all above 200.
+4aabb79, 2b88ab1  evidence and a comment. Identical to e5fbd00.
+
+The whole compare, 48503d4 against 2b88ab1:
+
+base: 48503d4
+new:  worktree
+
+acceptance: 225 cases before (225 pass), 246 after (246 pass)
+  a-2-ms-tap-as-the-sleep-timer-runs-out-wakes-the-board: absent -> PASS
+  a-2-ms-tap-wakes-the-board-and-presses-nothing: absent -> PASS
+  a-first-boots-cave-shows-no-gear-until-a-climber-is-chosen: absent -> PASS
+  a-resting-thumb-does-not-hold-the-call: absent -> PASS
+  a-resting-thumb-lets-the-screen-dim-and-the-board-sleeps-once-it-lifts: absent -> PASS
+  a-rookie-pets-cave-shows-no-gear-until-it-grows: absent -> PASS
+  a-sleep-timer-3-percent-fast-still-wakes-the-board-each-hour: absent -> PASS
+  a-sleep-timer-3-percent-fast-still-wakes-the-board-for-the-7-pm-call: absent -> PASS
+  a-sleep-timer-3-percent-slow-still-wakes-the-board-each-hour: absent -> PASS
+  a-sleep-timer-3-percent-slow-still-wakes-the-board-for-the-7-pm-call: absent -> PASS
+  a-sleep-timer-5-percent-fast-still-wakes-the-board-for-the-7-pm-call: absent -> PASS
+  a-sleep-timer-5-percent-slow-still-wakes-the-board-for-the-7-pm-call: absent -> PASS
+  a-tap-beside-a-resting-thumb-presses-on-the-dimmed-screen: absent -> PASS
+  a-tap-beside-a-resting-thumb-presses-on-the-dimmed-screen-newer-finger-first: absent -> PASS
+  a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts: absent -> PASS
+  a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts-newer-finger-first: absent -> PASS
+  a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests: absent -> PASS
+  a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests-newer-finger-first: absent -> PASS
+  the-cave-dresses-each-climber-in-its-own-gear-for-the-pets-stage: absent -> PASS
+  the-gear-clears-the-notes-frame: absent -> PASS
+  the-gear-sits-on-the-head-in-both-cave-poses: absent -> PASS
+
+simulator recordings:
+  parity (--fixed-step --all)  frames.csv    DIFFERS: 31344 rows before, 47690 after
+    row 9: first-boot,select-info,2591,76800,1,153611,30722.2,76106,fc961c193b1a5ff7 -> first-boot,select-info,2591,76800,1,153611,30722.2,76106,50e276f4d9339d47
+    row 10: first-boot,select-info,2954,37440,3,74913,14982.6,2412,326874633269827b -> first-boot,select-info,2954,36960,3,73953,14790.6,2412,357a7538358de577
+    row 11: first-boot,select-info,3383,37440,3,74913,14982.6,2412,fc961c193b1a5ff7 -> first-boot,select-info,3383,36960,3,73953,14790.6,2412,50e276f4d9339d47
+    row 12: first-boot,select-info,3812,37440,3,74913,14982.6,2412,326874633269827b -> first-boot,select-info,3812,36960,3,73953,14790.6,2412,357a7538358de577
+    row 13: first-boot,select-info,4091,2496,1,5003,1000.6,1267,39366659b897a40b -> first-boot,select-info,4091,2496,1,5003,1000.6,1267,6e32c19934b6b937
+    row 5998: preview-dusty,select-info,24226,76800,1,153611,30722.2,75940,4ad06f3d77e9602a -> preview-dusty,select-info,24226,76800,1,153611,30722.2,75940,b6234d1a90d989fe
+    row 5999: preview-dusty,select-info,24391,37440,3,74913,14982.6,2637,d39bd575980dbfc1 -> preview-dusty,select-info,24391,36960,3,73953,14790.6,2637,0adfd5f9477e7885
+    row 6000: preview-dusty,select-info,24787,37440,3,74913,14982.6,2637,4ad06f3d77e9602a -> preview-dusty,select-info,24787,36960,3,73953,14790.6,2637,b6234d1a90d989fe
+    row 6001: preview-dusty,select-info,25216,37440,3,74913,14982.6,2637,d39bd575980dbfc1 -> preview-dusty,select-info,25216,36960,3,73953,14790.6,2637,0adfd5f9477e7885
+    row 6616: preview-kip,select-info,24226,76800,1,153611,30722.2,76077,4e5660c2660e2fed -> preview-kip,select-info,24226,76800,1,153611,30722.2,76077,1bedf2596ddedbd9
+    row 6617: preview-kip,select-info,24391,37440,3,74913,14982.6,2412,fd7b472baa8506f9 -> preview-kip,select-info,24391,36960,3,73953,14790.6,2412,43643ea9de2faaa1
+    row 6618: preview-kip,select-info,24787,37440,3,74913,14982.6,2412,4e5660c2660e2fed -> preview-kip,select-info,24787,36960,3,73953,14790.6,2412,1bedf2596ddedbd9
+    row 6619: preview-kip,select-info,25216,37440,3,74913,14982.6,2412,fd7b472baa8506f9 -> preview-kip,select-info,25216,36960,3,73953,14790.6,2412,43643ea9de2faaa1
+    row 7159: preview-craggy,select-info,24226,76800,1,153611,30722.2,75872,ece31a92769d5f62 -> preview-craggy,select-info,24226,76800,1,153611,30722.2,75872,31156ec839da77c2
+    row 7160: preview-craggy,select-info,24391,37440,3,74913,14982.6,2577,810791ab4765a733 -> preview-craggy,select-info,24391,36960,3,73953,14790.6,2577,b93a744e5c6382b7
+    row 7161: preview-craggy,select-info,24787,37440,3,74913,14982.6,2577,ece31a92769d5f62 -> preview-craggy,select-info,24787,36960,3,73953,14790.6,2577,31156ec839da77c2
+    row 7162: preview-craggy,select-info,25216,37440,3,74913,14982.6,2577,810791ab4765a733 -> preview-craggy,select-info,25216,36960,3,73953,14790.6,2577,b93a744e5c6382b7
+    row 7627: preview-momo,select-info,24226,76800,1,153611,30722.2,75857,90a982a1252491b3 -> preview-momo,select-info,24226,76800,1,153611,30722.2,75857,30fc0ec33cabbc1b
+    row 7628: preview-momo,select-info,24391,37440,3,74913,14982.6,3027,713eba2cd859f391 -> preview-momo,select-info,24391,36960,3,73953,14790.6,3027,c985860cbe7ece79
+    row 7629: preview-momo,select-info,24787,37440,3,74913,14982.6,3027,90a982a1252491b3 -> preview-momo,select-info,24787,36960,3,73953,14790.6,3027,30fc0ec33cabbc1b
+  parity (--fixed-step --all)  events.csv    DIFFERS: 1446 rows before, 1603 after
+    row 431: race-kip,12,clock,946684800 1796396700 -> cave-grown,15,clock,946684800 1796396700
+    row 432: race-kip,12,backlight,127 -> cave-grown,15,backlight,127
+    row 433: race-kip,12,boot,1796396700 -> cave-grown,15,boot,1796396700
+    row 434: race-kip,1515,touch,52 220 0 -> cave-grown,1018,touch,260 110 0
+    row 435: race-kip,1605,release,52 220 0 -> cave-grown,1718,release,260 110 0
+    row 436: race-kip,5891,touch,52 220 0 -> cave-grown,3218,touch,40 150 0
+    row 437: race-kip,5981,release,52 220 0 -> cave-grown,3308,release,40 150 0
+    row 438: race-kip,6981,end,1796396706 -> cave-grown,4308,touch,96 193 0
+    row 439: fuzz-1,0,clock,946684800 1796396700 -> cave-grown,4398,release,96 193 0
+    row 440: fuzz-1,36,backlight,127 -> cave-grown,4898,touch,120 150 0
+    row 441: fuzz-1,36,boot,1796396700 -> cave-grown,4988,release,120 150 0
+    row 442: fuzz-1,5057,touch,190 132 0 -> cave-grown,5988,touch,96 193 0
+    row 443: fuzz-1,5416,release,190 132 0 -> cave-grown,6078,release,96 193 0
+    row 444: fuzz-1,5442,touch,194 216 0 -> cave-grown,6578,touch,200 150 0
+    row 445: fuzz-1,7210,release,194 216 0 -> cave-grown,6668,release,200 150 0
+    row 446: fuzz-1,7213,touch,131 195 0 -> cave-grown,7668,touch,96 193 0
+    row 447: fuzz-1,7262,release,131 195 0 -> cave-grown,7758,release,96 193 0
+    row 448: fuzz-1,7503,touch,49 207 0 -> cave-grown,8258,touch,280 150 0
+    row 449: fuzz-1,7633,release,49 207 0 -> cave-grown,8348,release,280 150 0
+    row 450: fuzz-1,7801,touch,96 123 0 -> cave-grown,9348,touch,224 193 0
+  parity (--fixed-step --all)  taps.csv      DIFFERS: 145 rows before, 153 after
+    row 144: race-kip,attempt,1515,1 -> cave-grown,select.dusty,3218,1
+    row 145: race-kip,attempt,5891,5 -> cave-grown,info.back,4308,1
+    row 146: (none) -> cave-grown,select.kip,4898,1
+    row 147: (none) -> cave-grown,info.back,5988,1
+    row 148: (none) -> cave-grown,select.craggy,6578,1
+    row 149: (none) -> cave-grown,info.back,7668,1
+    row 150: (none) -> cave-grown,select.momo,8258,1
+    row 151: (none) -> cave-grown,info.confirm,9348,1
+    row 152: (none) -> race-kip,attempt,1515,1
+    row 153: (none) -> race-kip,attempt,5891,5
+  parity (--fixed-step --all)  segments.csv  DIFFERS: 1332 rows before, 1386 after
+    row 217: race-kip,boot,0,15 -> cave-grown,boot,0,18
+    row 218: race-kip,idle,15,1605 -> cave-grown,idle,18,1718
+    row 219: race-kip,attempt,1605,5981 -> cave-grown,select,1718,3308
+    row 220: race-kip,second-attempt,5981,6981 -> cave-grown,select-info,3308,4398
+    row 221: fuzz-1,boot,0,39 -> cave-grown,select,4398,4988
+    row 222: fuzz-1,step-0,39,5027 -> cave-grown,select-info,4988,6078
+    row 223: fuzz-1,step-2,5027,5057 -> cave-grown,select,6078,6668
+    row 224: fuzz-1,step-4,5057,5416 -> cave-grown,select-info,6668,7758
+    row 225: fuzz-1,step-6,5416,5442 -> cave-grown,select,7758,8348
+    row 226: fuzz-1,step-7,5442,7210 -> cave-grown,select-info,8348,9438
+    row 227: fuzz-1,step-8,7210,7213 -> cave-grown,idle,9438,10438
+    row 228: fuzz-1,step-10,7213,7262 -> race-kip,boot,0,15
+    row 229: fuzz-1,step-11,7262,7503 -> race-kip,idle,15,1605
+    row 230: fuzz-1,step-12,7503,7633 -> race-kip,attempt,1605,5981
+    row 231: fuzz-1,step-13,7633,7801 -> race-kip,second-attempt,5981,6981
+    row 232: fuzz-1,step-14,7801,8092 -> fuzz-1,boot,0,39
+    row 233: fuzz-1,step-15,8092,8367 -> fuzz-1,step-0,39,5027
+    row 234: fuzz-1,step-16,8367,8617 -> fuzz-1,step-2,5027,5057
+    row 235: fuzz-1,step-17,8617,8679 -> fuzz-1,step-4,5057,5416
+    row 236: fuzz-1,step-18,8679,9134 -> fuzz-1,step-6,5416,5442
+  bench                        frames.csv    DIFFERS: 9254 rows before, 9254 after
+    row 9: first-boot,select-info,2686,76800,1,153611,30722.2,76106,fc961c193b1a5ff7 -> first-boot,select-info,2686,76800,1,153611,30722.2,76106,50e276f4d9339d47
+    row 10: first-boot,select-info,2967,37440,3,74913,14982.6,2412,326874633269827b -> first-boot,select-info,2967,36960,3,73953,14790.6,2412,357a7538358de577
+    row 11: first-boot,select-info,3396,37440,3,74913,14982.6,2412,fc961c193b1a5ff7 -> first-boot,select-info,3396,36960,3,73953,14790.6,2412,50e276f4d9339d47
+    row 12: first-boot,select-info,3825,37440,3,74913,14982.6,2412,326874633269827b -> first-boot,select-info,3825,36960,3,73953,14790.6,2412,357a7538358de577
+    row 13: first-boot,select-info,4158,2496,1,5003,1000.6,1267,39366659b897a40b -> first-boot,select-info,4158,2496,1,5003,1000.6,1267,6e32c19934b6b937
+    row 14: first-boot,select-info,4237,37440,3,74913,14982.6,2412,c57110ad3bc4f9b7 -> first-boot,select-info,4237,36960,3,73953,14790.6,2412,632a17b8770a7187
+  bench                        events.csv    identical, 203 rows
+  bench                        taps.csv      identical, 71 rows
+  bench                        segments.csv  identical, 109 rows
+  life climbing-day            frames.csv    identical, 8804 rows
+  life climbing-day            events.csv    identical, 113 rows
+  life climbing-day            taps.csv      identical, 16 rows
+  life climbing-day            segments.csv  identical, 7 rows
+  life lazy-day                frames.csv    DIFFERS: 7555 rows before, 7551 after
+    row 5848: lazy-day,evening,672002,76800,1,153611,30722.2,892,08ebf20d3584c090 -> lazy-day,evening,672007,76800,1,153611,30722.2,892,08ebf20d3584c090
+    row 5849: lazy-day,evening,672268,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,672273,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5850: lazy-day,evening,672565,2214,1,4439,887.8,736,08ebf20d3584c090 -> lazy-day,evening,672570,2214,1,4439,887.8,736,08ebf20d3584c090
+    row 5851: lazy-day,evening,672895,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,672900,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5852: lazy-day,evening,673192,2214,1,4439,887.8,736,08ebf20d3584c090 -> lazy-day,evening,673197,2214,1,4439,887.8,736,08ebf20d3584c090
+    row 5853: lazy-day,evening,673489,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,673494,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5854: lazy-day,evening,673786,2214,1,4439,887.8,736,08ebf20d3584c090 -> lazy-day,evening,673791,2214,1,4439,887.8,736,08ebf20d3584c090
+    row 5855: lazy-day,evening,674083,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,674088,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5856: lazy-day,evening,674380,2160,1,4331,866.2,721,1270e60bd8832a82 -> lazy-day,evening,674385,2160,1,4331,866.2,721,1270e60bd8832a82
+    row 5857: lazy-day,evening,677977,700,1,1411,282.2,214,08ebf20d3584c090 -> lazy-day,evening,677982,700,1,1411,282.2,214,08ebf20d3584c090
+    row 5858: lazy-day,evening,678274,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,678279,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5859: lazy-day,evening,678571,2214,1,4439,887.8,736,08ebf20d3584c090 -> lazy-day,evening,678576,2214,1,4439,887.8,736,08ebf20d3584c090
+    row 5860: lazy-day,evening,678868,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,678873,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5861: lazy-day,evening,679165,2214,1,4439,887.8,736,08ebf20d3584c090 -> lazy-day,evening,679170,2214,1,4439,887.8,736,08ebf20d3584c090
+    row 5862: lazy-day,evening,679495,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,679500,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5863: lazy-day,evening,679792,2214,1,4439,887.8,736,08ebf20d3584c090 -> lazy-day,evening,679797,2214,1,4439,887.8,736,08ebf20d3584c090
+    row 5864: lazy-day,evening,680089,2214,1,4439,887.8,736,f6e89a4b4d718044 -> lazy-day,evening,680094,2214,1,4439,887.8,736,f6e89a4b4d718044
+    row 5865: lazy-day,evening,680386,2160,1,4331,866.2,721,1270e60bd8832a82 -> lazy-day,evening,680391,2160,1,4331,866.2,721,1270e60bd8832a82
+    row 5866: lazy-day,evening,681112,2,1,15,3.0,1,144ad44ace1f87f8 -> lazy-day,evening,681117,2,1,15,3.0,1,144ad44ace1f87f8
+    row 5867: lazy-day,evening,681145,4,1,19,3.8,1,d76c213fe4be5d42 -> lazy-day,evening,681150,4,1,19,3.8,1,d76c213fe4be5d42
+  life lazy-day                events.csv    DIFFERS: 74 rows before, 76 after
+    row 39: lazy-day,371952,sleep,290000 1 -> lazy-day,371952,sleep,281000 1
+    row 40: lazy-day,661952,wake,timer -> lazy-day,652952,wake,timer
+    row 41: lazy-day,661957,sleep,10000 1 -> lazy-day,652957,sleep,17000 1
+    row 42: lazy-day,671957,wake,timer -> lazy-day,669957,wake,timer
+    row 43: lazy-day,671965,volume,144 -> lazy-day,669962,sleep,2000 1
+    row 44: lazy-day,671965,speaker,1 -> lazy-day,671962,wake,timer
+    row 45: lazy-day,671965,tone,784 110 0 144 -> lazy-day,671970,volume,144
+    row 46: lazy-day,671965,vibration,180 -> lazy-day,671970,speaker,1
+    row 47: lazy-day,671965,display-sleep,0 -> lazy-day,671970,tone,784 110 0 144
+    row 48: lazy-day,671970,backlight,127 -> lazy-day,671970,vibration,180
+    row 49: lazy-day,672092,tone,1047 110 0 144 -> lazy-day,671970,display-sleep,0
+    row 50: lazy-day,672182,vibration,0 -> lazy-day,671975,backlight,127
+    row 51: lazy-day,672222,tone,1319 110 0 144 -> lazy-day,672097,tone,1047 110 0 144
+    row 52: lazy-day,672342,vibration,180 -> lazy-day,672187,vibration,0
+    row 53: lazy-day,672352,tone,1568 110 0 144 -> lazy-day,672227,tone,1319 110 0 144
+    row 54: lazy-day,672522,tone,1319 90 0 144 -> lazy-day,672347,vibration,180
+    row 55: lazy-day,672562,vibration,0 -> lazy-day,672357,tone,1568 110 0 144
+    row 56: lazy-day,672632,tone,1568 260 0 144 -> lazy-day,672527,tone,1319 90 0 144
+    row 57: lazy-day,673062,speaker,0 -> lazy-day,672567,vibration,0
+    row 58: lazy-day,673062,volume,64 -> lazy-day,672637,tone,1568 260 0 144
+  life lazy-day                taps.csv      DIFFERS: 3 rows before, 3 after
+    row 2: lazy-day,log,4273137,3 -> lazy-day,log,4273137,7
+    row 3: lazy-day,pet,4276817,4 -> lazy-day,pet,4276817,3
+  life lazy-day                segments.csv  identical, 5 rows
+  life two-weeks               frames.csv    DIFFERS: 25883 rows before, 25883 after
+    row 19146: two-weeks,day-10,1002405,76800,1,153611,30722.2,76800,94f9ab25be681f7d -> two-weeks,day-10,1002405,76800,1,153611,30722.2,76800,6197a319a37d6d6b
+    row 19147: two-weeks,day-10,1002649,26240,4,52524,10504.8,6790,a8ded921c049d16b -> two-weeks,day-10,1002649,26240,4,52524,10504.8,7224,cd99493418f19c61
+    row 19148: two-weeks,day-10,1003078,26240,4,52524,10504.8,6790,94f9ab25be681f7d -> two-weeks,day-10,1003078,26240,4,52524,10504.8,7224,6197a319a37d6d6b
+    row 19149: two-weeks,day-10,1003275,1610,1,3231,646.2,746,cbc5f2aaafabd059 -> two-weeks,day-10,1003275,1610,1,3231,646.2,746,d4528a392cd7b537
+    row 19150: two-weeks,day-10,1003395,76800,1,153611,30722.2,75940,4ad06f3d77e9602a -> two-weeks,day-10,1003395,76800,1,153611,30722.2,75940,8a4f9e12a94e4686
+    row 19151: two-weeks,day-10,1003478,37440,3,74913,14982.6,2637,d39bd575980dbfc1 -> two-weeks,day-10,1003478,36960,3,73953,14790.6,2760,ec8fc11593e860e9
+    row 19152: two-weeks,day-10,1003907,37440,3,74913,14982.6,2637,4ad06f3d77e9602a -> two-weeks,day-10,1003907,36960,3,73953,14790.6,2760,8a4f9e12a94e4686
+    row 19153: two-weeks,day-10,1004336,37440,3,74913,14982.6,2637,d39bd575980dbfc1 -> two-weeks,day-10,1004336,36960,3,73953,14790.6,2760,ec8fc11593e860e9
+    row 19154: two-weeks,day-10,1004369,2496,1,5003,1000.6,1267,e774262d41da5e81 -> two-weeks,day-10,1004369,2496,1,5003,1000.6,1267,e480cdf2b78e5429
+    row 23220: two-weeks,day-13,1258658,76800,1,153611,30722.2,76800,94f9ab25be681f7d -> two-weeks,day-13,1258658,76800,1,153611,30722.2,76800,6197a319a37d6d6b
+    row 23221: two-weeks,day-13,1258836,26240,4,52524,10504.8,6790,a8ded921c049d16b -> two-weeks,day-13,1258836,26240,4,52524,10504.8,7224,cd99493418f19c61
+    row 23222: two-weeks,day-13,1259265,26240,4,52524,10504.8,6790,94f9ab25be681f7d -> two-weeks,day-13,1259265,26240,4,52524,10504.8,7224,6197a319a37d6d6b
+    row 23223: two-weeks,day-13,1259527,1610,1,3231,646.2,764,89c66f58870c46e9 -> two-weeks,day-13,1259527,1610,1,3231,646.2,764,0fe1b01e5063a157
+    row 23224: two-weeks,day-13,1259647,76800,1,153611,30722.2,76077,4e5660c2660e2fed -> two-weeks,day-13,1259647,76800,1,153611,30722.2,76077,c22e537822040b2d
+    row 23225: two-weeks,day-13,1259697,37440,3,74913,14982.6,2412,fd7b472baa8506f9 -> two-weeks,day-13,1259697,36960,3,73953,14790.6,2699,f888bc59f6812ff5
+    row 23226: two-weeks,day-13,1260093,37440,3,74913,14982.6,2412,4e5660c2660e2fed -> two-weeks,day-13,1260093,36960,3,73953,14790.6,2699,c22e537822040b2d
+    row 23227: two-weeks,day-13,1260522,37440,3,74913,14982.6,2412,fd7b472baa8506f9 -> two-weeks,day-13,1260522,36960,3,73953,14790.6,2699,f888bc59f6812ff5
+    row 23228: two-weeks,day-13,1260620,2496,1,5003,1000.6,1267,b11838ca690971b9 -> two-weeks,day-13,1260620,2496,1,5003,1000.6,1267,3079262111424865
+  life two-weeks               events.csv    DIFFERS: 247 rows before, 247 after
+    row 15: two-weeks,124265,sleep,3487000 1 -> two-weeks,124265,sleep,3374000 1
+    row 36: two-weeks,249915,sleep,3487000 1 -> two-weeks,249915,sleep,3374000 1
+    row 55: two-weeks,374785,sleep,3487000 1 -> two-weeks,374785,sleep,3374000 1
+    row 72: two-weeks,468437,sleep,3397000 1 -> two-weeks,468437,sleep,3287000 1
+    row 126: two-weeks,873690,sleep,3487000 1 -> two-weeks,873690,sleep,3374000 1
+    row 152: two-weeks,1000810,sleep,3487000 1 -> two-weeks,1000810,sleep,3374000 1
+    row 177: two-weeks,1127840,sleep,3487000 1 -> two-weeks,1127840,sleep,3374000 1
+  life two-weeks               taps.csv      identical, 21 rows
+  life two-weeks               segments.csv  identical, 13 rows
+  layout (sim --layout)        layout.json   DIFFERS: 4 of 1567 values
+    .note[0].climber[1]: 36 -> 39
+    .note[1].climber[1]: 36 -> 39
+    .note[2].climber[1]: 36 -> 39
+    .note[3].climber[1]: 36 -> 39
+
+fuzz before: 200 seeds, 11.80 device-hours, 200 clean
+fuzz after:  200 seeds, 16.02 device-hours, 200 clean
+  attempts: 637 -> 641
+  boots-needing-the-clock: 81 -> 82
+  boots-that-relabel: 58 -> 57
+  boots-that-roll: 82 -> 81
+  calls-answered: 60 -> 73
+  calls-unanswered: 29 -> 32
+  calls-under-a-resting-thumb: absent -> 5
+  calls-while-awake: 60 -> 78
+  cancels-while-the-clock-is-required: 72 -> 82
+  clock-relabels: 80 -> 81
+  cuts: 197 -> 199
+  cuts-after-0-writes: 74 -> 73
+  cuts-after-1-writes: 61 -> 62
+  cuts-after-10-writes: 2 -> 1
+  cuts-after-2-writes: 36 -> 38
+  cuts-after-3-writes: 6 -> 7
+  cuts-after-5-writes: 3 -> 2
+  cuts-after-6-writes: 2 -> 4
+  cuts-after-7-writes: 3 -> 2
+  cuts-mid-loop: 14 -> 17
+  dims: 130 -> 214
+  endurances: 58 -> 63
+  gains-held-at-100: 42 -> 39
+  level-ups: 79 -> 83
+  logs-that-roll: 18 -> 15
+  maxes: 427 -> 439
+  night-climbs: 176 -> 180
+  reboots: 197 -> 199
+  relabels: 71 -> 70
+  rests: 44 -> 52
+  rollovers: 292 -> 313
+  rounds-played: 5 -> 9
+  rtc-jumps: 631 -> 656
+  sends: 640 -> 631
+  sleeps: 105 -> 167
+  streaks-ended: 147 -> 159
+  summary-closes: 50 -> 55
+  taps-beside-a-resting-thumb: absent -> 243
+  taps-of-1-to-5-ms: absent -> 377
+  taps-of-1-to-5-ms-while-asleep: absent -> 48
+  thumb-rests: absent -> 184
+  thumb-rests-past-the-dim-time: absent -> 18
+  thumb-rests-past-the-sleep-time: absent -> 49
+  tilts: 3875 -> 3872
+  tilts-held-in-the-game: 17 -> 20
+  trainings: 48 -> 55
+  undos: 190 -> 189
+  views-cave: 979 -> 972
+  views-clock: 81 -> 80
+  views-game: 50 -> 48
+  views-log: 660 -> 675
+  views-note: 887 -> 884
+  views-play: 1028 -> 1031
+  views-stats: 43 -> 48
+  views-summary: 65 -> 69
+  wake-touches: 71 -> 148
+  wakes: 71 -> 132
+  warm-ups: 49 -> 45
+  weeks-turned: 119 -> 122
+
+91 differences
