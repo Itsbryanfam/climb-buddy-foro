@@ -1592,6 +1592,8 @@ struct CaveScene {
   bool hop;
   bool canReturn;
   CaveButton down;
+  // The pet's, whose gear every climber wears here.
+  int stage;
 };
 
 struct PlayScene {
@@ -1753,13 +1755,43 @@ const char *kSelectKinds[4] = {"THE GECKO", "THE GOAT", "THE BOULDER", "THE MONK
 const uint16_t kKindInk = rgb565(200, 190, 170);
 const uint16_t kConfirmInk = rgb565(170, 230, 160);
 
-const uint16_t *selectPixels(int index, bool hop) {
+// A climber on the cave. Kip stands there in art of its own, twice the size
+// of its play frames, so it wears its gear there at twice its size too.
+struct CaveClimber {
+  Actor actor;
+  bool doubled;
+};
+
+CaveClimber caveClimber(int index, const Rect &at, bool hop) {
   if (index == 1) {
-    return hop ? select_kip_hop : select_kip_happy;
+    return {{&select_kip_fr[hop ? 1 : 0], at.x, at.y, false}, true};
   }
   const Character &who = kCharacters[index];
   const ArtClip &clip = hop ? who.happyHop : who.happy;
-  return clip.frames[0].pixels;
+  return {{&clip.frames[0], at.x, at.y, false}, false};
+}
+
+// Doubled gear keeps its anchor pixel on the head and grows from there.
+Rect caveGearRect(const CaveClimber &climber, const GearArt *gear) {
+  Rect r = gearRect(climber.actor, gear);
+  if (!climber.doubled || rectEmpty(r)) {
+    return r;
+  }
+  return {r.x - gear->anchorX, r.y - gear->anchorY, 2 * r.w, 2 * r.h};
+}
+
+void drawCaveClimber(M5Canvas &canvas, int index, const Rect &at, bool hop, int stage) {
+  CaveClimber climber = caveClimber(index, at, hop);
+  blitSprite(canvas, climber.actor.frame->pixels, at.x, at.y, false);
+  const GearArt *gear = gearFor(index, stage);
+  if (!climber.doubled) {
+    drawGear(canvas, climber.actor, gear);
+    return;
+  }
+  Rect r = caveGearRect(climber, gear);
+  if (!rectEmpty(r) && meetsClip(canvas, r)) {
+    drawGearIcon(canvas, *gear, r, false, 0);
+  }
 }
 
 // Draw one blurb line, splitting it if it is wider than maxW. Returns the next y.
@@ -1863,11 +1895,11 @@ Rect caveButtonRect(CaveButton button) {
 
 const Rect kNoteRect = {30, 28, 259, 185};
 
-void drawSelectInfo(M5Canvas &canvas, int index, bool hop, CaveButton down) {
+void drawSelectInfo(M5Canvas &canvas, const CaveScene &cave) {
   const Rect &note = kNoteRect;
+  int index = cave.pick;
   drawLimeBox(canvas, note.x, note.y, note.w, note.h, limestone_fill);
-  Rect at = infoClimberRect(hop);
-  blitSprite(canvas, selectPixels(index, hop), at.x, at.y, false);
+  drawCaveClimber(canvas, index, infoClimberRect(cave.hop), cave.hop, cave.stage);
   int innerX = note.x + kLimeSlice;
   int innerW = note.w - 2 * kLimeSlice;
   int center = note.x + note.w / 2;
@@ -1875,8 +1907,8 @@ void drawSelectInfo(M5Canvas &canvas, int index, bool hop, CaveButton down) {
   drawCenteredText(canvas, innerX, 138, innerW, kCapPx, kSelectKinds[index], 1, kKindInk);
   int textY = drawFitLine(canvas, center, 154, innerW - 6, kSelectBlurbs[index][0], kPaper);
   drawFitLine(canvas, center, textY, innerW - 6, kSelectBlurbs[index][1], kPaper);
-  drawLimeButton(canvas, caveButtonRect(CaveButton::NoteBack), limestone_fill, "BACK", kPaper, down == CaveButton::NoteBack);
-  drawLimeButton(canvas, caveButtonRect(CaveButton::NoteConfirm), limestone_confirm, "CONFIRM", kConfirmInk, down == CaveButton::NoteConfirm);
+  drawLimeButton(canvas, caveButtonRect(CaveButton::NoteBack), limestone_fill, "BACK", kPaper, cave.down == CaveButton::NoteBack);
+  drawLimeButton(canvas, caveButtonRect(CaveButton::NoteConfirm), limestone_confirm, "CONFIRM", kConfirmInk, cave.down == CaveButton::NoteConfirm);
 }
 
 void drawSelect(M5Canvas &canvas, const CaveScene &cave, bool note) {
@@ -1886,8 +1918,7 @@ void drawSelect(M5Canvas &canvas, const CaveScene &cave, bool note) {
     int x = kSelectXs[i];
     canvas.fillRectAlpha(x - 16, kSelectFeet - 4, 32, 4, 100, shade);
     canvas.fillRectAlpha(x - 10, kSelectFeet - 6, 20, 3, 70, shade);
-    Rect at = caveClimberRect(i, cave.hop);
-    blitSprite(canvas, selectPixels(i, cave.hop), at.x, at.y, false);
+    drawCaveClimber(canvas, i, caveClimberRect(i, cave.hop), cave.hop, cave.stage);
     drawLimeButton(canvas, caveButtonRect(plateOf(i)), limestone_fill, kSelectNames[i], kPaper, cave.down == plateOf(i));
   }
   drawLimeBox(canvas, kSelectTitleX, kSelectTitleY, kSelectTitleW, kSelectTitleH, limestone_fill);
@@ -1897,7 +1928,7 @@ void drawSelect(M5Canvas &canvas, const CaveScene &cave, bool note) {
   }
   if (note) {
     canvas.fillRectAlpha(0, 0, kScreenW, kScreenH, 130, rgb565(0, 0, 0));
-    drawSelectInfo(canvas, cave.pick, cave.hop, cave.down);
+    drawSelectInfo(canvas, cave);
   }
 }
 
@@ -2150,19 +2181,25 @@ void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
   }
 }
 
+// A climber on the cave and its gear, which can reach past its frame.
+void addCaveClimber(Damage &damage, int index, const Rect &at, bool hop, int stage) {
+  addDamage(damage, at);
+  addDamage(damage, caveGearRect(caveClimber(index, at, hop), gearFor(index, stage)));
+}
+
 void addCaveDamage(Damage &damage, const CaveScene &was, const CaveScene &now, bool note) {
-  if (was.pick != now.pick || was.canReturn != now.canReturn) {
+  if (was.pick != now.pick || was.canReturn != now.canReturn || was.stage != now.stage) {
     addDamage(damage, kWholeScreen);
     return;
   }
   if (was.hop != now.hop) {
     for (int i = 0; i < 4; i++) {
-      addDamage(damage, caveClimberRect(i, was.hop));
-      addDamage(damage, caveClimberRect(i, now.hop));
+      addCaveClimber(damage, i, caveClimberRect(i, was.hop), was.hop, now.stage);
+      addCaveClimber(damage, i, caveClimberRect(i, now.hop), now.hop, now.stage);
     }
     if (note) {
-      addDamage(damage, infoClimberRect(was.hop));
-      addDamage(damage, infoClimberRect(now.hop));
+      addCaveClimber(damage, now.pick, infoClimberRect(was.hop), was.hop, now.stage);
+      addCaveClimber(damage, now.pick, infoClimberRect(now.hop), now.hop, now.stage);
     }
   }
   if (was.down != now.down) {

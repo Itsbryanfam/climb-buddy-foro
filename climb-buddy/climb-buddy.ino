@@ -572,7 +572,9 @@ Scene buildScene(uint32_t now) {
   Scene scene = {};
   scene.screen = screen;
   if (screen != Screen::Play) {
-    scene.cave = {pickIndex, ((now / 420) % 2) == 1, selectCanReturn, held.part == HeldPart::Cave ? held.cave : CaveButton::None};
+    // The first boot's cave comes before any climber, so before the pet.
+    int stage = selectCanReturn ? pet.growth.stage : 0;
+    scene.cave = {pickIndex, ((now / 420) % 2) == 1, selectCanReturn, held.part == HeldPart::Cave ? held.cave : CaveButton::None, stage};
     return scene;
   }
   PlayScene &play = scene.play;
