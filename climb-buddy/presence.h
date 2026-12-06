@@ -253,8 +253,10 @@ const Note kCallTune[] = {
 };
 const int kCallNotes = sizeof(kCallTune) / sizeof(kCallTune[0]);
 // The speaker's amplifier stays on until Speaker.end(), so the tune ends it
-// once its last note has sounded.
-const uint32_t kTuneMs = 980;
+// once its last note has been heard. That note ends 930 ms in, M5Unified's
+// speaker plays about 43 ms behind its queue (8 DMA buffers of 256 samples at
+// 48 kHz), and a paint can hold up the loop that starts the note.
+const uint32_t kTuneMs = 1100;
 const uint8_t kCallVolume = 144;
 
 // Two short pulses of the vibration motor.

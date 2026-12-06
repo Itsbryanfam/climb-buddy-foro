@@ -299,18 +299,26 @@ namespace sim
     uint32_t until[kChannels] = {};
     bool endless[kChannels] = {};
     uint32_t tones = 0;
+    // M5Unified mixes tones into 8 DMA buffers of 256 samples at 48 kHz, so a
+    // tone is heard about 43 ms after it is queued, and end() turns the
+    // amplifier off on whatever still waits in those buffers.
+    static constexpr uint32_t kHeardLagMs = 43;
+    uint32_t heardUntil = 0;
+    uint32_t cuts = 0;
 
     bool begin(void)
     {
       if (!running)
       {
         running = true;
+        heardUntil = clockMs;
         event("speaker", "1");
       }
       return true;
     }
     void end(void)
     {
+      if (running && (int32_t)(heardUntil - clockMs) > 0) { cuts += 1; }
       stop();
       if (running)
       {
@@ -360,6 +368,8 @@ namespace sim
       if (stop_current_sound) { stop((uint8_t)channel); }
       endless[channel] = duration == UINT32_MAX;
       until[channel] = millis() + (endless[channel] ? 0 : duration);
+      uint32_t heard = clockMs + kHeardLagMs + (endless[channel] ? 0 : duration);
+      if (!endless[channel] && (int32_t)(heard - heardUntil) > 0) { heardUntil = heard; }
       // The loudness the amplifier gets: master volume times channel volume, out of 255.
       int loudness = volume * channelVolume[channel] / 255;
       tones += loudness > 0 ? 1 : 0;
