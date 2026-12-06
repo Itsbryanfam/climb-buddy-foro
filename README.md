@@ -3,7 +3,7 @@ Fun interactable game-like program meant to keep climbers accountable. M5Stack C
 
 A tiny climbing pet for the M5Stack Core2. Pick one of four climbers. Each one lives in a painted place, at the size the art was drawn (nothing is scaled up). Log attempts, sends, and the work around them. Happiness goes up, the mood changes, and a send makes that climber climb to a higher spot and cheer.
 
-The pictures are stored in the sketch, so no SD card is needed. Each climber keeps their own happiness number, today's counts, and session counts. All of them, and the climber you picked, are saved on the board.
+The pictures are stored in the sketch, so no SD card is needed. All four climbers share one pet, so switching climbers keeps its happiness number, today's counts, and session counts. The pet and the climber you picked are saved on the board.
 
 ![The four places](sprites/previews/scenes.png)
 
@@ -62,9 +62,9 @@ Each line starts with `cb`, then the milliseconds since boot, then a word that n
 - `touch down` has the finger's `x` and `y`, and `on`, the control under it. `touch up` has `on`, the control that the lift acts on, and `ms`, how long the finger was down. `none` means no control: the finger slid off, or landed on an empty spot (`log:none`, `clock:none`, and `cave:none` on the sheets and the cave).
 - `drawn` follows each touch. `us` is the time from the start of the loop that read the touch to the end of the next paint.
 - `log` names what you logged, with the `points` it earned and `happy` after. `undo` has `happy` after. `pet` has no fields.
-- `day` comes when the clock reaches a later date than the shown climber's saved day: at boot, while the board runs, or just before a log. It has the old date `from`, the new date `to`, the days that cost happiness `decay_days`, and `happy` after. Switching to a climber whose saved day has ended prints one with `decay_days=0`. Saving the clock moves the day without a `day` line.
+- `day` comes when the clock reaches a later date than the pet's saved day: at boot, while the board runs, or just before a log. It has the old date `from`, the new date `to`, the days that cost happiness `decay_days`, and `happy` after. Saving the clock moves the day without a `day` line.
 - `clock` has the time you saved.
-- `nvs` follows every save to flash. `keys` is how many saved values changed. Every climber's happiness, day, and session are saved together as one value. `us` is the time spent writing.
+- `nvs` follows every save to flash. `keys` is how many saved values changed. The pet and the day of the last evening call are saved together as one value. `us` is the time spent writing.
 
 `stack_free` includes the stack that the trace's own printing uses, so the loop has a little more room with the trace off. `drawn` ends when the last pixel leaves the board. It does not include the time the touch chip takes to notice the finger, or the time the panel takes to show the new pixels.
 
@@ -72,13 +72,13 @@ To see the trace in the simulator, run `python3 tools/sim/bench.py --defs=-DCLIM
 
 ## How to use this version
 
-The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the play screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber goes straight back to play, without asking for the time again.
+The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the play screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again.
 
-Each climber is their own pet, with their own happiness, today's counts, and session counts. Only the climber on screen lives through the days. The others are paused. Switching back to one never costs happiness for the days they were away, and if their saved day has ended, today starts with nothing logged. A climber you pick for the first time starts at 50.
+All four climbers share one pet. Switching climbers keeps its happiness, energy, today's counts, session counts, stage, and record, and the new climber wears its own gear for the stage. A new pet starts at 50.
 
 The top bar says **HAPPY**, then a meter and the number (0 to 100). The meter is blue when the climber is sad, amber when okay, and red when happy. The climber's name is on the right.
 
-Each climber also has energy, from 0 to 100, starting at 100. The **ENERGY** gauge at the top left of the scene shows it, green from 60, yellow below 60, and orange below 35, and it hides while a sheet is open or a level-up banner shows. Climbing and training spend it: a warm-up 5, an attempt 10, a send 20, training 25, and endurance 30. A logged rest brings back 60, and each new day brings back 10. It stays between 0 and 100. Energy never lowers happiness or the points a log earns, so logging always pays, even at 0. Below 35 the climber is tired. It idles calmly instead of pacing, with no hearts, a drop of sweat slides down beside its head, and for 3 seconds out of every 5 a bubble asks **REST?**. Asleep at night or calling at 7 pm it does neither. Undo gives back the energy with the log. A paused climber's energy waits with the rest of their pet, so the days they were away bring none back. Setting the clock brings none back either, since today's progress just moves to the date you save. The numbers live in `energy.h`.
+The pet also has energy, from 0 to 100, starting at 100. The **ENERGY** gauge at the top left of the scene shows it, green from 60, yellow below 60, and orange below 35, and it hides while a sheet is open or a level-up banner shows. Climbing and training spend it: a warm-up 5, an attempt 10, a send 20, training 25, and endurance 30. A logged rest brings back 60, and each new day brings back 10. It stays between 0 and 100. Energy never lowers happiness or the points a log earns, so logging always pays, even at 0. Below 35 the climber is tired. It idles calmly instead of pacing, with no hearts, a drop of sweat slides down beside its head, and for 3 seconds out of every 5 a bubble asks **REST?**. Asleep at night or calling at 7 pm it does neither. Undo gives back the energy with the log. Setting the clock brings none back, since today's progress just moves to the date you save. The numbers live in `energy.h`.
 
 Every button and tile darkens the moment you touch it and acts when you lift your finger. Slide off before lifting to cancel.
 
@@ -93,18 +93,18 @@ The three circles printed on the bezel below the screen work as ATTEMPT, LOG, an
 - Tap the climber to pet it. It hops, two hearts float up, and no numbers change. Taps elsewhere in the scene do nothing.
 - With no sheet open, press and hold anywhere on the screen for about half a second to open the cave and pick a different climber. A hold does not also press the button under your finger. **BACK** on the cave returns to play. Confirming goes back to play.
 
-Logging can add at most 40 happiness to a climber in one day, and the meter never goes past 100. If a day ends with nothing logged for the climber on screen, their happiness drops by 10, at midnight if the board is on or at the next boot if it is off. Those two numbers live in `rewards.h`.
+Logging can add at most 40 happiness in one day, and the meter never goes past 100. If a day ends with nothing logged, happiness drops by 10, at midnight if the board is on or at the next boot if it is off. Those two numbers live in `rewards.h`.
 
-Each climber grows up by logged days, the days you log anything for them, rest included. More logs on the same day still count it once, and a day with nothing logged takes nothing away. Everyone starts as a **ROOKIE**. The 3rd logged day makes a **SCRAMBLER**, the 7th a **SENDER**, the 30th a **CRUSHER**, and the 100th a **LEGEND**. A stage once reached is kept. Each stage after ROOKIE adds gear to the climber's head, and the gear turns when they turn. The climber wears it in Catch too, at half size when the climber plays at half size. Dusty wears red shades, then a bucket hat, a cowboy hat, and a gold one. Kip's helmet flies a gold pennant, then a blue star flag, then a red pennant beside it, then a crown. Craggy pulls on a blue beanie, then adds a pompom, a brush, and a crown. Momo tucks a pink flower into the headband, then adds a teal feather, a red one, and a crown. The log that reaches a stage plays a level-up once its points have floated away, or after a send once the climber is home again, since the climb goes up under the banner. A banner pops up with **LEVEL UP!** over the new stage's name, the climber puts on the new gear with sparkles around it, and confetti pours out of the banner. It lasts about two seconds, and the energy gauge and a tired climber's sweat and **REST?** wait until it is gone. Undoing that log takes the stage and the banner back, and opening the cave ends the banner. The stages and their days live in `stages.h`.
+The pet grows up by logged days, the days you log anything, rest included. More logs on the same day still count it once, and a day with nothing logged takes nothing away. It starts as a **ROOKIE**. The 3rd logged day makes a **SCRAMBLER**, the 7th a **SENDER**, the 30th a **CRUSHER**, and the 100th a **LEGEND**. A stage once reached is kept. Each stage after ROOKIE adds gear to the climber's head, and the gear turns when they turn. The climber wears it in Catch too, at half size when the climber plays at half size. Dusty wears red shades, then a bucket hat, a cowboy hat, and a gold one. Kip's helmet flies a gold pennant, then a blue star flag, then a red pennant beside it, then a crown. Craggy pulls on a blue beanie, then adds a pompom, a brush, and a crown. Momo tucks a pink flower into the headband, then adds a teal feather, a red one, and a crown. The log that reaches a stage plays a level-up once its points have floated away, or after a send once the climber is home again, since the climb goes up under the banner. A banner pops up with **LEVEL UP!** over the new stage's name, the climber puts on the new gear with sparkles around it, and confetti pours out of the banner. It lasts about two seconds, and the energy gauge and a tired climber's sweat and **REST?** wait until it is gone. Undoing that log takes the stage and the banner back, and opening the cave ends the banner. The stages and their days live in `stages.h`.
 
-**STATS** shows the climber's record. At the top are their stage, its gear on a badge, and the next stage with the logged days so far out of the days it needs, over a bar that fills toward it. A ROOKIE's badge shows the first gear in shadow. Below are these rows.
+**STATS** shows the pet's record. At the top are its stage, the climber's gear for it on a badge, and the next stage with the logged days so far out of the days it needs, over a bar that fills toward it. A ROOKIE's badge shows the first gear in shadow. Below are these rows.
 
-- **DAYS TOGETHER** counts from the day you first picked the climber, which is day 1.
+- **DAYS TOGETHER** counts from the day you first picked a climber, which is day 1.
 - **CLIMBS** counts every attempt and send, and **SENDS** the sends.
 - **STREAK** is the logged days in a row, and **BEST** the longest streak. Today counts once you log it, and a streak still stands on a morning before you have. A day that ends with nothing logged ends it.
 - **THIS WEEK** is the happiness gained since Monday, and **BEST** the most any week gained. Weeks run Monday to Sunday.
 
-A paused climber's streak waits for them. The days you spend with another climber neither end it nor add to it, so switching climbers never breaks a streak. Their week still starts over each Monday, away or not. Undo takes a log back from every row. If the clock is set back before the day a climber was picked, DAYS TOGETHER shows 1.
+Undo takes a log back from every row. If the clock is set back before the day you first picked a climber, DAYS TOGETHER shows 1.
 
 The clock is the Core2's built-in clock. If it has never been set, or its backup battery ran down, the board asks for the date and time after you pick a climber, and before the pet starts. That first time, CANCEL is dimmed, so the pet never starts on a made-up date. After the battery ran down, the screen starts from the last day the board saved, at noon, since the clock's own date is garbage then. A clock that already has a date is left alone on boot. Setting the clock never costs happiness: today's progress moves to the date you save. Month, day, and year are on the left. Hour (1–12), minute, and AM/PM are on the right. Each field has its own minus and plus button. Holding a button keeps stepping. SAVE stores it. CANCEL leaves the old time in place. The top bar and the session summary use the same 12-hour clock and month names. Open it again from **CLOCK** on the log sheet.
 
@@ -120,9 +120,9 @@ From 9 pm to 7 am each place shows its night version. The canyon, Half Dome, and
 
 Left alone for a minute, the screen dims to a third of its light. After 90 seconds it turns off and the board sleeps, which makes the battery last longer. Touch the screen anywhere to wake it. That touch only wakes the board, so it never presses the button under your finger. If the board slept past midnight, the new day is already there when the screen lights. A round of Catch is played by tilting, and it counts as using the board: the screen stays lit through the round and for a minute after it ends, and the evening call waits as long.
 
-At 7 pm, if the climber on screen has nothing logged that day, the board calls. Rest counts as a log. A sleeping board wakes for it. The screen lights, a short tune plays, the board buzzes twice, and the climber waves under a bubble with a red mark. Any touch answers it, and a tap on a button still presses that button. Unanswered, the call stops after 30 seconds, and the screen dims and sleeps as usual. A board that was off at 7 pm calls when it is next on, until 9 pm. It calls at most once a day, never from 9 pm to 8 am, and a reboot does not make it call again. A sheet you are using holds the call until you close it or leave the board alone for a minute, and the cave holds it until you go back to play.
+At 7 pm, if nothing is logged that day, the board calls. Rest counts as a log. A sleeping board wakes for it. The screen lights, a short tune plays, the board buzzes twice, and the climber waves under a bubble with a red mark. Any touch answers it, and a tap on a button still presses that button. Unanswered, the call stops after 30 seconds, and the screen dims and sleeps as usual. A board that was off at 7 pm calls when it is next on, until 9 pm. It calls at most once a day, never from 9 pm to 8 am, and a reboot does not make it call again. A sheet you are using holds the call until you close it or leave the board alone for a minute, and the cave holds it until you go back to play.
 
-Turning the board off keeps the climber and every climber's happiness, today's counts, and session counts. The session counts start over only when you close the summary. A board that ran an older version of the sketch keeps its numbers. They become the pet of the climber it was showing, and the other climbers start fresh.
+Turning the board off keeps the climber and the pet, with its happiness, today's counts, session counts, energy, stage, and record. The session counts start over only when you close the summary. A board that ran an older version of the sketch keeps its numbers.
 
 ## The cast
 
@@ -170,21 +170,17 @@ The pose swaps are a bit stiff because each pose is a single picture. The playba
 
 Each frame stays on screen for 125 milliseconds, then the next one in the list plays. The count updates itself. You do not edit the generated headers, and you do not have to touch the movement code. A new frame finds its own head anchor and faces the way the rest of its pose does. A new pose also needs its facing in `FACING`.
 
-## Feature switches
+## What the pet does
 
-Each new pet feature is built behind a switch, so it can be left out of the firmware. Every feature is on unless its switch is defined. `climb-buddy/switches.h` lists them all.
+One pet is shared by all four climbers. Besides its happiness, it has these parts, each described in "How to use this version":
 
-- `CLIMB_BUDDY_SHARED_PET` gives all four climbers one pet, as before. Switching climbers then keeps happiness and the day's counts.
-- `CLIMB_BUDDY_NO_SLEEP` keeps the screen on at its full light. It never dims, and the board never sleeps.
-- `CLIMB_BUDDY_NO_NIGHT` shows the daytime place at every hour, with the climber awake and the screen at its day light, and leaves the night art out of flash. Night climbs still wear the headlamp.
-- `CLIMB_BUDDY_NO_HEADLAMP` leaves out the headlamp and its beam on night climbs.
-- `CLIMB_BUDDY_NO_CALLS` leaves out the evening call. A sleeping board then wakes only for a touch.
-- `CLIMB_BUDDY_NO_GROWTH` leaves out life stages. Logged days are not counted, and no gear, level-up, or stage on STATS shows.
-- `CLIMB_BUDDY_NO_STATS` leaves out the STATS tile and its sheet, and stops counting the streak, the totals, and the week.
-- `CLIMB_BUDDY_NO_GAME` leaves out the PLAY tile, its sheet, and the Catch game. Without STATS and PLAY, CLIMBER and CLOCK share the row.
-- `CLIMB_BUDDY_NO_ENERGY` leaves out energy: no gauge and no tired look, and logs, rests, and new days leave the saved energy alone.
-
-To build without a feature, add a line such as `#define CLIMB_BUDDY_SHARED_PET` above the `#include` lines near the top of `climb-buddy/climb-buddy.ino`, or run `DEFS=-DCLIMB_BUDDY_SHARED_PET tools/compile.sh`. The checks below take the same defines with `--defs`, for example `python3 tools/sim/qa.py --defs=-DCLIMB_BUDDY_SHARED_PET`. `fuzz.py`, `bench.py`, and `check_text_layout.py` take it too. Several go in one quoted argument, such as `"--defs=-DCLIMB_BUDDY_NO_STATS -DCLIMB_BUDDY_NO_GAME"`.
+- **Sleep.** Left alone for a minute, the screen dims to a third of its light. After 90 seconds the board sleeps. A touch wakes it.
+- **Night.** From 9 pm to 7 am each place shows its night version at half the light, and the climber sleeps at home. An attempt or a send at night is climbed in a headlamp.
+- **The evening call.** At 7 pm, on a day with nothing logged, the board calls: the screen lights, a tune plays, the board buzzes, and the climber waves.
+- **Growth.** Five stages by logged days: **ROOKIE**, **SCRAMBLER** at 3, **SENDER** at 7, **CRUSHER** at 30, and **LEGEND** at 100. Each stage after ROOKIE adds gear to the climber's head, and the log that reaches it pops a **LEVEL UP!** banner.
+- **STATS.** A tile on the log sheet opens the pet's record: its stage, days together, climbs and sends, the streak, and the week.
+- **Energy.** Climbing and training spend it, and a logged rest and each new day bring it back. Below 35 the climber looks tired and asks for a **REST?**.
+- **Catch.** **PLAY** on the log sheet starts a 25 second game, played by tilting the board.
 
 ## Check a change before you upload
 
@@ -194,9 +190,9 @@ To run every check, from the repo folder run `tools/qa.sh`. It prints PASS or FA
 
 - `tools/check_generated.sh` rebuilds the art headers and the rock frames into empty folders and fails if `climb-buddy/generated` or `art/ui` differs, including a file the scripts no longer make.
 - `python3 tools/check_text_layout.py` fails when a label spills out of its box or sits off center.
-- `python3 tools/sim/qa.py` plays the acceptance cases in `tools/sim/qa_cases.h`, which cover every rule in "How to use this version", including reboots, clock changes, midnight, switching climbers, and saves from older versions. A failing case prints the step, the text on screen, the saved values, and a screenshot path. Name cases to run only those, for example `python3 tools/sim/qa.py attempt-adds-2 send-adds-10`. A case that holds only with a feature on, or only with it off, sits in `requiring(kStats, {...})` or `requiring(!kStats, {...})`, so each build plays just the cases that hold for it. The case `accessories-sit-on-the-head` draws a mark at the head anchor of poses that face left, right, and front, both ways round, and fails when one lands off the head. The case `frames-cover-any-box` draws every rock and limestone frame around boxes from the smallest to more than twice as long as its strips and fails when a frame leaves its border bare or paints past it. Built with `SIM_SANITIZE=1`, as `tools/qa.sh` builds it, it also fails when a frame reads past its strip art. The case `climbers-face-the-way-they-walk` stages every climber idling in each mood and playing each action, and fails when one moves sideways while its drawing faces the other way.
+- `python3 tools/sim/qa.py` plays the acceptance cases in `tools/sim/qa_cases.h`, which cover every rule in "How to use this version", including reboots, clock changes, midnight, switching climbers, and saves from older versions. A failing case prints the step, the text on screen, the saved values, and a screenshot path. Name cases to run only those, for example `python3 tools/sim/qa.py attempt-adds-2 send-adds-10`. The case `accessories-sit-on-the-head` draws a mark at the head anchor of poses that face left, right, and front, both ways round, and fails when one lands off the head. The case `frames-cover-any-box` draws every rock and limestone frame around boxes from the smallest to more than twice as long as its strips and fails when a frame leaves its border bare or paints past it. Built with `SIM_SANITIZE=1`, as `tools/qa.sh` builds it, it also fails when a frame reads past its strip art. The case `climbers-face-the-way-they-walk` stages every climber idling in each mood and playing each action, and fails when one moves sideways while its drawing faces the other way.
 - `python3 tools/sim/bench.py --parity --b-defs=-DCLIMB_BUDDY_FULL_REDRAW` checks that the partial redraw misses nothing. Each paint draws only what its `Scene` value holds, so anything new on screen needs a field in `Scene` and a rect in `sceneDamage`. This check fails when one is missing. The full-redraw build repaints the whole screen on every frame, so even a change that comes alone, such as a pressed button on a still sheet, shows up in the comparison. It plays the scenarios in `scenarios()` in `tools/sim/sim.cpp`, not the acceptance cases, which play in the full-redraw build. Something new on screen needs a scenario there that shows it moving.
-- `python3 tools/sim/fuzz.py --seeds 1-200` plays random taps, slides, holds, pauses, spells left alone, clock jumps to evenings and nights, and power cuts from 200 seeds. After every loop it checks that each climber's happiness, today's counts, the saved values, the screen and its light, sleep, and the evening call all follow the rules. A power cut lands between two writes to flash, then the board boots from what flash kept, which must be the last whole save, never half of one. A finding prints the seed and the step. Add `--shrink` to cut it down to a short step list, and play that back with `tools/sim/build/fuzz/sim --fuzz-replay <file> fuzz-<seed>`.
+- `python3 tools/sim/fuzz.py --seeds 1-200` plays random taps, slides, holds, pauses, spells left alone, clock jumps to evenings and nights, and power cuts from 200 seeds. After every loop it checks that the pet's happiness, today's counts, the saved values, the screen and its light, sleep, and the evening call all follow the rules. A power cut lands between two writes to flash, then the board boots from what flash kept, which must be the last whole save, never half of one. A finding prints the seed and the step. Add `--shrink` to cut it down to a short step list, and play that back with `tools/sim/build/fuzz/sim --fuzz-replay <file> fuzz-<seed>`.
 - Put `SIM_SANITIZE=1` in front of any simulator command to build it with AddressSanitizer and UndefinedBehaviorSanitizer. The run then stops at the first read or write out of bounds or undefined operation, which on the board would show as garbage pixels or a random reset.
 - `python3 tools/stack_report.py --max-used 50` builds for the Core2 and prints the deepest stack use of `setup()` and `loop()` that the compiler can see. It fails above half of the loop task's 8 KB stack. The figure is a lower bound: calls through virtual methods and into precompiled libraries are left out, and the report lists them.
 
@@ -213,6 +209,17 @@ arduino-cli config add board_manager.additional_urls https://static-cdn.m5stack.
 arduino-cli core update-index && arduino-cli core install m5stack:esp32
 arduino-cli lib install M5Unified
 ```
+
+## Judge a change blind
+
+`tools/eval/ab.py` turns two builds of the sketch into a packet a judge can compare without knowing which is which. It builds the simulator from two sketch folders, or with two sets of `-D` flags, records the days in `tools/sim/life.h` from both as videos and event logs with `tools/eval/record.py`, estimates each one's battery life with `tools/eval/power.py`, and deals them to Version 1 and Version 2 by a seed. The judge reads `tools/eval/judge_prompt.md` and the packet, and a key file kept outside the packet says which build is which. It needs `ffmpeg`. To judge the sketch against an older commit, check that commit out beside this one. Both folders build with this checkout's `tools/sim`, so the older sketch must still compile against it.
+
+```bash
+git worktree add /tmp/before HEAD~1
+python3 tools/eval/ab.py --seed 7 --packet /tmp/packet --key /tmp/key.json --a-sketch /tmp/before/climb-buddy --b-sketch climb-buddy
+```
+
+`.audit/evidence/tamagotchi-judging.md` records how the parts above were judged this way. Each was judged against the app without it, and stayed only if the version with it won twice, with the labels swapped the second time. The headlamp was asked for, so it stayed though one of its rounds saw no difference. One pet per climber lost to one shared pet and was dropped.
 
 ## Roadmap
 
