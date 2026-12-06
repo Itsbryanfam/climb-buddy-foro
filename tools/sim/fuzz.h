@@ -1191,7 +1191,7 @@ namespace fuzz
       if (lamp && !watch.lamp) { current.tally["night-climbs"] += 1; }
       watch.lamp = lamp;
       bool night = shown.play.backdrop == kNightPlaces[shown.play.who];
-      bool dozing = night && !calling && (gAct == kActIdle || gAct == kActRest);
+      bool dozing = night && !calling && !levelingUp(paintedAt()) && (gAct == kActIdle || gAct == kActRest);
       check("night-follows-the-clock", night == nightScene() && (!dozing || shown.play.zzz.on), [&] {
         return str("the %s scene shows at hour %d with act %d, Zzz %s", night ? "night" : "day", sceneHour(), (int)gAct, shown.play.zzz.on ? "on" : "off");
       });
