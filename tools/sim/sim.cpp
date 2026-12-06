@@ -302,6 +302,7 @@ namespace sim
     int firstLayoutWithEveryTarget = CLIMB_BUDDY_UI_LOG_LIST;
     uint32_t fuzzSeed = 0;
     bool newerFingerFirst = false;
+    int timerPpm = 0;
   };
 
   Action wait(int ms) { return {Op::Wait, ms, nullptr}; }
@@ -846,6 +847,9 @@ namespace sim
     // Until the sleep timer runs out; kNoTimer when only a touch or a reboot ends the sleep.
     static constexpr uint64_t kNoTimer = UINT64_MAX;
     uint64_t sleepLeftMs = kNoTimer;
+    // How fast the sleep timer runs, in parts per million. The ESP32 counts it
+    // on its RTC slow clock, an RC oscillator a few percent off: above 0 it wakes early.
+    int timerPpm = 0;
 
     static bool fingerDown(void) { return !M5.Display.touch.slots.empty(); }
 
@@ -880,7 +884,7 @@ namespace sim
         if (turns.ask == Ask::Until && room(10) > 0) { idle(10); }
         else { handBack(); }
       }
-      sleepLeftMs = us == Power::sleep_no_timer ? kNoTimer : (us + 999) / 1000;
+      sleepLeftMs = us == Power::sleep_no_timer ? kNoTimer : (us * 1000000 / (uint64_t)(1000000 + timerPpm) + 999) / 1000;
       asleep = true;
       event("sleep", "%lld %d", sleepLeftMs == kNoTimer ? -1ll : (long long)sleepLeftMs, touchWakeup ? 1 : 0);
       const char *woke = nullptr;
@@ -1667,7 +1671,8 @@ namespace qa
     rec.shot("fail");
     printf("%s step %zu: %s\n", rec.scenario.c_str(), step + 1, want);
     if (!saw.empty()) { printf("  saw %s\n", saw.c_str()); }
-    printf("  on screen at %u ms:\n", sim::clockMs);
+    if (M5.Display.panel.asleep) { printf("  the display is asleep at %u ms, so nothing shows; its memory holds:\n", sim::clockMs); }
+    else { printf("  on screen at %u ms:\n", sim::clockMs); }
     for (const std::string &row : rows(rec.screen)) { printf("    %s\n", row.c_str()); }
     printf("  dimmed:\n");
     for (const std::string &row : rows(rec.screen, inkDimmed)) { printf("    %s\n", row.c_str()); }
@@ -1926,6 +1931,7 @@ int main(int argc, char **argv)
   }
   else { sim::loadState(resume); }
   M5.Display.touch.newerFirst = pick->newerFingerFirst;
+  rec.timerPpm = pick->timerPpm;
   M5.begin();
   rec.boot();
   for (size_t i = from; i < pick->steps.size(); ++i)

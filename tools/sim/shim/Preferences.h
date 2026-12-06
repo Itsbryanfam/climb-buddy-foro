@@ -26,8 +26,11 @@ namespace sim
 class Preferences
 {
 public:
+  // Only a read-write open creates a namespace, so on an ESP32 a read-only open
+  // of one never written fails.
   bool begin(const char *name, bool readOnly = false)
   {
+    if (readOnly && !sim::nvs().count(name)) { return false; }
     _ns = &sim::nvs()[name];
     _readOnly = readOnly;
     return true;

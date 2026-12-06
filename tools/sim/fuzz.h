@@ -226,6 +226,8 @@ namespace fuzz
     Save save = Save::None;
     // A v2 save holds all of it. Older saves hold some of the pet.
     Board saved = {};
+    // How fast the board's sleep timer runs, in parts per million.
+    int timerPpm = 0;
   };
 
   struct Plan
@@ -487,6 +489,9 @@ namespace fuzz
       steps.insert(steps.begin() + clocks.in(0, (int)steps.size()), episode.begin(), episode.end());
     }
     p.steps = steps;
+    // Each board's sleep timer runs up to 3% fast or slow, from its own stream.
+    Rng drift{seed ^ 0xd41fu};
+    p.start.timerPpm = drift.in(-30000, 30000);
     return p;
   }
 
@@ -610,6 +615,7 @@ namespace fuzz
     for (const Count &c : kCounts) { line += str(" %d", m.progress.*c.day); }
     for (const Count &c : kCounts) { line += str(" %d", m.session.*c.run); }
     for (const Extra &e : kExtras) { line += str(" %d", extra(m, e)); }
+    line += str(" %d", s.timerPpm);
     return line;
   }
 
@@ -640,11 +646,12 @@ namespace fuzz
     }
     size_t day = 4 + 2 * std::size(kCounts);
     bool v1 = n.size() == 4 + day && n[3] >= 0 && n[3] <= (int)Save::ForeignV1BlobOverOldKeys;
-    bool v2 = n.size() == 5 + kPetNumbers && n[3] >= 0 && n[3] <= (int)Save::ForeignV2BlobOverOldKeys;
+    bool v2 = (n.size() == 5 + kPetNumbers || n.size() == 6 + kPetNumbers) && n[3] >= 0 && n[3] <= (int)Save::ForeignV2BlobOverOldKeys;
     if (!v1 && !v2)
     {
       fprintf(stderr, "the first line must be: start <climber or -1> <rtc set> <volt low> <save 0-7> <last call>, then the pet's "
-                      "<happiness> <day> <gained> <protected> <6 day counts> <6 session counts> <%zu growth, stats, and energy numbers>; "
+                      "<happiness> <day> <gained> <protected> <6 day counts> <6 session counts> <%zu growth, stats, and energy numbers>, "
+                      "and maybe the sleep timer's <ppm fast>; "
                       "or the older start <climber or -1> <rtc set> <volt low> <save 0-4> <one pet without the last %zu>; "
                       "or the oldest start <climber or -1> <happiness> <rtc set>\n",
               std::size(kExtras), std::size(kExtras));
@@ -661,6 +668,7 @@ namespace fuzz
     }
     s.saved.world.lastCallYmd = n[4];
     s.saved.pet = parsePet(n, 5, true);
+    if (n.size() == 6 + kPetNumbers) { s.timerPpm = n.back(); }
     return s;
   }
 
@@ -1571,6 +1579,7 @@ namespace fuzz
   {
     sim::seed({sim::kFirstBoot, 0, s.rtcSet});
     M5.Rtc.voltLow = s.voltLow;
+    if (s.character == sim::kFirstBoot && s.save == Save::None) { return; }
     Preferences prefs;
     prefs.begin("climb-buddy", false);
     if (s.character != sim::kFirstBoot) { prefs.putInt("character", s.character); }
@@ -1680,6 +1689,7 @@ namespace fuzz
   int run(sim::Recorder &rec, uint32_t seed, const std::string &resume, size_t from)
   {
     Plan p = replayPath.empty() ? plan(seed) : load(replayPath);
+    rec.timerPpm = p.start.timerPpm;
     current.seed = seed;
     current.rec = &rec;
     current.next = from;
