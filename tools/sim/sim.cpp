@@ -517,6 +517,24 @@ namespace sim
       tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(1600), tilt(0, 0, 1000), wait(600), shot("game"),
       tap("sheet.back"), label("log"), wait(500),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    // Tired Momo at 11 pm sleeps with the Zzz beside its feathers, stays awake
+    // under the banner when a warm-up levels it up, sleeps again in its crown,
+    // and tries a climb with the headlamp under the crown. Tired Kip calls at
+    // 8:30 pm with the bubble beside its flag, and once answered asks for a
+    // rest beside it. The bench does not time these either.
+    auto at = [](Seed s, int hour, int minute) { s.clock[3] = hour; s.clock[4] = minute; return s; };
+    all.push_back({"night-momo", at(grown(3, kStages[4].days - 1, 3, {}, 30), 23, 0), {
+      label("asleep"), wait(2500), shot("asleep"),
+      tap("log"), label("log"), wait(500),
+      tap("log.warmup"), label("level-up"), wait(2000), shot("level-up"),
+      label("asleep"), wait(2000), shot("asleep-crowned"),
+      tap("attempt"), label("attempt"), wait(400), shot("headlamp"), wait(2000),
+      label("asleep"), wait(1500),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    all.push_back({"call-kip", at(grown(1, kStages[3].days, 3, {}, 30), 20, 30), {
+      label("call"), wait(4500), shot("call"),
+      tap("pet"), label("tired"), wait(5500), shot("tired"),
+    }, false, CLIMB_BUDDY_UI_LOG_TILES});
     // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
     // this second release lands 1 ms after the first attempt ends, before a paint settles it.
     all.push_back({"race-kip", {1, 50, true}, {
