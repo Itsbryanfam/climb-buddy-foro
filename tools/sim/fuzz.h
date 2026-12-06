@@ -1035,6 +1035,8 @@ namespace fuzz
     int wakeLogs = 0;
     // The RTC went back while the board slept, which only the fuzzer can do.
     bool jumpedBack = false;
+    // A round of Catch was in play as the loop began, which counts as a finger.
+    bool round = false;
   };
   Watch watch;
 
@@ -1112,9 +1114,11 @@ namespace fuzz
     // A finger as M5Unified reports it, a few ms after it lands, so a loop
     // that slept ends without the finger that woke it.
     bool finger = fingerDown();
-    if (finger) { watch.fingerAt = now; }
+    if (finger || watch.round) { watch.fingerAt = now; }
     uint32_t idle = now - std::max(watch.fingerAt, watch.calledAt);
     bool calling = presence == Presence::Calling;
+    check("rounds-hold-presence", !watch.round || presence == Presence::Awake,
+          [&] { return str("presence %d after a loop that began with a round of Catch in play", (int)presence); });
     if (presence != watch.before)
     {
       if (presence == Presence::Dim) { current.tally["dims"] += 1; }
@@ -1195,6 +1199,7 @@ namespace fuzz
     watch.before = presence;
     watch.tones = M5.Speaker.tones;
     watch.volume = M5.Speaker.getVolume();
+    watch.round = roundInPlay();
   }
 
   // On the script's thread, while the board waits for the step.

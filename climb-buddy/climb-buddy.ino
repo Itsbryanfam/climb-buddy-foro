@@ -661,7 +661,8 @@ void paint(uint32_t now) {
 }
 
 Presence presence = Presence::Awake;
-// The last time a finger was on the glass, or the board woke.
+// The last time a finger was on the glass or a round of Catch was in play,
+// or the board woke. A round is played by tilting, so it counts as a touch.
 uint32_t touchedAt = 0;
 // The backlight level last set.
 uint8_t light = kLightDay;
@@ -692,6 +693,10 @@ bool fingerDown() {
     }
   }
   return false;
+}
+
+bool roundInPlay() {
+  return kGame && screen == Screen::Play && overlay == kOverlayGame && !game.over;
 }
 
 // The hour the scene shows. While the clock sheet is open its hour is being
@@ -900,7 +905,7 @@ void sleepNow() {
 bool stepPresence(uint32_t now) {
   bool landed = fingerLanded();
   bool touching = landed || fingerDown();
-  if (touching) {
+  if (touching || roundInPlay()) {
     touchedAt = now;
   }
   if (presence == Presence::Asleep) {
