@@ -829,8 +829,9 @@ bool callDue(uint32_t now) {
   return rtcClock(today, second) && callHour((int)(second / 3600)) && callOwed(today);
 }
 
-// The ESP32's sleep timer runs on an RC clock that can drift a few percent,
-// so a long wait wakes early, at most an hour on, and reads the RTC again.
+// The ESP32's sleep timer runs on an RC clock that can drift several percent,
+// so a long wait stops a sixteenth short, which covers 6% slow, and the board
+// wakes at most an hour on to read the RTC again.
 const long kTimerCapS = 3600;
 
 // Until the next 19:00 that could bring a call: today's if the call is still
@@ -849,7 +850,7 @@ uint64_t callTimerUs() {
   } else if (left <= 0 || !owed) {
     left += 86400L;
   }
-  long wait = left <= 10 ? left : left - left / 32 - 1;
+  long wait = left <= 10 ? left : left - left / 16 - 1;
   return (uint64_t)(wait < kTimerCapS ? wait : kTimerCapS) * 1000000ULL;
 }
 
