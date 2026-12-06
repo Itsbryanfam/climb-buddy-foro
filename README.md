@@ -72,7 +72,7 @@ To see the trace in the simulator, run `python3 tools/sim/bench.py --defs=-DCLIM
 
 ## How to use this version
 
-The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the play screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again.
+The first time you turn the board on, it opens a cave with the four climbers. Tap one to read a short note, then **CONFIRM**. **BACK** on that note returns to the cave. If the clock has never been set, that screen comes next, in the climber's own rock frame. A later boot skips whichever of those steps is already saved. Hold the play screen for about half a second, or tap **CLIMBER** on the log sheet, to open the cave again. A small **BACK** on that cave returns to play and keeps the current climber. Confirming a different climber keeps happiness and the day's counts and goes straight back to play, without asking for the time again. Once the pet has grown, every climber in the cave and on its note wears its own gear for the pet's stage, described further down.
 
 All four climbers share one pet. Switching climbers keeps its happiness, energy, today's counts, session counts, stage, and record, and the new climber wears its own gear for the stage. A new pet starts at 50.
 

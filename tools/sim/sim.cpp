@@ -554,6 +554,20 @@ namespace sim
       label("call"), wait(4500), shot("call"),
       tap("pet"), label("tired"), wait(5500), shot("tired"),
     }, false, CLIMB_BUDDY_UI_LOG_TILES});
+    // A LEGEND pet opens the cave, where every climber hops in its own LEGEND
+    // gear, and then each climber's note. The bench does not time it.
+    all.push_back({"cave-grown", grown(1, kStages[4].days, 4), {
+      label("idle"), wait(1000),
+      hold("scene-right", 700), label("select"), wait(1500), shot("select"),
+      tap("select.dusty"), label("select-info"), wait(1000), shot("dusty"),
+      tap("info.back"), label("select"), wait(500),
+      tap("select.kip"), label("select-info"), wait(1000), shot("kip"),
+      tap("info.back"), label("select"), wait(500),
+      tap("select.craggy"), label("select-info"), wait(1000), shot("craggy"),
+      tap("info.back"), label("select"), wait(500),
+      tap("select.momo"), label("select-info"), wait(1000), shot("momo"),
+      tap("info.confirm"), label("idle"), wait(1000),
+    }, false});
     // Kip's attempt script is 35 ticks, 4375 ms from the release that starts it, so
     // this second release lands 1 ms after the first attempt ends, before a paint settles it.
     all.push_back({"race-kip", {1, 50, true}, {
@@ -1378,7 +1392,7 @@ namespace layout
       printf(", ");
       putRect(caveButtonRect(CaveButton::NoteConfirm));
       printf("], \"texts\": ");
-      putTexts(printedBy([&](M5Canvas &canvas) { drawSelectInfo(canvas, i, false, CaveButton::None); }));
+      putTexts(printedBy([&](M5Canvas &canvas) { drawSelectInfo(canvas, {i, false, true, CaveButton::None}); }));
       printf("}");
     }
 

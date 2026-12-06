@@ -1,0 +1,38 @@
+# python3 tools/sim/qa.py <the four cave-gear cases> at 48503d4 with only the new cases added (the sketch unchanged)
+FAIL the-cave-dresses-each-climber-in-its-own-gear-for-the-pets-stage
+  the-cave-dresses-each-climber-in-its-own-gear-for-the-pets-stage step 8: expectColorIn(0, 30, 80, 160, 226, 56, 42)
+    on screen at 2608 ms:
+      BACK CHOOSE CLIMBER
+      DUSTY KIP CRAGGY MOMO
+    dimmed:
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=52 ymd=20261204 gained=2 prot=1 dA=1 dS=0 dW=0 dT=0 dE=0 dR=0 sA=1 sS=0 sW=0 sT=0 sE=0 sR=0 born=20261101 loggedDays=3 stage=1 streak=1 bestStreak=1 totalAttempts=1 totalSends=0 totalLogs=1 weekStart=20261130 weekGain=2 bestWeek=2 energy=90 lastCall=0 version=2
+    screenshot <shot>
+FAIL a-rookie-pets-cave-shows-no-gear-until-it-grows
+  a-rookie-pets-cave-shows-no-gear-until-it-grows step 18: expectColorIn(0, 0, 320, 240, 24, 12, 8)
+    on screen at 4978 ms:
+      BACK CHOOSE CLIMBER
+      DUSTY KIP CRAGGY MOMO
+    dimmed:
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=52 ymd=20261204 gained=2 prot=1 dA=1 dS=0 dW=0 dT=0 dE=0 dR=0 sA=1 sS=0 sW=0 sT=0 sE=0 sR=0 born=20261101 loggedDays=3 stage=1 streak=1 bestStreak=1 totalAttempts=1 totalSends=0 totalLogs=1 weekStart=20261130 weekGain=2 bestWeek=2 energy=90 lastCall=0 version=2
+    screenshot <shot>
+FAIL a-first-boots-cave-shows-no-gear-until-a-climber-is-chosen
+  a-first-boots-cave-shows-no-gear-until-a-climber-is-chosen step 15: expectColorIn(0, 0, 320, 240, 24, 12, 8)
+    on screen at 2680 ms:
+      BACK CHOOSE CLIMBER
+      DUSTY KIP CRAGGY MOMO
+    dimmed:
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=50 ymd=20261204 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0 born=20261101 loggedDays=3 stage=1 streak=0 bestStreak=0 totalAttempts=0 totalSends=0 totalLogs=0 weekStart=20261130 weekGain=0 bestWeek=0 energy=100 lastCall=0 version=2
+    screenshot <shot>
+FAIL the-gear-sits-on-the-head-in-both-cave-poses
+  the-gear-sits-on-the-head-in-both-cave-poses step 6: expectColorIn(42, 127, 13, 6, 24, 12, 8)
+    on screen at 1890 ms:
+      BACK CHOOSE CLIMBER
+      DUSTY KIP CRAGGY MOMO
+    dimmed:
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=50 ymd=20261204 gained=0 prot=0 dA=0 dS=0 dW=0 dT=0 dE=0 dR=0 sA=0 sS=0 sW=0 sT=0 sE=0 sR=0 born=20261101 loggedDays=100 stage=4 streak=0 bestStreak=0 totalAttempts=0 totalSends=0 totalLogs=0 weekStart=20261130 weekGain=0 bestWeek=0 energy=100 lastCall=0 version=2
+    screenshot <shot>
+4 cases: 0 passed, 4 failed

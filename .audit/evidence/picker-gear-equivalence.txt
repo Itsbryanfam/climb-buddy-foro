@@ -1,0 +1,133 @@
+base: 48503d4
+new:  worktree at c6d8053
+
+acceptance: 225 cases before (225 pass), 229 after (229 pass)
+  a-first-boots-cave-shows-no-gear-until-a-climber-is-chosen: absent -> PASS
+  a-rookie-pets-cave-shows-no-gear-until-it-grows: absent -> PASS
+  the-cave-dresses-each-climber-in-its-own-gear-for-the-pets-stage: absent -> PASS
+  the-gear-sits-on-the-head-in-both-cave-poses: absent -> PASS
+
+simulator recordings:
+  parity (--fixed-step --all)  frames.csv    DIFFERS: 31344 rows before, 31420 after
+    row 13664: race-kip,boot,15,153600,2,307222,61444.4,76800,471de1b354d74583 -> cave-grown,boot,18,153600,2,307222,61444.4,76800,c62ca262b86caf77
+    row 13665: race-kip,idle,49,832,1,1675,335.0,309,fac7456201aa112d -> cave-grown,idle,52,1196,1,2403,480.6,379,6d641a2818b8fb01
+    row 13666: race-kip,idle,82,832,1,1675,335.0,309,286e3b4b2612ec6c -> cave-grown,idle,85,1196,1,2403,480.6,379,c3a4153ff2ea70f7
+    row 13667: race-kip,idle,115,832,1,1675,335.0,309,99c2ba7eea30be4a -> cave-grown,idle,118,1196,1,2403,480.6,379,30276c84415e1a97
+    row 13668: race-kip,idle,181,832,1,1675,335.0,309,fcefe89a3b0c2937 -> cave-grown,idle,151,1196,1,2403,480.6,379,60d0150cc3465f1c
+    row 13669: race-kip,idle,214,832,1,1675,335.0,309,2222a2245fddcf9d -> cave-grown,idle,217,1196,1,2403,480.6,379,3580fc98c9fb8c15
+    row 13670: race-kip,idle,247,832,1,1675,335.0,309,1d189c9f4475ce0e -> cave-grown,idle,250,1196,1,2403,480.6,379,5c2d9dc488b85f60
+    row 13671: race-kip,idle,280,700,1,1411,282.2,183,009fbabb267c20c9 -> cave-grown,idle,283,1196,1,2403,480.6,408,69a7ad66374a839b
+    row 13672: race-kip,idle,313,800,1,1611,322.2,303,a09c1cc65b8452a9 -> cave-grown,idle,349,1150,1,2311,462.2,376,d6b5bbcba558ef64
+    row 13673: race-kip,idle,346,800,1,1611,322.2,303,0250a7de18b73b06 -> cave-grown,idle,382,1150,1,2311,462.2,376,98664aab0ea6d251
+    row 13674: race-kip,idle,379,800,1,1611,322.2,303,da8fb3bbf677a70a -> cave-grown,idle,448,1150,1,2311,462.2,376,3e1c5cecd7ce14da
+    row 13675: race-kip,idle,445,800,1,1611,322.2,303,dae2f3e6f066332e -> cave-grown,idle,481,1150,1,2311,462.2,376,ebeb7d6ccf91380c
+    row 13676: race-kip,idle,511,800,1,1611,322.2,232,154d42af87144777 -> cave-grown,idle,514,700,1,1411,282.2,178,09d835f58f40714b
+    row 13677: race-kip,idle,544,832,1,1675,335.0,309,ea57d1ca63f850c7 -> cave-grown,idle,547,1196,1,2403,480.6,379,c2064bb11de4e963
+    row 13678: race-kip,idle,610,832,1,1675,335.0,309,6dafe631a56ab9c7 -> cave-grown,idle,613,1196,1,2403,480.6,379,5ea52540d57e1b4d
+    row 13679: race-kip,idle,676,832,1,1675,335.0,309,709f472fb03b0dbb -> cave-grown,idle,679,1196,1,2403,480.6,379,71eb6b0b408f93d6
+    row 13680: race-kip,idle,775,832,1,1675,335.0,337,d13831f9443fe730 -> cave-grown,idle,778,1196,1,2403,480.6,408,6614892a2b3ef9fc
+    row 13681: race-kip,idle,907,800,1,1611,322.2,303,fe0d2fcb406a0652 -> cave-grown,idle,910,1150,1,2311,462.2,376,f1ba4ad651911342
+    row 13682: race-kip,idle,1006,700,1,1411,282.2,183,0181234e2b6f8b4c -> cave-grown,idle,1009,700,1,1411,282.2,178,a5b6e5d68dc02ba5
+    row 13683: race-kip,idle,1072,728,1,1467,293.4,504,89b3e00e49b59496 -> cave-grown,idle,1075,1092,1,2195,439.0,698,4b07177c424229bf
+  parity (--fixed-step --all)  events.csv    DIFFERS: 1446 rows before, 1468 after
+    row 431: race-kip,12,clock,946684800 1796396700 -> cave-grown,15,clock,946684800 1796396700
+    row 432: race-kip,12,backlight,127 -> cave-grown,15,backlight,127
+    row 433: race-kip,12,boot,1796396700 -> cave-grown,15,boot,1796396700
+    row 434: race-kip,1515,touch,52 220 0 -> cave-grown,1018,touch,260 110 0
+    row 435: race-kip,1605,release,52 220 0 -> cave-grown,1718,release,260 110 0
+    row 436: race-kip,5891,touch,52 220 0 -> cave-grown,3218,touch,40 150 0
+    row 437: race-kip,5981,release,52 220 0 -> cave-grown,3308,release,40 150 0
+    row 438: race-kip,6981,end,1796396706 -> cave-grown,4308,touch,96 193 0
+    row 439: fuzz-1,0,clock,946684800 1796396700 -> cave-grown,4398,release,96 193 0
+    row 440: fuzz-1,36,backlight,127 -> cave-grown,4898,touch,120 150 0
+    row 441: fuzz-1,36,boot,1796396700 -> cave-grown,4988,release,120 150 0
+    row 442: fuzz-1,5057,touch,190 132 0 -> cave-grown,5988,touch,96 193 0
+    row 443: fuzz-1,5416,release,190 132 0 -> cave-grown,6078,release,96 193 0
+    row 444: fuzz-1,5442,touch,194 216 0 -> cave-grown,6578,touch,200 150 0
+    row 445: fuzz-1,7210,release,194 216 0 -> cave-grown,6668,release,200 150 0
+    row 446: fuzz-1,7213,touch,131 195 0 -> cave-grown,7668,touch,96 193 0
+    row 447: fuzz-1,7262,release,131 195 0 -> cave-grown,7758,release,96 193 0
+    row 448: fuzz-1,7503,touch,49 207 0 -> cave-grown,8258,touch,280 150 0
+    row 449: fuzz-1,7633,release,49 207 0 -> cave-grown,8348,release,280 150 0
+    row 450: fuzz-1,7801,touch,96 123 0 -> cave-grown,9348,touch,224 193 0
+  parity (--fixed-step --all)  taps.csv      DIFFERS: 145 rows before, 153 after
+    row 144: race-kip,attempt,1515,1 -> cave-grown,select.dusty,3218,1
+    row 145: race-kip,attempt,5891,5 -> cave-grown,info.back,4308,1
+    row 146: (none) -> cave-grown,select.kip,4898,1
+    row 147: (none) -> cave-grown,info.back,5988,1
+    row 148: (none) -> cave-grown,select.craggy,6578,1
+    row 149: (none) -> cave-grown,info.back,7668,1
+    row 150: (none) -> cave-grown,select.momo,8258,1
+    row 151: (none) -> cave-grown,info.confirm,9348,1
+    row 152: (none) -> race-kip,attempt,1515,1
+    row 153: (none) -> race-kip,attempt,5891,5
+  parity (--fixed-step --all)  segments.csv  DIFFERS: 1332 rows before, 1343 after
+    row 217: race-kip,boot,0,15 -> cave-grown,boot,0,18
+    row 218: race-kip,idle,15,1605 -> cave-grown,idle,18,1718
+    row 219: race-kip,attempt,1605,5981 -> cave-grown,select,1718,3308
+    row 220: race-kip,second-attempt,5981,6981 -> cave-grown,select-info,3308,4398
+    row 221: fuzz-1,boot,0,39 -> cave-grown,select,4398,4988
+    row 222: fuzz-1,step-0,39,5027 -> cave-grown,select-info,4988,6078
+    row 223: fuzz-1,step-2,5027,5057 -> cave-grown,select,6078,6668
+    row 224: fuzz-1,step-4,5057,5416 -> cave-grown,select-info,6668,7758
+    row 225: fuzz-1,step-6,5416,5442 -> cave-grown,select,7758,8348
+    row 226: fuzz-1,step-7,5442,7210 -> cave-grown,select-info,8348,9438
+    row 227: fuzz-1,step-8,7210,7213 -> cave-grown,idle,9438,10438
+    row 228: fuzz-1,step-10,7213,7262 -> race-kip,boot,0,15
+    row 229: fuzz-1,step-11,7262,7503 -> race-kip,idle,15,1605
+    row 230: fuzz-1,step-12,7503,7633 -> race-kip,attempt,1605,5981
+    row 231: fuzz-1,step-13,7633,7801 -> race-kip,second-attempt,5981,6981
+    row 232: fuzz-1,step-14,7801,8092 -> fuzz-1,boot,0,39
+    row 233: fuzz-1,step-15,8092,8367 -> fuzz-1,step-0,39,5027
+    row 234: fuzz-1,step-16,8367,8617 -> fuzz-1,step-2,5027,5057
+    row 235: fuzz-1,step-17,8617,8679 -> fuzz-1,step-4,5057,5416
+    row 236: fuzz-1,step-18,8679,9134 -> fuzz-1,step-6,5416,5442
+  bench                        frames.csv    identical, 9254 rows
+  bench                        events.csv    identical, 203 rows
+  bench                        taps.csv      identical, 71 rows
+  bench                        segments.csv  identical, 109 rows
+  life climbing-day            frames.csv    identical, 8804 rows
+  life climbing-day            events.csv    identical, 113 rows
+  life climbing-day            taps.csv      identical, 16 rows
+  life climbing-day            segments.csv  identical, 7 rows
+  life lazy-day                frames.csv    identical, 7555 rows
+  life lazy-day                events.csv    identical, 74 rows
+  life lazy-day                taps.csv      identical, 3 rows
+  life lazy-day                segments.csv  identical, 5 rows
+  life two-weeks               frames.csv    DIFFERS: 25883 rows before, 25883 after
+    row 19146: two-weeks,day-10,1002405,76800,1,153611,30722.2,76800,94f9ab25be681f7d -> two-weeks,day-10,1002405,76800,1,153611,30722.2,76800,6197a319a37d6d6b
+    row 19147: two-weeks,day-10,1002649,26240,4,52524,10504.8,6790,a8ded921c049d16b -> two-weeks,day-10,1002649,26240,4,52524,10504.8,7224,cd99493418f19c61
+    row 19148: two-weeks,day-10,1003078,26240,4,52524,10504.8,6790,94f9ab25be681f7d -> two-weeks,day-10,1003078,26240,4,52524,10504.8,7224,6197a319a37d6d6b
+    row 19149: two-weeks,day-10,1003275,1610,1,3231,646.2,746,cbc5f2aaafabd059 -> two-weeks,day-10,1003275,1610,1,3231,646.2,746,d4528a392cd7b537
+    row 19150: two-weeks,day-10,1003395,76800,1,153611,30722.2,75940,4ad06f3d77e9602a -> two-weeks,day-10,1003395,76800,1,153611,30722.2,75940,d77ee932f5b82022
+    row 19151: two-weeks,day-10,1003478,37440,3,74913,14982.6,2637,d39bd575980dbfc1 -> two-weeks,day-10,1003478,37440,3,74913,14982.6,2760,b154bc0bec47cfa1
+    row 19152: two-weeks,day-10,1003907,37440,3,74913,14982.6,2637,4ad06f3d77e9602a -> two-weeks,day-10,1003907,37440,3,74913,14982.6,2760,d77ee932f5b82022
+    row 19153: two-weeks,day-10,1004336,37440,3,74913,14982.6,2637,d39bd575980dbfc1 -> two-weeks,day-10,1004336,37440,3,74913,14982.6,2760,b154bc0bec47cfa1
+    row 19154: two-weeks,day-10,1004369,2496,1,5003,1000.6,1267,e774262d41da5e81 -> two-weeks,day-10,1004369,2496,1,5003,1000.6,1267,67a8747853b60f61
+    row 23220: two-weeks,day-13,1258658,76800,1,153611,30722.2,76800,94f9ab25be681f7d -> two-weeks,day-13,1258658,76800,1,153611,30722.2,76800,6197a319a37d6d6b
+    row 23221: two-weeks,day-13,1258836,26240,4,52524,10504.8,6790,a8ded921c049d16b -> two-weeks,day-13,1258836,26240,4,52524,10504.8,7224,cd99493418f19c61
+    row 23222: two-weeks,day-13,1259265,26240,4,52524,10504.8,6790,94f9ab25be681f7d -> two-weeks,day-13,1259265,26240,4,52524,10504.8,7224,6197a319a37d6d6b
+    row 23223: two-weeks,day-13,1259527,1610,1,3231,646.2,764,89c66f58870c46e9 -> two-weeks,day-13,1259527,1610,1,3231,646.2,764,0fe1b01e5063a157
+    row 23224: two-weeks,day-13,1259647,76800,1,153611,30722.2,76077,4e5660c2660e2fed -> two-weeks,day-13,1259647,76800,1,153611,30722.2,76077,1e935512ce2fa1b9
+    row 23225: two-weeks,day-13,1259697,37440,3,74913,14982.6,2412,fd7b472baa8506f9 -> two-weeks,day-13,1259697,37440,3,74913,14982.6,2699,16f213a31e00e94d
+    row 23226: two-weeks,day-13,1260093,37440,3,74913,14982.6,2412,4e5660c2660e2fed -> two-weeks,day-13,1260093,37440,3,74913,14982.6,2699,1e935512ce2fa1b9
+    row 23227: two-weeks,day-13,1260522,37440,3,74913,14982.6,2412,fd7b472baa8506f9 -> two-weeks,day-13,1260522,37440,3,74913,14982.6,2699,16f213a31e00e94d
+    row 23228: two-weeks,day-13,1260620,2496,1,5003,1000.6,1267,b11838ca690971b9 -> two-weeks,day-13,1260620,2496,1,5003,1000.6,1267,9f65c26988e8689d
+  life two-weeks               events.csv    identical, 247 rows
+  life two-weeks               taps.csv      identical, 21 rows
+  life two-weeks               segments.csv  identical, 13 rows
+  layout (sim --layout)        layout.json   identical, 1567 values
+
+fuzz before: 200 seeds, 11.80 device-hours, 200 clean
+fuzz after:  200 seeds, 11.80 device-hours, 200 clean
+  every exercised count the same (69 counts)
+
+9 differences
+
+Control: the HEAD sketch with the cave's stage forced to 0 (buildScene's
+int stage = 0;), built and run as record runs it, matches 48503d4 exactly:
+parity frames/events/taps/segments identical once the new cave-grown rows are
+left out, and life two-weeks identical. So every other difference above comes
+from the cave dressing a grown pet's climbers: fuzz-5 and fuzz-6 parity runs
+and two-weeks days 10 and 13 open the cave with the pet past ROOKIE. Those rows
+differ only in hash and changed; pixels, windows, and spi bytes are the same.
