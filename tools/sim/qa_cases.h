@@ -1183,7 +1183,14 @@ std::vector<Scenario> qaCases(void)
       noSweat, wait(28000), expectText("REST?"), sweat,
     }})},
   });
-  for (const std::vector<Scenario> *more : {&roundsHoldSleep, &roundsHoldCalls, &tiredAtNight, &tiredCalls})
+  // Kip's send takes 8 s, and its banner shows from then for 2.2 s.
+  std::vector<Scenario> levelUpAtNight = requiring(kNight && kGrowth, {
+    {"a-climber-stays-awake-for-a-level-up-at-night-and-then-sleeps", atTime(grown(1, kStages[1].days - 1, 0), 23, 0), {
+      wait(500), expectText("Z"), tap("send"), wait(8600), expectText("LEVEL UP!"), expectNoText("Z"), shot("level-up-at-night"),
+      wait(2500), expectNoText("LEVEL UP!"), expectText("Z"),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&roundsHoldSleep, &roundsHoldCalls, &tiredAtNight, &tiredCalls, &levelUpAtNight})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }

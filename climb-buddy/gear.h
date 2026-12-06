@@ -113,6 +113,11 @@ bool levelUpWaiting(uint32_t now) {
   return gLevelUp.on && now - gLevelUp.at < gLevelUp.waitMs;
 }
 
+// From the log until the banner goes.
+bool levelingUp(uint32_t now) {
+  return gLevelUp.on && !levelUpOver(now);
+}
+
 // The climber keeps its old gear until the banner pops up.
 int shownStage(int stage, uint32_t now) {
   return levelUpWaiting(now) ? gLevelUp.from : stage;

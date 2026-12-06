@@ -753,7 +753,8 @@ void stagePresence(PlayScene &scene, uint32_t now) {
   if (nightScene()) {
     scene.backdrop = kNightPlaces[scene.who];
     scene.ambience = {};
-    if (gAct == kActIdle || gAct == kActRest) {
+    // A climber that levels up stays awake under the banner.
+    if ((gAct == kActIdle || gAct == kActRest) && !levelingUp(now)) {
       sleepAtHome(scene, now);
     }
   }
