@@ -8,6 +8,8 @@
 //   cut N K, in a step list                                  power fails after N more NVS writes and the board reboots
 //                                                            from what NVS kept; with K >= 0 that boot arms the next
 //                                                            cut, K writes on, so a cut can land inside setup()
+//   rest X Y, then lift, in a step list                      a thumb rests at X Y, on the bezel below the glass, until
+//                                                            the lift, and the touches between are a second finger
 //
 // fuzz-1 .. fuzz-8 are preview scenarios, so bench.py --parity compares every frame of them too.
 // A run that plans its own steps writes them to fuzz-<seed>.steps in --out, so a violation or
@@ -26,7 +28,7 @@ namespace fuzz
   uint32_t seconds = 60;
   std::string replayPath;
 
-  enum class Kind { Wait, Touch, Slide, Rtc, Cut, Tilt };
+  enum class Kind { Wait, Touch, Slide, Rtc, Cut, Tilt, Rest, Lift };
   // What a planned touch can aim at by name, for the clock episode.
   enum class Place { None, LogButton, ClockTile, DayMinus, DayPlus, ClockSave };
 
@@ -363,6 +365,60 @@ namespace fuzz
     return e;
   }
 
+  // The Core2's touch panel reaches this far below the screen, over the bezel.
+  const int kBezelH = 40;
+
+  // Thumbs and brief taps, drawn from a stream of their own after a step. A
+  // thumb holding the board rests on the bezel, at times past the dim and the
+  // sleep or across 19:00, while another finger taps beside it. A tap of 1 to
+  // 5 ms can land and lift between two reads of the touch chip, and some come
+  // to a sleeping board. None counts against the touch time.
+  void thumbSteps(Rng &rng, std::vector<Step> &steps)
+  {
+    int roll = rng.in(0, 9999);
+    if (roll >= 170) { return; }
+    auto tap = [&](int lo, int hi) {
+      Step s = {Kind::Touch, rng.in(lo, hi)};
+      s.aim = rng.next() | 1u;
+      return s;
+    };
+    if (roll < 100)
+    {
+      steps.push_back(tap(1, 5));
+      return;
+    }
+    if (roll < 110)
+    {
+      steps.push_back({Kind::Wait, rng.in(91000, 200000)});
+      steps.push_back(tap(1, 5));
+      return;
+    }
+    bool evening = roll < 120;
+    long ms = rng.in(100, 5000);
+    if (evening)
+    {
+      long at = 19 * 3600 - rng.in(5, 120);
+      Step jump = {Kind::Rtc, 0};
+      jump.dayAt = 86400 + at;
+      steps.push_back(jump);
+      ms = (19 * 3600 - at) * 1000 + rng.in(5000, 90000);
+    }
+    else if (roll < 135) { ms = rng.in(61000, 200000); }
+    Step rest = {Kind::Rest, 0};
+    rest.x = rng.in(0, kScreenW - 1);
+    rest.y = rng.in(kScreenH, kScreenH + kBezelH - 1);
+    steps.push_back(rest);
+    for (int n = rng.in(roll < 135 ? 0 : 1, 2); n > 0; --n)
+    {
+      int wait = rng.in(0, (int)ms / 2);
+      ms -= wait;
+      steps.push_back({Kind::Wait, wait});
+      steps.push_back(rng.in(0, 3) ? tap(30, 160) : tap(1, 5));
+    }
+    steps.push_back({Kind::Wait, (int)ms});
+    steps.push_back({Kind::Lift, 0});
+  }
+
   Plan plan(uint32_t seed)
   {
     Rng rng{seed};
@@ -483,12 +539,23 @@ namespace fuzz
     // One seed in five gets a clock episode, from its own stream, so the
     // other seeds keep their steps.
     Rng clocks{seed ^ 0xc10cu};
+    std::vector<Step> episode;
+    size_t clockAt = steps.size() + 1;
     if (clocks.in(0, 4) == 0)
     {
-      std::vector<Step> episode = clockEpisode(clocks);
-      steps.insert(steps.begin() + clocks.in(0, (int)steps.size()), episode.begin(), episode.end());
+      episode = clockEpisode(clocks);
+      clockAt = clocks.in(0, (int)steps.size());
     }
-    p.steps = steps;
+    // Thumbs and brief taps go after the steps, and never into the clock episode.
+    Rng thumbs{seed ^ 0x7b0bu};
+    p.steps.clear();
+    for (size_t i = 0; i <= steps.size(); ++i)
+    {
+      if (i == clockAt) { p.steps.insert(p.steps.end(), episode.begin(), episode.end()); }
+      if (i == steps.size()) { break; }
+      p.steps.push_back(steps[i]);
+      thumbSteps(thumbs, p.steps);
+    }
     // Each board's sleep timer runs up to 5% fast or slow, from its own stream.
     Rng drift{seed ^ 0xd41fu};
     p.start.timerPpm = drift.in(-50000, 50000);
@@ -601,6 +668,8 @@ namespace fuzz
     case Kind::Rtc: snprintf(buf, sizeof(buf), "rtc %ld", s.seconds); break;
     case Kind::Cut: snprintf(buf, sizeof(buf), "cut %d %d", s.writes, s.bootWrites); break;
     case Kind::Tilt: snprintf(buf, sizeof(buf), "tilt %d %d %d %d", s.mg[0], s.mg[1], s.mg[2], s.ms); break;
+    case Kind::Rest: snprintf(buf, sizeof(buf), "rest %d %d", s.x, s.y); break;
+    case Kind::Lift: snprintf(buf, sizeof(buf), "lift"); break;
     }
     return buf;
   }
@@ -695,6 +764,8 @@ namespace fuzz
       else if (op == "rtc") { s.kind = Kind::Rtc; words >> s.seconds; }
       else if (op == "cut") { s.kind = Kind::Cut; words >> s.writes >> s.bootWrites; }
       else if (op == "tilt") { s.kind = Kind::Tilt; words >> s.mg[0] >> s.mg[1] >> s.mg[2] >> s.ms; }
+      else if (op == "rest") { s.kind = Kind::Rest; words >> s.x >> s.y; }
+      else if (op == "lift") { s.kind = Kind::Lift; }
       else
       {
         fprintf(stderr, "%s: unknown step: %s\n", path.c_str(), line.c_str());
@@ -811,8 +882,32 @@ namespace fuzz
     // While a cut is armed: the last state NVS read back exactly as memory held it.
     Board whole = {};
     bool gameOver = false;
+    // When the resting thumb landed.
+    uint32_t thumbAt = 0;
   };
   Run current;
+
+  const char *const kThumb = "thumb";
+
+  bool thumbDown(void) { return current.rec && current.rec->resting.count(kThumb) > 0; }
+
+  void restThumb(const Step &s)
+  {
+    current.rec->rest({kThumb, s.x, s.y, sim::kUntimed});
+    current.thumbAt = sim::clockMs;
+  }
+
+  // The thumb resting after steps before from, as perform() leaves it.
+  const Step *thumbBefore(const std::vector<Step> &steps, size_t from)
+  {
+    const Step *thumb = nullptr;
+    for (size_t i = 0; i < from && i < steps.size(); ++i)
+    {
+      if (steps[i].kind == Kind::Rest && !thumb) { thumb = &steps[i]; }
+      if (steps[i].kind == Kind::Lift) { thumb = nullptr; }
+    }
+    return thumb;
+  }
 
   [[noreturn]] void fail(const char *invariant, const std::string &detail)
   {
@@ -1178,6 +1273,7 @@ namespace fuzz
     watch.calledAt = startMs;
     watch.volumeBefore = watch.volume;
     current.tally[watch.before == Presence::Asleep ? "calls-from-sleep" : "calls-while-awake"] += 1;
+    if (thumbDown()) { current.tally["calls-under-a-resting-thumb"] += 1; }
     int today = rtcDay(startMs);
     long second = rtcSecond(startMs);
     const Pet &was = b.pet;
@@ -1315,13 +1411,14 @@ namespace fuzz
       rec.sleptThrough(s.seconds);
       watch.jumpedBack = watch.jumpedBack || (rec.asleep && s.seconds < 0);
     }
-    if ((s.kind == Kind::Touch || s.kind == Kind::Slide) && (rec.asleep || presence == Presence::Asleep))
+    bool lands = s.kind == Kind::Touch || s.kind == Kind::Slide || (s.kind == Kind::Rest && !thumbDown());
+    if (lands && (rec.asleep || presence == Presence::Asleep))
     {
       watch.waking = true;
       watch.wakeLogs = sessionLogs(pet);
       current.tally["wake-touches"] += 1;
     }
-    if ((s.kind == Kind::Touch || s.kind == Kind::Slide) && rec.asleep)
+    if (lands && rec.asleep)
     {
       watch.woken = true;
       watch.wokenAt = sim::clockMs;
@@ -1502,6 +1599,8 @@ namespace fuzz
 
   void perform(sim::Recorder &rec, const Step &s)
   {
+    if ((s.kind == Kind::Touch || s.kind == Kind::Slide) && thumbDown()) { current.tally["taps-beside-a-resting-thumb"] += 1; }
+    if (s.kind == Kind::Touch && s.ms <= 5) { current.tally[rec.asleep ? "taps-of-1-to-5-ms-while-asleep" : "taps-of-1-to-5-ms"] += 1; }
     switch (s.kind)
     {
     case Kind::Wait: rec.run(s.ms); break;
@@ -1518,6 +1617,21 @@ namespace fuzz
       current.tally[s.ms > 0 ? "tilts-held-in-the-game" : "tilts"] += 1;
       if (s.ms > 0) { rec.run(s.ms); }
       break;
+    // A step list cut short may rest a thumb that already rests, or lift none.
+    case Kind::Rest:
+      if (thumbDown()) { break; }
+      restThumb(s);
+      current.tally["thumb-rests"] += 1;
+      break;
+    case Kind::Lift:
+    {
+      if (!thumbDown()) { break; }
+      uint32_t held = sim::clockMs - current.thumbAt;
+      if (held >= kSleepAfterMs) { current.tally["thumb-rests-past-the-sleep-time"] += 1; }
+      else if (held >= kDimAfterMs) { current.tally["thumb-rests-past-the-dim-time"] += 1; }
+      rec.lift({kThumb, 0, 0, sim::kUntimed});
+      break;
+    }
     }
   }
 
@@ -1713,6 +1827,8 @@ namespace fuzz
     sim::nvsWrote = wrote;
     current.writesAtLoop = sim::nvsWrites;
     M5.begin();
+    // A thumb resting on the bezel stays there through a power cut.
+    if (const Step *thumb = resume.empty() ? nullptr : thumbBefore(p.steps, from)) { restThumb(*thumb); }
     rec.boot();
     current.before = memory();
     current.view = view();
