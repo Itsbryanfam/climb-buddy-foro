@@ -1,0 +1,72 @@
+The three life days, recorded with tools/eval/record.py from the build
+tools/eval/ab.py makes with no defines (-DSIM_LIFE only), at 48503d4,
+before this round, and at this round's last firmware commit. Each tree
+records with its own tools, since 48503d4's sketch does not build with
+this round's tools/sim.
+
+  climbing-day  1:05.0, 7 cards, 72 log lines in both. The videos are the same bytes.
+  lazy-day      0:32.4, 7 cards, 58 log lines before and 60 now.
+  two-weeks     1:36.1, 13 cards, 155 log lines in both.
+
+two-weeks-cave-gear-before-after.png shows two-weeks at 1:04.4, 1:05.5,
+1:23.0 and 1:24.2, 48503d4 on the left and now on the right: the cave
+grid and the climber's note as Dusty is picked on Dec 16 and Kip on Dec
+19. Before, the climbers in the cave wore no gear. Now each wears its
+stage's gear, in the grid and on the note, and Kip's flag clears the
+note's frame. The log names no cave frame, so it does not change for this.
+
+What changed in the logs, all from the sleep timer, which now stops a
+long wait a sixteenth short where it stopped a thirty-second short:
+
+== climbing-day.log.txt
+
+== lazy-day.log.txt
+32,33c32,35
+< 0:19.3  Sun Dec 6, 6:59:50 PM     Board wakes (timer)
+< 0:19.3  Sun Dec 6, 6:59:50 PM     Board sleeps (wakes on a touch or after 10 s)
+---
+> 0:19.3  Sun Dec 6, 6:59:41 PM     Board wakes (timer)
+> 0:19.3  Sun Dec 6, 6:59:41 PM     Board sleeps (wakes on a touch or after 17 s)
+> 0:19.3  Sun Dec 6, 6:59:58 PM     Board wakes (timer)
+> 0:19.3  Sun Dec 6, 6:59:58 PM     Board sleeps (wakes on a touch or after 2 s)
+
+== two-weeks.log.txt
+13c13
+< 0:12.9  Tue Dec 8, 6:00:00 PM     Board sleeps (wakes on a touch or after 58 min)
+---
+> 0:12.9  Tue Dec 8, 6:00:00 PM     Board sleeps (wakes on a touch or after 56 min)
+26c26
+< 0:19.8  Wed Dec 9, 6:00:00 PM     Board sleeps (wakes on a touch or after 58 min)
+---
+> 0:19.8  Wed Dec 9, 6:00:00 PM     Board sleeps (wakes on a touch or after 56 min)
+39c39
+< 0:27.2  Fri Dec 11, 6:00:00 PM    Board sleeps (wakes on a touch or after 58 min)
+---
+> 0:27.2  Fri Dec 11, 6:00:00 PM    Board sleeps (wakes on a touch or after 56 min)
+49c49
+< 0:32.4  Fri Dec 11, 6:01:33 PM    Board sleeps (wakes on a touch or after 56 min)
+---
+> 0:32.4  Fri Dec 11, 6:01:33 PM    Board sleeps (wakes on a touch or after 54 min)
+83c83
+< 0:50.8  Tue Dec 15, 6:00:00 PM    Board sleeps (wakes on a touch or after 58 min)
+---
+> 0:50.8  Tue Dec 15, 6:00:00 PM    Board sleeps (wakes on a touch or after 56 min)
+98c98
+< 1:02.2  Wed Dec 16, 6:00:00 PM    Board sleeps (wakes on a touch or after 58 min)
+---
+> 1:02.2  Wed Dec 16, 6:00:00 PM    Board sleeps (wakes on a touch or after 56 min)
+113c113
+< 1:10.5  Fri Dec 18, 6:00:00 PM    Board sleeps (wakes on a touch or after 58 min)
+---
+> 1:10.5  Fri Dec 18, 6:00:00 PM    Board sleeps (wakes on a touch or after 56 min)
+
+lazy-day: the board slept toward the 7 PM call and woke at 6:59:50 PM for a
+last 10 s wait. Its earlier wait now ends 9 s sooner, at 6:59:41 PM, so it
+waits 19 - 1 - 1 = 17 s, wakes at 6:59:58 PM, and waits the last 2 s. One
+more timer wake, and the call still comes at 7:00:00 PM.
+
+two-weeks: at 6:00:00 PM the call is 3600 s out. The wait was
+3600 - 3600/32 - 1 = 3487 s, 58 min, and is now 3600 - 3600/16 - 1 = 3374 s,
+56 min. From 6:01:33 PM, 3507 s out, it was 3397 s, 56 min, and is 3287 s,
+54 min. Every later line is the same, so the extra short wake before 7 PM
+falls inside the cards.
