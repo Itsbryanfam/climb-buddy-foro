@@ -1039,9 +1039,11 @@ namespace fuzz
 
     if (watch.waking)
     {
-      check("wake-touch-presses-nothing", !holding(held) && sessionLogs(pet()) <= watch.wakeLogs,
-            [&] { return str("the touch that woke the board holds part %d, and the session went from %d to %d logs", (int)held.part, watch.wakeLogs, sessionLogs(pet())); });
-      if (!finger) { watch.waking = false; }
+      check("wake-touch-presses-nothing", ownerId == kNoOwner && !holding(held) && sessionLogs(pet()) <= watch.wakeLogs, [&] {
+        return str("the touch that woke the board %s and holds part %d, and the session went from %d to %d logs", ownerId == kNoOwner ? "owns nothing" : "owns the touch",
+                   (int)held.part, watch.wakeLogs, sessionLogs(pet()));
+      });
+      if (presence != Presence::Asleep && !finger) { watch.waking = false; }
     }
 
     if (presence != Presence::Asleep && shown.screen == Screen::Play)
