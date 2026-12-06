@@ -1136,5 +1136,26 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+
+  // Presence with the other features. A round of Catch is played by tilting,
+  // and it counts as using the board until it ends: PLAY opens about 25 s
+  // before the round's end, and the minute before the screen dims starts
+  // there.
+  std::vector<Scenario> roundsHoldSleep = requiring(kSleep && kGame, {
+    {"a-round-of-catch-keeps-the-screen-lit-until-a-minute-after-it-ends", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(60000), expectBacklight(day), expectText("TIME!"), wait(25000), expectBacklight(dayDim), wait(30000), expectAsleep(true),
+    }})},
+  });
+  // PLAY opens at 6:59:45 PM, so the round runs past 7 PM to 7:00:10.
+  std::vector<Scenario> roundsHoldCalls = requiring(kCalls && kGame, {
+    {"the-call-waits-for-a-round-of-catch-and-a-minute-after-it", {1, 50, true, 0, 0, {2026, 12, 4, 18, 59}}, join({{wait(44500)}, openLog, playWithDayTilts, {
+      wait(15000), expectTone(false), expectNoText("TIME!"), expectText("SCORE"),
+      wait(52200), expectTone(false), expectText("TIME!"), wait(16000), expectTone(true), bubble, expectNoText("TIME!"),
+    }})},
+  });
+  for (const std::vector<Scenario> *more : {&roundsHoldSleep, &roundsHoldCalls})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }
