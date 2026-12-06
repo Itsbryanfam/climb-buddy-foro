@@ -17,6 +17,7 @@
 
 #include <M5Unified.h>
 #include <Preferences.h>
+#include <esp_sleep.h>
 #include "play.h"
 #include "day.h"
 #include "trace.h"
@@ -662,6 +663,9 @@ Presence presence = Presence::Awake;
 // Catch was in play, or the board woke. A round is played by tilting, so it
 // counts as a touch.
 uint32_t touchedAt = 0;
+// The touch interrupt ended the last light sleep. The finger may have lifted
+// before the first read of the touch chip after the wake.
+bool wokeByTouch = false;
 // The backlight level last set.
 uint8_t light = kLightDay;
 // When the call started, the next note of its tune, the motor's level, and
@@ -935,6 +939,10 @@ void sleepNow() {
   M5.Display.sleep();
   light = 0;
   M5.Power.lightSleep(callTimerUs(), true);
+  // M5Unified wakes on the touch interrupt by ext0, as the Core2's GPIO39 is
+  // an RTC pin, or by GPIO wakeup on a pin that is not.
+  esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  wokeByTouch = cause == ESP_SLEEP_WAKEUP_EXT0 || cause == ESP_SLEEP_WAKEUP_GPIO;
   // M5.update() skips the touch chip within TOUCH_MIN_UPDATE_MSEC of its last
   // read, which came before the sleep, and would miss the touch that woke it.
   delay(m5::Touch_Class::TOUCH_MIN_UPDATE_MSEC + 1);
@@ -954,8 +962,10 @@ bool stepPresence(uint32_t now) {
     if (screen == Screen::Play && overlay != kOverlayClock) {
       readRtc();
     }
-    if (landed) {
+    if (landed || wokeByTouch) {
+      wokeByTouch = false;
       presence = Presence::Awake;
+      touchedAt = now;
       ownerId = kNoOwner;
       held = {};
       wakeScreen(now);

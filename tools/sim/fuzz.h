@@ -1067,8 +1067,9 @@ namespace fuzz
   }
 
   // Presence: sleep, night, the headlamp and the evening call, checked after
-  // every loop, and the sleep timer, checked before every step while the board
-  // sleeps. What the checks carry from one loop to the next:
+  // every loop, the sleep timer, checked before every step while the board
+  // sleeps, and the wake on a touch, checked as the board goes to sleep. What
+  // the checks carry from one loop to the next:
   struct Watch
   {
     Presence before = Presence::Awake;
@@ -1085,6 +1086,10 @@ namespace fuzz
     // A touch that began while the board slept, and the logs before it.
     bool waking = false;
     int wakeLogs = 0;
+    // A touch landed on the board in light sleep, at this time, and the loop
+    // after the wake has not ended yet.
+    bool woken = false;
+    uint32_t wokenAt = 0;
     // The RTC went back while the board slept, which only the fuzzer can do.
     bool jumpedBack = false;
     // A round of Catch was in play as the loop began, which counts as a finger.
@@ -1190,6 +1195,13 @@ namespace fuzz
     Fingers touch = fingers(now);
     bool finger = touch.inUse;
     if (finger || watch.round) { watch.fingerAt = now; }
+    // The loop after a touch wake counts the wake as a touch, even when the
+    // finger lifted before the sketch read the chip.
+    if (watch.woken && now > watch.wokenAt)
+    {
+      watch.woken = false;
+      watch.fingerAt = now;
+    }
     uint32_t idle = now - std::max(watch.fingerAt, watch.calledAt);
     bool calling = presence == Presence::Calling;
     check("rounds-hold-presence", !watch.round || presence == Presence::Awake,
@@ -1298,6 +1310,11 @@ namespace fuzz
       watch.waking = true;
       watch.wakeLogs = sessionLogs(pet);
       current.tally["wake-touches"] += 1;
+    }
+    if ((s.kind == Kind::Touch || s.kind == Kind::Slide) && rec.asleep)
+    {
+      watch.woken = true;
+      watch.wokenAt = sim::clockMs;
     }
   }
 
@@ -1461,10 +1478,16 @@ namespace fuzz
 
   // On the board's thread, as lightSleep() stops it mid-loop. That loop ends
   // only after the wake, so a day it caught up to before sleeping counts now.
+  // A touch that landed in the last sleep woke the board, so the loop after
+  // the wake ends awake, before the board sleeps again.
   void beforeSleep(void)
   {
     current.sleepDay = rtcDay(sim::clockMs);
     if (!dayBehind(pet, current.sleepDay)) { current.behind = false; }
+    check("touch-wakes", !watch.woken, [&] {
+      return str("the board sleeps again at %u ms, in the loop after a touch landed on it at %u ms, with a finger %s", sim::clockMs, watch.wokenAt,
+                 fingers(sim::clockMs).any ? "down" : "up");
+    });
   }
 
   void perform(sim::Recorder &rec, const Step &s)
