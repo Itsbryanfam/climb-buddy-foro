@@ -942,9 +942,10 @@ void sleepNow() {
   light = 0;
   M5.Power.lightSleep(callTimerUs(), true);
   // M5Unified wakes on the touch interrupt by ext0, as the Core2's GPIO39 is
-  // an RTC pin, or by GPIO wakeup on a pin that is not.
-  esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
-  wokeByTouch = cause == ESP_SLEEP_WAKEUP_EXT0 || cause == ESP_SLEEP_WAKEUP_GPIO;
+  // an RTC pin, or by GPIO wakeup on a pin that is not. The single cause
+  // reads as the timer when the touch and the timer wake the board together.
+  uint32_t causes = esp_sleep_get_wakeup_causes();
+  wokeByTouch = causes & ((1u << ESP_SLEEP_WAKEUP_EXT0) | (1u << ESP_SLEEP_WAKEUP_GPIO));
   // M5.update() skips the touch chip within TOUCH_MIN_UPDATE_MSEC of its last
   // read, which came before the sleep, and would miss the touch that woke it.
   delay(m5::Touch_Class::TOUCH_MIN_UPDATE_MSEC + 1);
