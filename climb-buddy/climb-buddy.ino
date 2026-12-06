@@ -777,7 +777,8 @@ void stepCall(uint32_t now) {
   setBuzz(buzzAt(into));
 }
 
-// A call closes whatever sheet was left open and lights the screen.
+// A call closes whatever sheet was left open and lights the screen. Its
+// start and its end change the scene, so each makes a frame due at once.
 void startCall(uint32_t now) {
   if (overlay == kOverlayClock) {
     cancelClock();
@@ -787,7 +788,8 @@ void startCall(uint32_t now) {
   cancelAction();
   world.lastCallYmd = readRtc();
   remember();
-  bool asleep = presence == Presence::Asleep;
+  // Only a sleeping display has its backlight off.
+  bool dark = light == 0;
   presence = Presence::Calling;
   callAt = now;
   touchedAt = now;
@@ -795,20 +797,22 @@ void startCall(uint32_t now) {
   volumeBefore = M5.Speaker.getVolume();
   M5.Speaker.setVolume(kCallVolume);
   stepCall(now);
-  if (asleep) {
+  if (dark) {
     wakeScreen(now);
   } else {
+    nextFrameAt = now;
     setLight(lightFor(presence, nightScene()));
   }
   traceLine("call");
 }
 
-void endCall() {
+void endCall(uint32_t now) {
   if (callNote < kCallNotes || M5.Speaker.isRunning()) {
     endTune();
   }
   setBuzz(0);
   presence = Presence::Awake;
+  nextFrameAt = now;
 }
 
 void setLight(uint8_t level) {
@@ -841,7 +845,8 @@ void sleepNow() {
 // that ends a call presses as usual, since the call lit the screen.
 bool stepPresence(uint32_t now) {
   bool landed = fingerLanded();
-  if (landed || fingerDown()) {
+  bool touching = landed || fingerDown();
+  if (touching) {
     touchedAt = now;
   }
   if (presence == Presence::Asleep) {
@@ -867,19 +872,21 @@ bool stepPresence(uint32_t now) {
       stepCall(now);
       return true;
     }
-    endCall();
+    endCall(now);
   }
   uint32_t idle = now - touchedAt;
   presence = kSleep && idle >= kSleepAfterMs ? Presence::Asleep : kSleep && idle >= kDimAfterMs ? Presence::Dim : Presence::Awake;
-  if (presence == Presence::Asleep) {
-    return true;
-  }
-  if (now - callCheckedAt >= kCallCheckMs) {
+  // A due call comes before sleep, and never under a finger or before the
+  // release of the press it made.
+  if (!touching && ownerId == kNoOwner && (presence == Presence::Asleep || now - callCheckedAt >= kCallCheckMs)) {
     callCheckedAt = now;
     if (callDue()) {
       startCall(now);
       return true;
     }
+  }
+  if (presence == Presence::Asleep) {
+    return true;
   }
   setLight(lightFor(presence, nightScene()));
   return true;
