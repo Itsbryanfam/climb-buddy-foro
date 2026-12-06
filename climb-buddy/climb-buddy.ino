@@ -773,9 +773,10 @@ bool rtcClock(int &today, long &second) {
   return true;
 }
 
-// Rest counts as a log, and the pet's day can be older than today.
+// Rest counts as a log. The pet's day can be older than today, or later, and
+// the next clock read moves a later day onto today with its log.
 bool callOwed(int today) {
-  bool logged = pet.progress.ymd == today && pet.progress.protectedDay;
+  bool logged = pet.progress.ymd >= today && pet.progress.protectedDay;
   return !logged && world.lastCallYmd != today;
 }
 
