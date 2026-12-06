@@ -49,6 +49,9 @@ int clockSnapMinute = 0;
 
 M5Canvas canvas(&M5.Display);
 Scene shown = {};
+// The PLAY sheet's round. It lives in memory only, so the best score lasts
+// until the board restarts.
+Game game = {};
 
 const uint16_t kHoldMs = 500;
 
@@ -112,6 +115,8 @@ const char *heldName(const Held &h) {
       return "undo";
     case HeldPart::Back:
       return "back";
+    case HeldPart::Again:
+      return "again";
     case HeldPart::None:
       break;
   }
@@ -193,7 +198,7 @@ Pop popOver(const Actor &actor, int kind, int points, int scale) {
 
 void startPop(int kind, int points, int scale) {
   PlayScene staged = {};
-  stageClimber(staged, characterIndex, pet().happiness, millis());
+  stageClimber(staged, characterIndex, pet().happiness, millis(), tired(pet().energy));
   popStart = popOver(staged.actor, kind, points, scale);
   popAt = millis();
 }
@@ -264,6 +269,7 @@ void logTile(LogTile tile) {
     return;
   } else if (tile == LogTile::Play) {
     overlay = kOverlayGame;
+    startGame(game, millis());
     return;
   } else {
     return;
@@ -456,6 +462,8 @@ Held heldAt(int x, int y) {
   } else if (overlay == kOverlayStats || overlay == kOverlayGame) {
     if (inRect(chipTouchRect(backChipRect()), x, y)) {
       h.part = HeldPart::Back;
+    } else if (overlay == kOverlayGame && game.over && inRect(chipTouchRect(againChipRect()), x, y)) {
+      h.part = HeldPart::Again;
     }
   } else if (y >= kButtonY) {
     BarButton button = buttonAt(x);
@@ -493,6 +501,8 @@ void release(const Held &h) {
     logTile(h.tile);
   } else if (h.part == HeldPart::Back) {
     overlay = kOverlayLog;
+  } else if (h.part == HeldPart::Again) {
+    startGame(game, millis());
   } else if (h.part == HeldPart::Undo) {
     // A date that turned since the last pull closes the undo first.
     readRtc();
@@ -556,7 +566,15 @@ Scene buildScene(uint32_t now) {
   }
   PlayScene &play = scene.play;
   play.who = characterIndex;
-  stageClimber(play, characterIndex, pet().happiness, now);
+  stageClimber(play, characterIndex, pet().happiness, now, tired(pet().energy));
+  if (overlay == kOverlayNone) {
+    if (kEnergy) {
+      play.energy = {true, pet().energy.level};
+    }
+    if (tired(pet().energy)) {
+      stageTired(play, now);
+    }
+  }
   if (held.part == HeldPart::Pet) {
     play.pop = popOver(play.actor, kPopHearts, 0, 1);
   } else if (popStart.kind != kPopNone && now - popAt < kPopMs) {
@@ -580,9 +598,24 @@ Scene buildScene(uint32_t now) {
   } else if (overlay == kOverlayStats) {
     play.overlay.stats = {held.part == HeldPart::Back};
   } else if (overlay == kOverlayGame) {
-    play.overlay.game = {held.part == HeldPart::Back};
+    if (kGame) {
+      play.overlay.game = gameSheet(game, characterIndex, now);
+    }
+    play.overlay.game.backDown = held.part == HeldPart::Back;
+    play.overlay.game.againDown = held.part == HeldPart::Again;
   }
   return scene;
+}
+
+// How far the board leans toward its left edge (below 0) or its right edge,
+// in thousandths of g.
+int tiltMg() {
+  float x = 0;
+  float y = 0;
+  float z = 0;
+  // getAccel reports false when no new sample came in, yet still gives the last one.
+  M5.Imu.getAccel(&x, &y, &z);
+  return (int)lroundf(x * 1000.0f);
 }
 
 void paint(uint32_t now) {
@@ -595,6 +628,9 @@ void paint(uint32_t now) {
   }
   if (now - popAt >= kPopMs) {
     popStart = {};
+  }
+  if (kGame && screen == Screen::Play && overlay == kOverlayGame) {
+    stepGame(game, now, tiltMg());
   }
   // Static: a Damage is 2 KB, and the ESP32 Arduino loop task has an 8 KB stack.
   static Damage damage;

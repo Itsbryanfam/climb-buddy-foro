@@ -596,5 +596,154 @@ std::vector<Scenario> qaCases(void)
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
+
+  // Kip's pet saved today at the given energy, everything else new.
+  auto kipWithEnergy = [](int level) {
+    Pet all[kCharacterCount] = {kNewPet, kNewPet, kNewPet, kNewPet};
+    all[petSlot(1)].progress.ymd = 20261204;
+    all[petSlot(1)].energy.level = level;
+    return Seed{1, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(all, {})};
+  };
+  std::vector<Scenario> energy = requiring(kEnergy, {
+    {"an-attempt-spends-10-energy-and-still-earns-2", kip, {
+      wait(500), expectNvs("energy", 100), tap("attempt"), wait(300), expectNvs("energy", 90), expectText("HAPPY 52"), expectNvs("happy", 52),
+    }},
+    {"a-send-spends-20-energy-and-still-earns-10", kip, {
+      wait(500), tap("send"), wait(300), expectNvs("energy", 80), expectText("HAPPY 60"), expectNvs("happy", 60),
+    }},
+    {"a-warm-up-spends-5-training-25-and-endurance-30", kip, join({{wait(500)}, openLog, {
+      tap("log.warmup"), wait(1000), expectNvs("energy", 95),
+    }, openLog, {
+      tap("log.training"), wait(1000), expectNvs("energy", 70),
+    }, openLog, {
+      tap("log.endurance"), wait(1000), expectNvs("energy", 40), expectText("HAPPY 63"),
+    }})},
+    {"a-logged-rest-brings-back-60-energy-up-to-100", kipWithEnergy(20), join({{wait(500)}, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("energy", 80),
+    }, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("energy", 100), expectText("HAPPY 58"),
+    }})},
+    {"energy-stops-at-0-and-logging-still-pays", kipWithEnergy(10), {
+      wait(500), tap("send"), wait(300), expectNvs("energy", 0), expectText("HAPPY 60"),
+      wait(1500), tap("attempt"), wait(300), expectNvs("energy", 0), expectText("HAPPY 62"), expectNvs("gained", 12),
+    }},
+    {"each-new-day-brings-back-10-energy", kipWithEnergy(40), join({{wait(500)}, nextDay, {
+      expectNvs("energy", 50), setRtc(2026, 12, 8, 9, 0), wait(1000), expectNvs("energy", 80), expectText("DEC 8"),
+    }})},
+    {"a-new-day-brings-energy-back-to-100-at-most", kipWithEnergy(95), join({{wait(500)}, nextDay, {
+      expectNvs("energy", 100),
+    }})},
+    {"setting-the-clock-to-a-later-day-brings-back-no-energy", kipWithEnergy(40), join({{wait(500)}, openClock, {
+      tap("clock.day+"), wait(300), tap("clock.save"), wait(700), expectText("DEC 5"), expectNvs("energy", 40),
+    }})},
+    {"undo-gives-back-the-energy", kip, {
+      wait(500), tap("send"), wait(300), expectNvs("energy", 80), tap("undo"), wait(300), expectText("UNDONE"), expectNvs("energy", 100),
+    }},
+    {"energy-survives-a-reboot", kip, {
+      wait(500), tap("send"), wait(300), reboot(), wait(500), expectNvs("energy", 80),
+    }},
+    {"the-gauge-shows-the-energy-and-hides-under-a-sheet", kip, join({{
+      wait(500), expectText("ENERGY 100"), expectColorIn(61, 28, 20, 6, 90, 200, 120), tap("send"), wait(300), expectText("ENERGY 80"),
+    }, openLog, {
+      expectNoText("ENERGY"), tap("log.done"), wait(300), expectText("ENERGY 80"),
+    }})},
+    {"the-gauge-turns-yellow-below-60-and-orange-below-35", kipWithEnergy(59), {
+      wait(500), expectText("ENERGY 59"), expectColorIn(61, 28, 20, 6, 230, 210, 70), tap("attempt"), wait(300), tap("attempt"), wait(300),
+      expectText("ENERGY 39"), tap("attempt"), wait(300), expectText("ENERGY 29"), expectColorIn(61, 28, 20, 6, 255, 120, 40),
+    }},
+    {"a-tired-climber-sweats-and-asks-for-a-rest-now-and-then", kipWithEnergy(30), {
+      wait(500), expectText("REST?"), expectColorIn(0, 20, 320, 180, 130, 200, 255),
+      wait(3000), expectNoText("REST?"), expectColorIn(0, 20, 320, 180, 130, 200, 255),
+      wait(2000), expectText("REST?"),
+    }},
+    {"a-climber-at-35-energy-is-not-tired", kipWithEnergy(35), {
+      wait(500), expectText("ENERGY 35"), expectNoText("REST?"),
+    }},
+    {"a-logged-rest-ends-the-tired-look", kipWithEnergy(30), join({{wait(500), expectText("REST?")}, openLog, {
+      tap("log.rest"), wait(1000), expectNvs("energy", 90), wait(3500), expectText("ENERGY 90"), expectNoText("REST?"),
+    }})},
+  });
+  std::vector<Scenario> energyPaused = requiring(kEnergy && kPetPerClimber, {
+    {"a-paused-climber-keeps-its-energy-until-it-is-shown-again", kip, join({{
+      wait(500), tap("send"), wait(300), expectNvs("kip.energy", 80),
+    }, toDusty, {
+      tap("attempt"), wait(300), expectNvs("dusty.energy", 90), setRtc(2026, 12, 7, 9, 0), wait(1000),
+      expectNvs("dusty.energy", 100), expectNvs("kip.energy", 80),
+    }, toKip, {
+      expectText("DEC 7"), expectNvs("kip.energy", 80), expectNvs("dusty.energy", 100), setRtc(2026, 12, 8, 9, 0), wait(1000),
+      expectNvs("kip.energy", 90),
+    }})},
+  });
+  std::vector<Scenario> noEnergy = requiring(!kEnergy, {
+    {"without-energy-logs-and-days-leave-it-alone", kipWithEnergy(20), join({{
+      wait(500), tap("send"), wait(300), expectNvs("energy", 20), expectText("HAPPY 60"),
+    }, nextDay, {
+      expectNvs("energy", 20),
+    }})},
+    {"without-energy-there-is-no-gauge-and-no-tired-look", kipWithEnergy(20), {
+      wait(500), expectText("HAPPY 50"), expectNoText("ENERGY"), expectNoText("REST?"),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&energy, &energyPaused, &noEnergy})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
+
+  // The PLAY sheet's Catch, tilted the way the day scripts tilt it: toward the
+  // left edge 1.2 s after PLAY opens, toward the right 0.8 s later, then flat.
+  const std::vector<Action> playWithDayTilts = {
+    tap("log.play"), wait(1200), tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(800), tilt(0, 0, 1000),
+  };
+  std::vector<Scenario> catchGame = requiring(kGame, {
+    {"play-starts-a-round-with-a-score-a-tilt-hint-and-a-full-bar", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(300), expectText("PLAY"), expectText("SCORE 0"), expectText("< TILT TO RUN >"), expectNoText("AGAIN"),
+      expectColorIn(270, 62, 10, 3, 255, 214, 120),
+    }})},
+    {"the-day-scripts-tilts-catch-four-holds-the-last-gold-for-6-points", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(500), expectText("+3"), expectText("SCORE 6"), expectNoText("< TILT TO RUN >"), wait(700), expectNoText("+3"),
+    }})},
+    // Kip's helmet red shows where Kip is.
+    {"tilting-toward-an-edge-runs-the-climber-that-way", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(1000), tilt(-700, 0, 714), wait(700), expectColorIn(30, 62, 80, 124, 238, 60, 41),
+      tilt(700, 0, 714), wait(1600), expectColorIn(230, 62, 60, 124, 238, 60, 41),
+    }})},
+    {"a-board-left-flat-catches-none-of-the-first-holds", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(3800), expectText("SCORE 0"), expectText("< TILT TO RUN >"), wait(400), expectNoText("< TILT TO RUN >"),
+    }})},
+    {"the-round-ends-at-25-seconds-with-time-the-score-and-a-new-best", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(18200), expectColorIn(30, 62, 20, 3, 255, 120, 40), expectNoText("TIME!"),
+      wait(4300), expectText("TIME!"), expectText("SCORE 12"), expectText("NEW BEST!"), expectText("AGAIN"), expectNoText("< TILT TO RUN >"),
+      wait(1500), expectColorIn(30, 62, 260, 124, 255, 120, 140),
+    }})},
+    // Where the holds fall depends only on the round since the board started,
+    // so these tilts score 12 in the first round, and a flat board 5 in the second.
+    {"again-plays-another-round-and-keeps-the-best", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(22300), tap("sheet.again"), wait(300), expectText("SCORE 0"), expectText("< TILT TO RUN >"), expectNoText("TIME!"),
+      expectNoText("AGAIN"), wait(25000), expectText("TIME!"), expectText("SCORE 5"), expectText("BEST 12"),
+    }})},
+    {"the-best-lasts-until-the-board-restarts", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(22300), expectText("NEW BEST!"), reboot(), wait(500),
+    }, openLog, playWithDayTilts, {
+      wait(22300), expectText("SCORE 12"), expectText("NEW BEST!"),
+    }})},
+    {"back-ends-a-round-and-play-starts-a-fresh-one", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(500), expectText("SCORE 6"), tap("sheet.back"), wait(300), expectText("TODAY +0/40 SESSION"),
+      tap("log.play"), wait(300), expectText("SCORE 0"), expectText("< TILT TO RUN >"),
+    }})},
+    {"the-game-earns-no-happiness-and-spends-no-energy", kip, join({{wait(500)}, openLog, playWithDayTilts, {
+      wait(22300), expectText("TIME!"), expectNvs("happy", 50), expectNvs("energy", 100), expectNvs("gained", 0),
+      tap("sheet.back"), wait(300), tap("log.done"), wait(300), expectText("HAPPY 50"),
+    }})},
+  });
+  std::vector<Scenario> noCatchGame = requiring(!kGame, {
+    {"without-the-game-tilts-leave-the-board-alone", kip, {
+      wait(500), tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(800), tilt(0, 0, 1000), wait(500),
+      expectText("HAPPY 50"), expectNoText("SCORE"), expectNvs("happy", 50),
+    }},
+  });
+  for (const std::vector<Scenario> *more : {&catchGame, &noCatchGame})
+  {
+    cases.insert(cases.end(), more->begin(), more->end());
+  }
   return cases;
 }

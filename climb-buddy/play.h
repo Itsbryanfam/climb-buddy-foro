@@ -4,6 +4,7 @@
 #include <M5Unified.h>
 #include "calendar.h"
 #include "characters.h"
+#include "energy.h"
 #include "motion.h"
 #include "rewards.h"
 #include "switches.h"
@@ -996,9 +997,7 @@ struct StatsSheet {
   bool backDown;
 };
 
-struct GameSheet {
-  bool backDown;
-};
+#include "game_sheet.h"
 
 void drawBackChip(M5Canvas &canvas, int theme, bool pressed) {
   Rect r = backChipRect();
@@ -1013,6 +1012,7 @@ void drawStats(M5Canvas &canvas, int theme, const StatsSheet &sheet) {
 void drawGame(M5Canvas &canvas, int theme, const GameSheet &sheet) {
   drawSheetTitle(canvas, theme, "PLAY");
   drawBackChip(canvas, theme, sheet.backDown);
+  drawRound(canvas, theme, sheet);
 }
 
 const int kSummaryFootInset = 12;
@@ -1287,8 +1287,9 @@ int plateClimber(CaveButton plate) {
   return (int)plate - (int)CaveButton::DustyPlate;
 }
 
-// Back is BACK on the STATS or PLAY sheet.
-enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back };
+// Back is BACK on the STATS or PLAY sheet. Again is AGAIN on the PLAY sheet
+// once a round is over.
+enum class HeldPart { None, Bar, Log, Summary, Clock, Cave, Pet, Undo, Back, Again };
 
 struct Held {
   HeldPart part;
@@ -1443,6 +1444,143 @@ void drawChip(M5Canvas &canvas, int theme, const Chip &chip) {
   canvas.fillRect(track.x, track.y, chip.lineRemainingPx, track.h, kName);
 }
 
+// Energy's gauge sits at the scene's top left and reads like the status
+// bar's meter: a label, a bar, and the number. Its colors are a battery's,
+// apart from the meter's, whose red means happy.
+const Rect kEnergyRect = {4, kSceneTop + 4, 134, 14};
+const Rect kEnergyTrack = {kEnergyRect.x + 56, kEnergyRect.y + 3, 46, 8};
+const int kEnergyLow = 60;
+
+struct EnergyGauge {
+  bool on;
+  int level;
+};
+
+bool sameGauge(const EnergyGauge &a, const EnergyGauge &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.level == b.level;
+}
+
+uint16_t energyColor(int level) {
+  if (level < kEnergyTired) {
+    return rgb565(255, 120, 40);
+  }
+  if (level < kEnergyLow) {
+    return rgb565(230, 210, 70);
+  }
+  return kSend;
+}
+
+void drawEnergyGauge(M5Canvas &canvas, const EnergyGauge &gauge) {
+  const Rect &r = kEnergyRect;
+  canvas.fillRectAlpha(r.x, r.y, r.w, r.h, 170, kInk);
+  int textY = inkTopIn(r.y, r.h, 1);
+  drawPx(canvas, r.x + 4, textY, "ENERGY", 1, kPaper);
+  const Rect &t = kEnergyTrack;
+  canvas.fillRect(t.x, t.y, t.w, t.h, kTrack);
+  // A save from another build can hold any number.
+  int level = gauge.level < 0 ? 0 : gauge.level > kEnergyFull ? kEnergyFull : gauge.level;
+  int width = (t.w - 2) * level / kEnergyFull;
+  if (width > 0) {
+    canvas.fillRect(t.x + 1, t.y + 1, width, t.h - 2, energyColor(level));
+  }
+  char number[8];
+  snprintf(number, sizeof(number), "%d", level);
+  drawPx(canvas, t.x + t.w + 4, textY, number, 1, kPaper);
+}
+
+// A tired climber at rest sweats: a drop slides down beside its head.
+const int kSweatW = 7;
+const int kSweatH = 9;
+const int kSweatSlide = 5;
+const uint32_t kSweatMs = 1000;
+
+struct Sweat {
+  bool on;
+  int x;
+  int y;
+};
+
+bool sameSweat(const Sweat &a, const Sweat &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.y == b.y;
+}
+
+Rect sweatRect(const Sweat &sweat) {
+  if (!sweat.on) {
+    return kNoRect;
+  }
+  return {sweat.x, sweat.y, kSweatW, kSweatH};
+}
+
+void drawSweat(M5Canvas &canvas, const Sweat &sweat) {
+  const char *rows[kSweatH] = {"...k...", "..k#k..", "..k#k..", ".k###k.", ".k#o#k.", "k#####k", "k#####k", ".k###k.", "..kkk.."};
+  uint16_t edge = rgb565(30, 70, 140);
+  uint16_t water = rgb565(130, 200, 255);
+  for (int row = 0; row < kSweatH; row++) {
+    for (int col = 0; col < kSweatW; col++) {
+      char c = rows[row][col];
+      if (c != '.') {
+        canvas.drawPixel(sweat.x + col, sweat.y + row, c == 'k' ? edge : c == 'o' ? kPaper : water);
+      }
+    }
+  }
+}
+
+// ...and every few seconds asks for a rest in a speech bubble over its head.
+const char kRestAsk[] = "REST?";
+const int kBubbleW = 48;
+const int kBubbleH = 15;
+const int kBubbleTail = 4;
+const uint32_t kBubbleCycleMs = 5000;
+const uint32_t kBubbleShowMs = 3000;
+
+struct Bubble {
+  bool on;
+  int x;
+  int y;
+  // The tail hangs from the bubble's left end, toward a head below it.
+  bool tailLeft;
+};
+
+bool sameBubble(const Bubble &a, const Bubble &b) {
+  if (!a.on || !b.on) {
+    return a.on == b.on;
+  }
+  return a.x == b.x && a.y == b.y && a.tailLeft == b.tailLeft;
+}
+
+Rect bubbleRect(const Bubble &bubble) {
+  if (!bubble.on) {
+    return kNoRect;
+  }
+  return {bubble.x, bubble.y, kBubbleW, kBubbleH + kBubbleTail};
+}
+
+void drawBubble(M5Canvas &canvas, const Bubble &bubble) {
+  int x = bubble.x;
+  int y = bubble.y;
+  int bottom = y + kBubbleH - 1;
+  int tail = bubble.tailLeft ? x + 6 : x + kBubbleW - 11;
+  int tip = bubble.tailLeft ? tail : tail + 5;
+  canvas.fillTriangle(tail, bottom, tail + 5, bottom, tip, bottom + kBubbleTail, kPaper);
+  canvas.drawLine(tail, bottom, tip, bottom + kBubbleTail, kInk);
+  canvas.drawLine(tail + 5, bottom, tip, bottom + kBubbleTail, kInk);
+  canvas.fillRoundRect(x, y, kBubbleW, kBubbleH, 4, kPaper);
+  canvas.drawRoundRect(x, y, kBubbleW, kBubbleH, 4, kInk);
+  canvas.drawFastHLine(tail + 1, bottom, 4, kPaper);
+  canvas.setFont(&PressStart2P);
+  canvas.setTextSize(1);
+  canvas.setTextDatum(lgfx::textdatum_t::top_left);
+  canvas.setTextColor(kInk);
+  canvas.setCursor(x + (kBubbleW - (int)(sizeof(kRestAsk) - 1) * kGlyphPx) / 2, inkTopIn(y, kBubbleH, 1));
+  canvas.print(kRestAsk);
+}
+
 enum class Screen { None, Play, CaveGrid, CaveNote };
 
 struct CaveScene {
@@ -1468,6 +1606,9 @@ struct PlayScene {
   Overlay overlay;
   Pop pop;
   Chip undo;
+  EnergyGauge energy;
+  Sweat sweat;
+  Bubble bubble;
 };
 
 struct Scene {
@@ -1476,7 +1617,7 @@ struct Scene {
   PlayScene play;
 };
 
-void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
+void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now, bool tired = false) {
   settleAction(whoIndex, now);
   const Character &who = kCharacters[whoIndex];
   int mood = moodFromHappiness(happiness);
@@ -1510,9 +1651,11 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
     anchor -= (int)(sinf(3.1415926f * (elapsed % 240) / 240.0f) * 6.0f);
     clip = &who.happyHop;
   } else if (!acting) {
-    idlePlace(who, mood, elapsed, x, anchor, flip, clip);
+    // A tired climber idles calmly, however happy it is.
+    int idleMood = tired && mood == kMoodHappy ? kMoodOkay : mood;
+    idlePlace(who, idleMood, elapsed, x, anchor, flip, clip);
     int beat = (int)(now % 2000);
-    if (mood == kMoodHappy && beat >= 1000 && beat < 1750) {
+    if (idleMood == kMoodHappy && beat >= 1000 && beat < 1750) {
       int rise = (beat - 1000) * 2 / kTickMs;
       scene.heart = {true, x + 12, kSceneTop + who.homeFeet - who.heartLift - rise};
     }
@@ -1539,6 +1682,37 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now) {
   if (gAct == kActRest) {
     scene.zzz = {true, x + 18, kSceneTop + who.homeFeet - 70, (int)((now / 120) % 6)};
   }
+}
+
+// A tired climber at rest sweats, and asks for a rest kBubbleShowMs out of
+// every kBubbleCycleMs. Both sit by the head, on the side it faces away from
+// for the drop and toward for the bubble.
+void stageTired(PlayScene &scene, uint32_t now) {
+  if (gAct != kActIdle || !scene.actor.frame) {
+    return;
+  }
+  const Actor &actor = scene.actor;
+  const ArtFrame &f = *actor.frame;
+  int headX = actor.x + (actor.flip ? kSpriteW - 1 - f.headX : f.headX);
+  int headY = actor.y + f.headY;
+  bool facesLeft = shownFacing(actor) == Facing::Left;
+  int slide = (int)(now % kSweatMs) * (kSweatSlide + 1) / (int)kSweatMs;
+  scene.sweat = {true, facesLeft ? headX + 9 : headX - 9 - kSweatW, headY + 4 + slide};
+  if (now % kBubbleCycleMs >= kBubbleShowMs) {
+    return;
+  }
+  int x = facesLeft ? headX - 6 - kBubbleW : headX + 6;
+  if (x < 2) {
+    x = 2;
+  }
+  if (x > kScreenW - 2 - kBubbleW) {
+    x = kScreenW - 2 - kBubbleW;
+  }
+  int y = headY - 4 - kBubbleH - kBubbleTail;
+  if (y < kSceneTop + 2) {
+    y = kSceneTop + 2;
+  }
+  scene.bubble = {true, x, y, !facesLeft};
 }
 
 // Full-screen cave picker. Not the play scene: no status bar, no bottom buttons.
@@ -1748,11 +1922,20 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.zzz.on) {
     drawZzz(canvas, scene.zzz.x, scene.zzz.y, scene.zzz.bob);
   }
+  if (scene.sweat.on) {
+    drawSweat(canvas, scene.sweat);
+  }
+  if (scene.bubble.on) {
+    drawBubble(canvas, scene.bubble);
+  }
   if (scene.pop.kind != kPopNone) {
     drawPop(canvas, scene.pop);
   }
   if (scene.undo.on) {
     drawChip(canvas, scene.who, scene.undo);
+  }
+  if (scene.energy.on) {
+    drawEnergyGauge(canvas, scene.energy);
   }
   if (clipInPlayfield(canvas, scene)) {
     return;
@@ -1797,8 +1980,11 @@ const int kChipDamage = 1;
 const int kStatusDamage = 1;
 const int kPanelDamage = kMovedDamage + sizeof(kClockSteppers) / sizeof(kClockSteppers[0]);
 const int kButtonDamage = kMovedDamage;
+const int kEnergyDamage = 1 + 2 * kMovedDamage;
+const int kGameDamage = 1 + kRoundDamage;
 const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
-    + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage;
+    + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage
+    + kEnergyDamage + kGameDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -1919,6 +2105,7 @@ void addGameDamage(Damage &damage, const GameSheet &was, const GameSheet &now) {
   if (was.backDown != now.backDown) {
     addDamage(damage, backChipRect());
   }
+  gameDamage(was, now, [&](const Rect &r) { addDamage(damage, r); });
 }
 
 void addPanelDamage(Damage &damage, const Overlay &was, const Overlay &now) {
@@ -1955,6 +2142,18 @@ void addCaveDamage(Damage &damage, const CaveScene &was, const CaveScene &now, b
   if (was.down != now.down) {
     addDamage(damage, caveButtonRect(was.down));
     addDamage(damage, caveButtonRect(now.down));
+  }
+}
+
+void addEnergyDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
+  if (!sameSweat(was.sweat, now.sweat)) {
+    addMoved(damage, now, sweatRect(was.sweat), sweatRect(now.sweat));
+  }
+  if (!sameBubble(was.bubble, now.bubble)) {
+    addMoved(damage, now, bubbleRect(was.bubble), bubbleRect(now.bubble));
+  }
+  if (!sameGauge(was.energy, now.energy)) {
+    addSceneDamage(damage, now, kEnergyRect);
   }
 }
 
@@ -2007,6 +2206,7 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
     if (!sameZzz(was.zzz, now.zzz)) {
       addMoved(damage, now, zzzRect(was.zzz), zzzRect(now.zzz));
     }
+    addEnergyDamage(damage, was, now);
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));
     }
