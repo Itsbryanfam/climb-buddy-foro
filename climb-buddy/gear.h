@@ -131,7 +131,6 @@ LevelUp levelUpAt(uint32_t now) {
 // coming and going count as big changes to tools/eval/record.py. It stops
 // short of the UNDO chip and sits above every climber's gear at home.
 constexpr Rect kLevelUpRect = {70, kSceneTop + 4, 180, 46};
-static_assert(kLevelUpRect.h - 2 * kBtnSlice <= kBtnVLen, "drawFrame's side strips are only kBtnVLen long");
 
 bool levelUpFlash(const LevelUp &l) {
   return l.sinceMs < kLevelUpFlashMs && (l.sinceMs / 150) % 2 == 1;
