@@ -4,8 +4,9 @@
 #   tools/qa.sh           every check, with the simulator under ASan and UBSan
 #   tools/qa.sh --quick   no sanitizers and no Core2 builds
 #
-# The fuzz check plays 200 seeds of random touches, with spells left alone and
-# clock jumps to evenings and nights, about 12 device-hours.
+# The fuzz check plays 200 seeds of random touches, with thumbs resting on the
+# bezel, spells left alone and clock jumps to evenings and nights, about 16
+# device-hours.
 # For a deeper run: python3 tools/sim/fuzz.py --seeds 1-3000 --seconds 120
 #
 # Each check writes its whole output to <check>.txt in /tmp/climb-buddy-checks
