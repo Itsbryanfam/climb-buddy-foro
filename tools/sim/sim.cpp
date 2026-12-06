@@ -263,7 +263,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, Store, EraseStored, CutPower, Tilt, ImuReads, ExpectTone, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -338,9 +338,12 @@ namespace sim
   // stalls the board past the wrap, as a slow flash write can. Needs a seed
   // that boots within a minute of the wrap.
   Action stallAcrossWrap(void) { return {Op::StallAcrossWrap, 0, nullptr}; }
-  // The board tips. The accelerometer reads x, y and z in thousandths of g:
-  // 0, 0, 1000 lying face up, 0, 0, -1000 face down.
+  // The board tips. It leans x, y and z in thousandths of g, as M5.Imu.lean
+  // takes them: x below 0 toward its left edge, y below 0 toward its top,
+  // and 0, 0, 1000 lying face up, 0, 0, -1000 face down.
   Action tilt(int x, int y, int z) { return {Op::Tilt, 0, nullptr, nullptr, {x, y, z}}; }
+  // What the Core2's MPU6886 reads, in thousandths of g, as M5Unified hands it over.
+  Action imuReads(int x, int y, int z) { return {Op::ImuReads, 0, nullptr, nullptr, {x, y, z}}; }
   // A tone loud enough to hear started since the last expectTone(), or none did.
   Action expectTone(bool sounded) { return {Op::ExpectTone, 0, nullptr, nullptr, {sounded}}; }
   // The vibration motor started since the last expectBuzz(), or it did not.
@@ -1676,7 +1679,7 @@ namespace qa
 
   void tilt(const Action &a)
   {
-    for (int i = 0; i < 3; ++i) { M5.Imu.accel[i] = a.n[i] / 1000.0f; }
+    M5.Imu.lean(a.n[0], a.n[1], a.n[2]);
     sim::event("tilt", "%d %d %d", a.n[0], a.n[1], a.n[2]);
   }
 
@@ -1895,6 +1898,9 @@ int main(int argc, char **argv)
 #ifdef SIM_QA
     case Op::SetRtc: qa::setRtc(rec, s); break;
     case Op::Tilt: qa::tilt(s); break;
+    case Op::ImuReads:
+      for (int axis = 0; axis < 3; ++axis) { M5.Imu.accel[axis] = s.n[axis] / 1000.0f; }
+      break;
     case Op::TapLabel: qa::tapLabel(rec, s); break;
     case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
     case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
@@ -1911,9 +1917,7 @@ int main(int argc, char **argv)
     default: qa::expect(rec, s, i); break;
 #else
     // The bench and the redraw check steer the PLAY game too.
-    case Op::Tilt:
-      for (int axis = 0; axis < 3; ++axis) { M5.Imu.accel[axis] = s.n[axis] / 1000.0f; }
-      break;
+    case Op::Tilt: M5.Imu.lean(s.n[0], s.n[1], s.n[2]); break;
     default: break;
 #endif
     }

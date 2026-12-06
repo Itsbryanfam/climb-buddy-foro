@@ -589,6 +589,12 @@ std::vector<Scenario> qaCases(void)
       tap("log.play"), wait(1000), tilt(-700, 0, 714), wait(700), expectColorIn(30, 62, 80, 124, 238, 60, 41),
       tilt(700, 0, 714), wait(1600), expectColorIn(230, 62, 60, 124, 238, 60, 41),
     }})},
+    // The MPU6886 reads the push that holds the board up, and M5Unified keeps
+    // its axes on a Core2, so a Core2 leaning toward its left edge reads x above 0.
+    {"a-core2-reading-x-above-0-leans-left-and-runs-the-climber-left", kip, join({{wait(500)}, openLog, {
+      tap("log.play"), wait(1000), imuReads(500, 0, 866), wait(1200),
+      expectColorIn(30, 62, 80, 124, 238, 60, 41), expectNoColorIn(170, 62, 120, 124, 238, 60, 41),
+    }})},
     {"a-board-left-flat-catches-none-of-the-first-holds", kip, join({{wait(500)}, openLog, {
       tap("log.play"), wait(3800), expectText("SCORE 0"), expectText("< TILT TO RUN >"), wait(400), expectNoText("< TILT TO RUN >"),
     }})},

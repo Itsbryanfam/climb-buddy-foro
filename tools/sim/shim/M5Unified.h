@@ -368,11 +368,21 @@ namespace sim
     }
   };
 
-  // M5Unified's IMU_Class reading the Core2's MPU6886. The script sets what the
-  // accelerometer reads, in g; the default is the board lying face up.
+  // M5Unified's IMU_Class reading the Core2's MPU6886, in g, with the chip's own
+  // axes: x toward the screen's right edge, y toward its top, z out of the glass.
+  // The chip reads the push that holds the board up, so lying face up reads 0, 0, 1.
   struct Imu
   {
     float accel[3] = {0, 0, 1};
+    // The scripts give how the board leans, in thousandths of g: x below 0
+    // toward its left edge, y below 0 toward its top, z 1000 face up. Leaning
+    // left, the push holding it up points right, so the chip reads x above 0.
+    void lean(int x, int y, int z)
+    {
+      accel[0] = -x / 1000.0f;
+      accel[1] = y / 1000.0f;
+      accel[2] = z / 1000.0f;
+    }
     bool isEnabled(void) const { return true; }
     bool getAccel(float *ax, float *ay, float *az)
     {

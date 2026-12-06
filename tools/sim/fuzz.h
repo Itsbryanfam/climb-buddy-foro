@@ -37,9 +37,9 @@ namespace fuzz
     uint32_t aim = 0, aim2 = 0;
     bool again = false;
     int writes = 0, bootWrites = -1;
-    // A tilt's accelerometer x, y and z, in thousandths of g. A planned tilt
-    // may hold for ms, which it keeps only if the PLAY sheet is open, so
-    // rounds of the game get played to the end.
+    // A tilt's lean x, y and z in thousandths of g, as M5.Imu.lean takes them.
+    // A planned tilt may hold for ms, which it keeps only if the PLAY sheet is
+    // open, so rounds of the game get played to the end.
     int mg[3] = {0, 0, 1000};
     bool holdInGame = false;
     // For Rtc, a second of the day to jump ahead to, resolved into seconds.
@@ -1350,7 +1350,7 @@ namespace fuzz
       break;
     case Kind::Cut: arm(s.writes, s.bootWrites); break;
     case Kind::Tilt:
-      for (int axis = 0; axis < 3; ++axis) { M5.Imu.accel[axis] = s.mg[axis] / 1000.0f; }
+      M5.Imu.lean(s.mg[0], s.mg[1], s.mg[2]);
       current.tally[s.ms > 0 ? "tilts-held-in-the-game" : "tilts"] += 1;
       if (s.ms > 0) { rec.run(s.ms); }
       break;

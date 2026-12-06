@@ -293,7 +293,7 @@ def span_text(seconds):
 
 
 def tilt_text(args):
-    """Which way gravity pulls, from the accelerometer's x, y and z in thousandths of g."""
+    """Which way the board leans, from the tilt event's x, y and z in thousandths of g."""
     x, y, z = (int(a) / 1000.0 for a in args)
     if z >= 0.9:
         return "flat, face up"
