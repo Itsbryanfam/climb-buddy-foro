@@ -1523,6 +1523,7 @@ namespace fuzz
   {
     sim::seed({sim::kFirstBoot, 0, s.rtcSet});
     M5.Rtc.voltLow = s.voltLow;
+    if (s.character == sim::kFirstBoot && s.save == Save::None) { return; }
     Preferences prefs;
     prefs.begin("climb-buddy", false);
     if (s.character != sim::kFirstBoot) { prefs.putInt("character", s.character); }
