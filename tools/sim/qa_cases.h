@@ -340,6 +340,12 @@ std::vector<Scenario> qaCases(void)
       tap("clock.day-"), wait(300), cutPowerBeforeNextWrite(), tap("clock.save"), wait(300), reboot(), wait(500),
       expectText("HAPPY 50 DEC 3"), expectNvs("happy", 50), expectNvs("ymd", 20261203),
     }})},
+    // The sheet holds off the RTC's reads, so two days pass on the RTC while
+    // the pet stays on DEC 4, and the day saved lies between the two.
+    {"a-power-cut-while-saving-a-day-the-rtc-has-passed-costs-nothing", kip, join({{wait(500)}, openClock, {
+      setRtc(2026, 12, 6, 15, 5), wait(300), tap("clock.day+"), wait(300), cutPowerAfterClockWrite(), tap("clock.save"), wait(300),
+      reboot(), wait(500), expectText("HAPPY 50 DEC 5"), expectNvs("happy", 50), expectNvs("ymd", 20261205),
+    }})},
     {"clock-save-stores-the-time", kip, join({{wait(500)}, openClock, {
       tap("clock.hour+"), wait(300), tap("clock.save"), wait(700), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),
       reboot(), wait(500), expectText("HAPPY 50 DEC 4 4:05 PM Kip"),

@@ -69,6 +69,7 @@ namespace sim
   uint64_t nvsWrites = 0;
   int nvsWritesBeforeCut = -1;
   bool nvsCut = false;
+  bool cutAfterClockWrite = false;
   void (*nvsWrote)(void) = nullptr;
   std::map<std::string, Namespace> &nvs(void)
   {
@@ -263,7 +264,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, Store, EraseStored, CutPower, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, Store, EraseStored, CutPower, CutPowerAfterClockWrite, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -324,6 +325,9 @@ namespace sim
   // The power fails just before the next flash write; the next reboot() boots
   // from what flash and the RTC kept.
   Action cutPowerBeforeNextWrite(void) { return {Op::CutPower, 0, nullptr}; }
+  // The power fails just after the sketch's next RTC write, before any flash
+  // write that follows it.
+  Action cutPowerAfterClockWrite(void) { return {Op::CutPowerAfterClockWrite, 0, nullptr}; }
   Action expectPixel(int x, int y, int r, int g, int b) { return {Op::ExpectPixel, 0, nullptr, nullptr, {x, y, r, g, b}}; }
   // Some pixel in the box has the color. Moving things are checked this way,
   // because the last paint before the check lands anywhere in a 33 ms frame.
@@ -1955,6 +1959,7 @@ int main(int argc, char **argv)
     }
     case Op::EraseStored: sim::nvs()["climb-buddy"].erase(s.arg); break;
     case Op::CutPower: sim::nvsWritesBeforeCut = 0; break;
+    case Op::CutPowerAfterClockWrite: sim::cutAfterClockWrite = true; break;
     case Op::Reboot: qa::reboot(rec, out, i + 1, fixedStep); break;
     default: qa::expect(rec, s, i); break;
 #else
