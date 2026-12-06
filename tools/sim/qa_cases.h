@@ -904,7 +904,7 @@ std::vector<Scenario> qaCases(void)
     }},
   };
   std::vector<Scenario> nightDims = {
-    {"a-dimmed-night-screen-keeps-a-third-of-the-night-light", kipAt2300, {
+    {"a-night-screen-dims-a-minute-after-the-last-touch", kipAt2300, {
       wait(500), expectBacklight(night), wait(60000), expectBacklight(nightDim),
     }},
   };
