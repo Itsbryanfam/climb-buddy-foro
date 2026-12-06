@@ -263,7 +263,7 @@ namespace sim
     exit(2);
   }
 
-  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, Store, EraseStored, CutPower, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
+  enum class Op { Wait, Tap, Hold, Slide, Rest, Lift, Nudge, Label, Shot, ExpectText, ExpectNoText, ExpectDimmedText, ExpectNvs, ExpectStored, ExpectPixel, ExpectColorIn, ExpectNoColorIn, Reboot, SetRtc, DrainClockBattery, StallAcrossWrap, StallBeforeLastNote, RtcTurnsAtSleepIn, Store, EraseStored, CutPower, Tilt, ImuReads, ExpectTone, ExpectToneCut, ExpectBuzz, ExpectBacklight, ExpectAsleep, TapLabel };
 
   struct Action
   {
@@ -341,6 +341,11 @@ namespace sim
   // Runs the board until the call's last note is due in 1 ms, then stalls it
   // for ms, as a paint can. Needs a call under way.
   Action stallBeforeLastNote(int ms) { return {Op::StallBeforeLastNote, ms, nullptr}; }
+  // The RTC's next second starts at the panel's next sleep-in, after the
+  // sketch's last look for a due call and before its sleep timer. On the board
+  // the backlight's I2C write and the sleep-in command take time, and the
+  // second can turn in it; a loop here takes no time between the two.
+  Action rtcTurnsAtSleepIn(void) { return {Op::RtcTurnsAtSleepIn, 0, nullptr}; }
   // The board tips. It leans x, y and z in thousandths of g, as M5.Imu.lean
   // takes them: x below 0 toward its left edge, y below 0 toward its top,
   // and 0, 0, 1000 lying face up, 0, 0, -1000 face down.
@@ -993,6 +998,14 @@ namespace sim
   void lightSleep(std::uint64_t micro_seconds, bool touch_wakeup)
   {
     if (active && active->boardStarted && std::this_thread::get_id() == active->boardId) { active->lightSleep(micro_seconds, touch_wakeup); }
+  }
+
+  bool turnRtcAtSleepIn = false;
+  void sleptIn(void)
+  {
+    if (!turnRtcAtSleepIn) { return; }
+    turnRtcAtSleepIn = false;
+    M5.Rtc.turnSecond();
   }
 
   void seed(const Seed &s)
@@ -1932,6 +1945,7 @@ int main(int argc, char **argv)
     case Op::DrainClockBattery: M5.Rtc.voltLow = true; break;
     case Op::StallAcrossWrap: qa::stallAcrossWrap(rec); break;
     case Op::StallBeforeLastNote: qa::stallBeforeLastNote(rec, s); break;
+    case Op::RtcTurnsAtSleepIn: sim::turnRtcAtSleepIn = true; break;
     case Op::Store:
     {
       std::vector<uint8_t> bytes(s.n[1]);
