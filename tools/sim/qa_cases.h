@@ -1065,30 +1065,35 @@ std::vector<Scenario> qaCases(void)
       expectNvs("lastCall", 0),
     }},
   };
-  // The sleep timer counts an RC clock that can run 3% fast or slow. Left
-  // alone from 5:56 PM, the board sleeps at 5:57:30 for the hour its timer
-  // allows, wakes minutes before 7 PM, and shorter timers bring it to the
-  // call. From 11:58 PM its hour-long timer wakes it to roll the day, 3,690 s
-  // after boot on time, 3,585 s with the timer fast, and 3,801 s with it slow.
+  // The sleep timer counts an RC clock that can run 3% or 5% fast or slow.
+  // Left alone from 5:56 PM, the board sleeps at 5:57:30, wakes minutes
+  // before 7 PM, and shorter timers bring it to the call by 7:00:02 PM. From
+  // 11:58 PM its hour-long timer wakes it to roll the day, 3,690 s after boot
+  // on time, 3,585 s with the timer 3% fast, and 3,801 s with it 3% slow.
   auto timerAt = [](int ppm, Scenario c) {
     c.timerPpm = ppm;
     return c;
   };
   const Seed kipAt1756 = {1, 50, true, 0, 0, {2026, 12, 4, 17, 56}};
   const Seed kipAt2358 = {1, 50, true, 0, 0, {2026, 12, 4, 23, 58}};
+  auto callAt7 = [&](int ppm) {
+    std::string pace = std::to_string(std::abs(ppm) / 10000) + "-percent-" + (ppm > 0 ? "fast" : "slow");
+    return timerAt(ppm, {"a-sleep-timer-" + pace + "-still-wakes-the-board-for-the-7-pm-call", kipAt1756, {
+      wait(3839000), expectAsleep(true), expectTone(false), wait(3000), expectAsleep(false), expectTone(true), expectBacklight(day),
+      expectNvs("lastCall", 20261204),
+    }});
+  };
   std::vector<Scenario> driftingTimers;
   for (int ppm : {30000, -30000})
   {
     std::string pace = ppm > 0 ? "fast" : "slow";
     uint32_t wakeMs = ppm > 0 ? 3585000 : 3801000;
-    driftingTimers.push_back(timerAt(ppm, {"a-sleep-timer-3-percent-" + pace + "-still-wakes-the-board-for-the-7-pm-call", kipAt1756, {
-      wait(3839000), expectAsleep(true), expectTone(false), wait(3000), expectAsleep(false), expectTone(true), expectBacklight(day),
-      expectNvs("lastCall", 20261204),
-    }}));
+    driftingTimers.push_back(callAt7(ppm));
     driftingTimers.push_back(timerAt(ppm, {"a-sleep-timer-3-percent-" + pace + "-still-wakes-the-board-each-hour", kipAt2358, {
       wait(wakeMs - 10000), expectAsleep(true), expectNvs("ymd", 20261204), wait(20000), expectAsleep(true), expectNvs("ymd", 20261205),
     }}));
   }
+  for (int ppm : {50000, -50000}) { driftingTimers.push_back(callAt7(ppm)); }
   std::vector<Scenario> everyCall;
   for (int c = 0; c < 4; ++c)
   {
