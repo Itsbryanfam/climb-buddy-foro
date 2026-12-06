@@ -2,13 +2,11 @@
 
 // The STATS sheet's content: the climber's stage and how near the next one
 // is, then days together, climbs and sends, the streak, and this week against
-// the best week. Without growth the stage block is left out and the rows
-// spread over the sheet. play.h includes this after the drawing helpers it
-// uses, and the sketch fills the board from the pet.
+// the best week. play.h includes this after the drawing helpers it uses, and
+// the sketch fills the board from the pet.
 
 #include "gear.h"
 #include "stages.h"
-#include "switches.h"
 
 struct StatsBoard {
   int stage;
@@ -49,40 +47,28 @@ Rect statsContentRect() {
 }
 
 Rect statsGrowthRect() {
-  if (!kGrowth) {
-    return kNoRect;
-  }
   return {kStatsLeft, kStatsTop, kStatsRight - kStatsLeft, kGrowthBlockH};
 }
 
 Rect statsBadgeRect() {
   Rect block = statsGrowthRect();
-  if (rectEmpty(block)) {
-    return kNoRect;
-  }
   return {block.x, block.y + (block.h - kBadgeH) / 2, kBadgeW, kBadgeH};
 }
 
 // The stage's name, the next stage, and the bar, right of the badge.
 Rect statsGrowthTextRect() {
   Rect block = statsGrowthRect();
-  if (rectEmpty(block)) {
-    return kNoRect;
-  }
   int left = block.x + kBadgeW + kBadgeGap;
   return {left, block.y, block.x + block.w - left, block.h};
 }
 
 Rect statsBarRect() {
   Rect text = statsGrowthTextRect();
-  if (rectEmpty(text)) {
-    return kNoRect;
-  }
   return {text.x, text.y + text.h - kGrowthBarH - 2, text.w, kGrowthBarH};
 }
 
 Rect statsRowRect(int row) {
-  int top = kGrowth ? kStatsTop + kGrowthBlockH + 6 : kStatsTop;
+  int top = kStatsTop + kGrowthBlockH + 6;
   int pitch = (kStatsBottom - top) / kStatsRows;
   if (pitch > kStatsMaxPitch) {
     pitch = kStatsMaxPitch;
@@ -150,11 +136,9 @@ void drawStatsGrowth(M5Canvas &canvas, int theme, const StatsBoard &board) {
 }
 
 void drawStatsBoard(M5Canvas &canvas, int theme, const StatsBoard &board) {
-  if (kGrowth) {
-    drawStatsGrowth(canvas, theme, board);
-    Rect first = statsRowRect(0);
-    canvas.drawFastHLine(first.x, first.y - 3, first.w, scale565(themeFill(theme), 2, 3));
-  }
+  drawStatsGrowth(canvas, theme, board);
+  Rect first = statsRowRect(0);
+  canvas.drawFastHLine(first.x, first.y - 3, first.w, scale565(themeFill(theme), 2, 3));
   char value[16];
   snprintf(value, sizeof(value), "%d", board.daysTogether);
   drawStatsCell(canvas, statsCellRect(0, 0), "DAYS TOGETHER", value);

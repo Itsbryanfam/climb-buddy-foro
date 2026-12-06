@@ -8,7 +8,6 @@
 // the scene's geometry and drawing.
 
 #include <M5Unified.h>
-#include "switches.h"
 
 // Awake and Dim show the scene, and Calling lights it while the climber
 // calls. Asleep turns the display off and light-sleeps the board until a
@@ -39,9 +38,7 @@ uint8_t lightFor(Presence presence, bool night) {
   return presence == Presence::Dim ? full / kDimDivisor : full;
 }
 
-// Each place after dark, and the frame each climber sleeps in. A build
-// without night leaves the art out of flash.
-#ifndef CLIMB_BUDDY_NO_NIGHT
+// Each place after dark, and the frame each climber sleeps in.
 #include "generated/night_art.h"
 const uint16_t *const kNightPlaces[kCharacterCount] = {dusty_bg_night, kip_bg_night, craggy_bg_night, momo_bg_night};
 const ArtClip kSleeping[kCharacterCount] = {
@@ -50,10 +47,6 @@ const ArtClip kSleeping[kCharacterCount] = {
   {craggy_fr_sleep, craggy_n_sleep, 0},
   {momo_fr_sleep, momo_n_sleep, 0},
 };
-#else
-const uint16_t *const kNightPlaces[kCharacterCount] = {};
-const ArtClip kSleeping[kCharacterCount] = {};
-#endif
 
 // A sleeping climber rises a pixel and settles, once per breath.
 const uint32_t kBreathMs = 1600;

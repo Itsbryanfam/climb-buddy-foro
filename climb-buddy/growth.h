@@ -6,10 +6,9 @@
 // kept. pet.h includes this after the structs it uses.
 
 #include "stages.h"
-#include "switches.h"
 
 inline void growOnLog(Growth &g, bool firstToday) {
-  if (!kGrowth || !firstToday) {
+  if (!firstToday) {
     return;
   }
   g.loggedDays += 1;

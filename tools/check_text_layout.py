@@ -11,7 +11,6 @@ cap (play.h inkTopIn / drawCenteredText), not the full 8px line box.
 Run from the repo root:
 
   python3 tools/check_text_layout.py
-  python3 tools/check_text_layout.py --defs="-DCLIMB_BUDDY_NO_STATS -DCLIMB_BUDDY_NO_GAME"
 """
 
 import argparse
@@ -257,8 +256,7 @@ def check_title_line(where, shown, inner, chip, slices, band_bottom):
 def check_log(log, panel, slices):
     inner = inset(panel, slices["panel"])
     shown = texts(log["texts"])
-    # A build leaves out a feature's tile, with no box.
-    tiles = [tile for tile in log["tiles"] if tile["rect"][2] > 0]
+    tiles = log["tiles"]
     titles = [ink(t) for t in shown if t.scale > 1]
     # A tile on the title's line is the sheet's chip. The rest are the grid.
     chips = [t for t in tiles if titles and t["rect"][1] < titles[0][3] and titles[0][1] < t["rect"][1] + t["rect"][3]]
@@ -439,8 +437,6 @@ def check_stats_growth(where, stats, stage, shown):
 
 def check_stats(stats, panel, slices):
     """The STATS sheet's content, drawn with each stage's widest values."""
-    if not stats:
-        return
     inner = inset(panel, slices["panel"])
     content, growth = tuple(stats["content"]), tuple(stats["growth"])
     inside(edges(content), inner, PAD, "STATS content")
@@ -453,10 +449,9 @@ def check_stats(stats, panel, slices):
         for a, b in zip(row_cells, row_cells[1:]):
             if b[0] - (a[0] + a[2]) < VALUE_GAP:
                 fail("STATS cells %s and %s are closer than %dpx" % (a, b, VALUE_GAP))
-    if growth[2] > 0:
-        inside(edges(growth), content, 0, "STATS stage block")
-        if rows[0][1] - (growth[1] + growth[3]) < LINE_GAP:
-            fail("STATS rows start closer than %dpx under the stage block" % LINE_GAP)
+    inside(edges(growth), content, 0, "STATS stage block")
+    if rows[0][1] - (growth[1] + growth[3]) < LINE_GAP:
+        fail("STATS rows start closer than %dpx under the stage block" % LINE_GAP)
     for sample in stats["samples"]:
         where = "STATS for %s" % sample["stage"]
         shown = texts(sample["texts"])
@@ -465,11 +460,8 @@ def check_stats(stats, panel, slices):
             for cell, label_text in zip(row_cells, labels):
                 check_stats_row(where, row, cell, label_text, shown)
                 boxes.append(cell)
-        if growth[2] > 0:
-            check_stats_growth(where, stats, sample["stage"], shown)
-            boxes.append(tuple(stats["text"]))
-        elif any(t.scale > 1 for t in shown):
-            fail("%s shows a stage without growth" % where)
+        check_stats_growth(where, stats, sample["stage"], shown)
+        boxes.append(tuple(stats["text"]))
         check_strays(where, shown, boxes)
 
 
@@ -649,7 +641,7 @@ def check_touch(areas):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_STATS")
+    parser.add_argument("--defs", default="", help="extra -D flags for the build")
     layout = load_layout(parser.parse_args().defs)
     slices = layout["slices"]
     panel = tuple(layout["panel"])
@@ -657,8 +649,7 @@ def main():
     check_bar(layout["bar"], slices)
     check_log(layout["log"], panel, slices)
     check_undo(layout["undo"], tuple(layout["scene"]), slices)
-    if "energy" in layout:
-        check_energy(layout["energy"], tuple(layout["scene"]), layout["undo"])
+    check_energy(layout["energy"], tuple(layout["scene"]), layout["undo"])
     check_summary(layout["summary"], panel, slices)
     check_clock(layout["clock"], slices)
     check_cave(layout["cave"], slices)
@@ -667,7 +658,7 @@ def main():
     for sheet in layout["sheets"]:
         if "game" in sheet:
             check_game(sheet, panel, slices)
-    check_stats(layout.get("stats"), panel, slices)
+    check_stats(layout["stats"], panel, slices)
     check_touch(layout["touch"])
     if failures:
         print("text layout: %d problem(s)" % len(failures))

@@ -21,13 +21,6 @@ std::vector<Scenario> inEitherSlotOrder(std::initializer_list<Scenario> cases)
   return all;
 }
 
-// Cases for one side of a feature switch, as in requiring(kStats, {...}) or
-// requiring(!kStats, {...}). A build on the other side has none of them.
-std::vector<Scenario> requiring(bool side, std::initializer_list<Scenario> cases)
-{
-  return side ? std::vector<Scenario>(cases) : std::vector<Scenario>();
-}
-
 // Version 1 saved one pet, the climber's.
 std::vector<uint8_t> v1Save(const Pet &p)
 {
@@ -484,39 +477,28 @@ std::vector<Scenario> qaCases(void)
   };
   cases.insert(cases.end(), pets.begin(), pets.end());
 
-
-  std::vector<Scenario> tiles = requiring(kStats && kGame, {
+  std::vector<Scenario> tiles = {
     {"the-tool-row-reads-climber-clock-stats-play", kip, join({{wait(500)}, openLog, {
       expectText("CLIMBER CLOCK STATS PLAY"),
     }})},
-  });
-  std::vector<Scenario> stats = requiring(kStats, {
+  };
+  std::vector<Scenario> stats = {
     {"stats-opens-a-sheet-whose-back-returns-to-the-log", kip, join({{wait(500)}, openLog, {
       tap("log.stats"), wait(300), expectText("STATS"), expectText("BACK"), expectNoText("CLIMBER"), expectDimmedText("ATTEMPT LOG SEND"),
       tap("attempt"), wait(300), tap("log"), wait(300), expectText("STATS"), expectNvs("happy", 50),
       rest("sheet.back"), wait(100), expectColorIn(248, 40, 32, 9, 255, 214, 120), lift("sheet.back"), wait(300),
       expectText("TODAY +0/40 SESSION"), expectText("CLOSE"), expectNoText("BACK"),
     }})},
-  });
-  std::vector<Scenario> noStats = requiring(!kStats, {
-    {"without-stats-the-log-sheet-has-no-stats-tile", kip, join({{wait(500)}, openLog, {
-      expectText("CLIMBER CLOCK"), expectNoText("STATS"),
-    }})},
-  });
-  std::vector<Scenario> game = requiring(kGame, {
+  };
+  std::vector<Scenario> game = {
     {"play-opens-a-sheet-whose-back-returns-to-the-log", kip, join({{wait(500)}, openLog, {
       tap("log.play"), wait(300), expectText("PLAY"), expectText("BACK"), expectNoText("CLIMBER"), expectDimmedText("ATTEMPT LOG SEND"),
       tap("send"), wait(300), tap("log"), wait(300), expectText("PLAY"), expectNvs("happy", 50),
       rest("sheet.back"), wait(100), expectColorIn(248, 40, 32, 9, 255, 214, 120), lift("sheet.back"), wait(300),
       expectText("TODAY +0/40 SESSION"), expectText("CLOSE"), expectNoText("BACK"),
     }})},
-  });
-  std::vector<Scenario> noGame = requiring(!kGame, {
-    {"without-the-game-the-log-sheet-has-no-play-tile", kip, join({{wait(500)}, openLog, {
-      expectText("CLIMBER CLOCK"), expectNoText("PLAY"),
-    }})},
-  });
-  for (const std::vector<Scenario> *more : {&tiles, &stats, &noStats, &game, &noGame})
+  };
+  for (const std::vector<Scenario> *more : {&tiles, &stats, &game})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
@@ -528,7 +510,7 @@ std::vector<Scenario> qaCases(void)
     p.energy.level = level;
     return Seed{1, 30, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(p, {})};
   };
-  std::vector<Scenario> energy = requiring(kEnergy, {
+  std::vector<Scenario> energy = {
     {"an-attempt-spends-10-energy-and-still-earns-2", kip, {
       wait(500), expectNvs("energy", 100), tap("attempt"), wait(300), expectNvs("energy", 90), expectText("HAPPY 52"), expectNvs("happy", 52),
     }},
@@ -586,28 +568,15 @@ std::vector<Scenario> qaCases(void)
     {"a-logged-rest-ends-the-tired-look", kipWithEnergy(30), join({{wait(500), expectText("REST?")}, openLog, {
       tap("log.rest"), wait(1000), expectNvs("energy", 90), wait(3500), expectText("ENERGY 90"), expectNoText("REST?"),
     }})},
-  });
-  std::vector<Scenario> noEnergy = requiring(!kEnergy, {
-    {"without-energy-logs-and-days-leave-it-alone", kipWithEnergy(20), join({{
-      wait(500), tap("send"), wait(300), expectNvs("energy", 20), expectText("HAPPY 60"),
-    }, nextDay, {
-      expectNvs("energy", 20),
-    }})},
-    {"without-energy-there-is-no-gauge-and-no-tired-look", kipWithEnergy(20), {
-      wait(500), expectText("HAPPY 50"), expectNoText("ENERGY"), expectNoText("REST?"),
-    }},
-  });
-  for (const std::vector<Scenario> *more : {&energy, &noEnergy})
-  {
-    cases.insert(cases.end(), more->begin(), more->end());
-  }
+  };
+  cases.insert(cases.end(), energy.begin(), energy.end());
 
   // The PLAY sheet's Catch, tilted the way the day scripts tilt it: toward the
   // left edge 1.2 s after PLAY opens, toward the right 0.8 s later, then flat.
   const std::vector<Action> playWithDayTilts = {
     tap("log.play"), wait(1200), tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(800), tilt(0, 0, 1000),
   };
-  std::vector<Scenario> catchGame = requiring(kGame, {
+  std::vector<Scenario> catchGame = {
     {"play-starts-a-round-with-a-score-a-tilt-hint-and-a-full-bar", kip, join({{wait(500)}, openLog, {
       tap("log.play"), wait(300), expectText("PLAY"), expectText("SCORE 0"), expectText("< TILT TO RUN >"), expectNoText("AGAIN"),
       expectColorIn(270, 62, 10, 3, 255, 214, 120),
@@ -647,21 +616,12 @@ std::vector<Scenario> qaCases(void)
       wait(22300), expectText("TIME!"), expectNvs("happy", 50), expectNvs("energy", 100), expectNvs("gained", 0),
       tap("sheet.back"), wait(300), tap("log.done"), wait(300), expectText("HAPPY 50"),
     }})},
-  });
-  std::vector<Scenario> noCatchGame = requiring(!kGame, {
-    {"without-the-game-tilts-leave-the-board-alone", kip, {
-      wait(500), tilt(-700, 0, 714), wait(800), tilt(700, 0, 714), wait(800), tilt(0, 0, 1000), wait(500),
-      expectText("HAPPY 50"), expectNoText("SCORE"), expectNvs("happy", 50),
-    }},
-  });
-  for (const std::vector<Scenario> *more : {&catchGame, &noCatchGame})
-  {
-    cases.insert(cases.end(), more->begin(), more->end());
-  }
+  };
+  cases.insert(cases.end(), catchGame.begin(), catchGame.end());
 
   // Life stages and stats. The README gives the stages' logged days and the week.
   auto kipAfter = [](int loggedDays, int stage) { return grown(1, loggedDays, stage); };
-  std::vector<Scenario> growth = requiring(kGrowth, {
+  std::vector<Scenario> growth = {
     {"a-logged-day-counts-once-however-many-logs-it-gets", kip, join({{
       wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
     }, openLog, {
@@ -694,13 +654,8 @@ std::vector<Scenario> qaCases(void)
       wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 3), expectNvs("stage", 1),
       tap("undo"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
     }},
-  });
-  std::vector<Scenario> noGrowth = requiring(!kGrowth, {
-    {"without-growth-logged-days-and-the-stage-stay-put", kipAfter(2, 0), {
-      wait(500), tap("attempt"), wait(300), expectNvs("loggedDays", 2), expectNvs("stage", 0),
-    }},
-  });
-  std::vector<Scenario> statRules = requiring(kStats, {
+  };
+  std::vector<Scenario> statRules = {
     {"each-log-counts-toward-the-climbs-sends-and-logs", kip, join({{
       wait(500), tap("attempt"), wait(300), tap("attempt"), wait(300), tap("send"), wait(300),
     }, openLog, {
@@ -736,15 +691,8 @@ std::vector<Scenario> qaCases(void)
       tap("undo"), wait(300), expectNvs("totalSends", 0), expectNvs("totalLogs", 0), expectNvs("streak", 0),
       expectNvs("bestStreak", 0), expectNvs("weekGain", 0), expectNvs("bestWeek", 0),
     }},
-  });
-  std::vector<Scenario> noStatRules = requiring(!kStats, {
-    {"without-stats-the-totals-the-streak-and-the-week-stay-put", kip, {
-      wait(500), tap("attempt"), wait(300), tap("send"), wait(300), setRtc(2026, 12, 7, 9, 0), wait(1000), tap("attempt"), wait(300),
-      expectNvs("totalAttempts", 0), expectNvs("totalSends", 0), expectNvs("totalLogs", 0), expectNvs("streak", 0),
-      expectNvs("bestStreak", 0), expectNvs("weekStart", 0), expectNvs("weekGain", 0), expectNvs("bestWeek", 0),
-    }},
-  });
-  for (const std::vector<Scenario> *more : {&growth, &noGrowth, &statRules, &noStatRules})
+  };
+  for (const std::vector<Scenario> *more : {&growth, &statRules})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
@@ -755,7 +703,7 @@ std::vector<Scenario> qaCases(void)
   auto wears = [&](const char *name, int who, int stage, int r, int g, int b) {
     return Scenario{name, grown(who, kStages[stage].days, stage, {}), {wait(500), expectColorIn(0, 20, 320, 180, r, g, b)}};
   };
-  std::vector<Scenario> levelUps = requiring(kGrowth, {
+  std::vector<Scenario> levelUps = {
     {"reaching-a-stage-pops-a-level-up-banner-with-its-name", kipAfter(2, 0), {
       wait(500), tap("attempt"), wait(300), expectText("+2"), expectNoText("LEVEL UP!"),
       wait(900), expectText("LEVEL UP!"), expectText("SCRAMBLER"),
@@ -801,14 +749,9 @@ std::vector<Scenario> qaCases(void)
     wears("momo-adds-a-teal-feather-as-a-sender", 3, 2, 36, 178, 168),
     wears("momo-adds-a-red-feather-as-a-crusher", 3, 3, 226, 56, 42),
     wears("momo-wears-a-crown-as-a-legend", 3, 4, 206, 140, 28),
-  });
-  std::vector<Scenario> noLevelUps = requiring(!kGrowth, {
-    {"without-growth-a-third-logged-day-pops-no-level-up", kipAfter(2, 0), {
-      wait(500), tap("attempt"), wait(1200), expectNoText("LEVEL UP!"), expectNoText("SCRAMBLER"),
-    }},
-  });
+  };
   const Stats someStats = {3, 5, 10, 4, 20, 20261130, 25, 60};
-  std::vector<Scenario> statsSheet = requiring(kStats, {
+  std::vector<Scenario> statsSheet = {
     {"stats-shows-days-together-climbs-sends-the-streak-and-the-week", grown(1, 5, 1, someStats), join({{wait(500)}, openStats, {
       expectText("DAYS TOGETHER 34"), expectText("CLIMBS 14 SENDS 4"), expectText("STREAK 3 DAYS BEST 5 DAYS"),
       expectText("THIS WEEK +25 BEST +60"),
@@ -826,8 +769,8 @@ std::vector<Scenario> qaCases(void)
     }, openStats, {
       expectText("DAYS TOGETHER 1"),
     }})},
-  });
-  std::vector<Scenario> stageOnStats = requiring(kGrowth && kStats, {
+  };
+  std::vector<Scenario> stageOnStats = {
     {"stats-shows-the-stage-and-the-logged-days-to-the-next", kipAfter(5, 1), join({{wait(500)}, openStats, {
       expectText("SCRAMBLER"), expectText("NEXT: SENDER 5/7 DAYS"),
     }})},
@@ -837,23 +780,18 @@ std::vector<Scenario> qaCases(void)
     {"a-legend-has-reached-the-top-stage", kipAfter(120, 4), join({{wait(500)}, openStats, {
       expectText("LEGEND"), expectText("THE TOP STAGE 120 DAYS"),
     }})},
-  });
-  std::vector<Scenario> noStageOnStats = requiring(!kGrowth && kStats, {
-    {"without-growth-stats-shows-no-stage", kipAfter(5, 1), join({{wait(500)}, openStats, {
-      expectText("DAYS TOGETHER 34"), expectNoText("SCRAMBLER"), expectNoText("NEXT:"),
-    }})},
-  });
+  };
   // Kip one logged day short of SCRAMBLER and tired, so a warm-up levels up
   // and leaves the climber idling with the tired look 1.2 s later.
-  std::vector<Scenario> levelUpWithEnergy = requiring(kGrowth && kEnergy, {
+  std::vector<Scenario> levelUpWithEnergy = {
     {"the-gauge-and-the-tired-look-wait-for-the-level-up-banner", grown(1, 2, 0, {}, 30), join({{wait(500)}, openLog, {
       tap("log.warmup"), wait(1500), expectText("LEVEL UP!"), expectNoText("ENERGY"), expectNoText("REST?"),
       wait(2000), expectNoText("LEVEL UP!"), expectText("ENERGY 25"),
     }})},
-  });
+  };
   // The gear's colors, which the field's wall, pads, and holds lack.
   const auto &field = kFieldRect;
-  std::vector<Scenario> gearInCatch = requiring(kGrowth && kGame, {
+  std::vector<Scenario> gearInCatch = {
     {"kip-flies-its-star-flag-in-catch", grown(1, 7, 2), join({{wait(500)}, openLog, {
       tap("log.play"), wait(300), expectColorIn(field.x, field.y, field.w, field.h, 56, 128, 222),
       wait(700), tilt(-700, 0, 714), wait(700), expectColorIn(30, 62, 80, 124, 56, 128, 222),
@@ -864,8 +802,8 @@ std::vector<Scenario> qaCases(void)
       wait(700), tilt(-700, 0, 714), wait(700), expectColorIn(30, 62, 80, 124, 248, 112, 152),
       tilt(700, 0, 714), wait(1600), expectColorIn(230, 62, 60, 124, 248, 112, 152),
     }})},
-  });
-  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps, &statsSheet, &stageOnStats, &noStageOnStats, &levelUpWithEnergy, &gearInCatch})
+  };
+  for (const std::vector<Scenario> *more : {&levelUps, &statsSheet, &stageOnStats, &levelUpWithEnergy, &gearInCatch})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
@@ -873,7 +811,7 @@ std::vector<Scenario> qaCases(void)
   // Presence. The seeds boot at 3:05 PM with nothing logged that day.
   const uint8_t day = 127;
   const uint8_t dayDim = 42;
-  std::vector<Scenario> sleep = requiring(kSleep, {
+  std::vector<Scenario> sleep = {
     {"the-screen-dims-a-minute-after-the-last-touch", kip, {
       wait(500), expectBacklight(day), wait(59000), expectBacklight(day), wait(1000), expectBacklight(dayDim), expectAsleep(false),
     }},
@@ -901,12 +839,7 @@ std::vector<Scenario> qaCases(void)
       wait(500), setRtc(2026, 12, 4, 23, 58), wait(150000), expectAsleep(true), expectNvs("ymd", 20261204),
       tap("scene-left"), wait(100), expectText("HAPPY 40 DEC 5 12:00 AM Kip"), expectNvs("ymd", 20261205), expectNvs("happy", 40),
     }},
-  });
-  std::vector<Scenario> noSleep = requiring(!kSleep, {
-    {"without-sleep-the-screen-stays-lit", kip, {
-      wait(120000), expectAsleep(false), expectBacklight(day), tap("send"), wait(300), expectText("+10"), expectText("HAPPY 60"),
-    }},
-  });
+  };
   // Night runs from 9 PM to 7 AM. A tap on the bezel keeps the screen awake
   // while a case waits for the hour to turn. The sky is checked in the top
   // left corner of Kip's place, the darkest blue by day and by night, and
@@ -918,7 +851,7 @@ std::vector<Scenario> qaCases(void)
   const uint8_t nightDim = 21;
   const Action daySky = expectColorIn(0, 21, 15, 10, 30, 146, 242);
   const Action nightSky = expectColorIn(0, 21, 15, 10, 10, 12, 34);
-  std::vector<Scenario> nights = requiring(kNight, {
+  std::vector<Scenario> nights = {
     {"at-9-pm-the-place-goes-dark-and-the-climber-falls-asleep", kipAt2059, {
       wait(500), expectBacklight(day), daySky, expectNoText("Z"), wait(30000), tap("bezel.left"), wait(31000),
       expectBacklight(night), nightSky, expectText("Z"), shot("night"),
@@ -941,41 +874,35 @@ std::vector<Scenario> qaCases(void)
       wait(500), tap("log"), wait(300), tap("log.clock"), wait(300), tap("clock.ampm+"), wait(300), expectBacklight(day), daySky,
       tap("clock.save"), wait(800), expectBacklight(night), nightSky,
     }},
-  });
-  std::vector<Scenario> nightDims = requiring(kNight && kSleep, {
+  };
+  std::vector<Scenario> nightDims = {
     {"a-dimmed-night-screen-keeps-a-third-of-the-night-light", kipAt2300, {
       wait(500), expectBacklight(night), wait(60000), expectBacklight(nightDim),
     }},
-  });
-  std::vector<Scenario> noNight = requiring(!kNight, {
-    {"without-night-the-evening-keeps-the-day", kipAt2300, {
-      wait(500), expectBacklight(day), daySky, expectNoText("Z"),
-    }},
-  });
+  };
   // The lens of the headlamp, a color no art uses.
   const Action lens = expectColorIn(0, 20, 320, 180, 255, 236, 150);
-  std::vector<Scenario> headlamp = requiring(kHeadlamp, {
+  std::vector<Scenario> headlamp = {
     {"a-send-at-night-is-climbed-in-a-headlamp", kipAt2300, {
       wait(500), tap("send"), wait(800), lens, shot("headlamp-send"), wait(500), lens,
     }},
     {"an-attempt-at-night-wears-the-headlamp-too", kipAt2300, {
       wait(500), tap("attempt"), wait(300), lens, shot("headlamp-attempt"),
     }},
-  });
+  };
   std::vector<Scenario> everyLamp;
-  for (int c = 0; kHeadlamp && c < 4; ++c)
+  for (int c = 0; c < 4; ++c)
   {
     everyLamp.push_back({std::string("every-climber-climbs-at-night-in-a-headlamp-") + kNames[c], {c, 50, true, 0, 0, {2026, 12, 4, 23, 0}}, {
       wait(500), shot("asleep"), tap("send"), wait(800), lens, shot("send"), wait(12000), tap("attempt"), wait(400), lens, shot("attempt"),
     }});
   }
   // The evening call. Left alone from 6:58 PM, the board dims, sleeps at
-  // 6:59:30, and its timer wakes it at 7 PM. A board that never sleeps calls
-  // within half a second of 7 PM. The mark in the call's bubble is a red no
-  // art uses.
+  // 6:59:30, and its timer wakes it at 7 PM. The mark in the call's bubble is
+  // a red no art uses.
   const Seed kipAt1858 = {1, 50, true, 0, 0, {2026, 12, 4, 18, 58}};
   const Action bubble = expectColorIn(0, 20, 320, 180, 232, 56, 64);
-  std::vector<Scenario> calls = requiring(kCalls, {
+  std::vector<Scenario> calls = {
     {"a-tap-answers-the-call-and-presses-what-it-lands-on", kipAt1858, {
       wait(121000), expectTone(true), tap("send"), wait(300), expectText("+10"), expectNvs("dS", 1),
     }},
@@ -1003,8 +930,8 @@ std::vector<Scenario> qaCases(void)
     {"a-board-turned-on-after-7-pm-calls", {1, 50, true, 0, 0, {2026, 12, 4, 20, 30}}, {
       wait(1500), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204),
     }},
-  });
-  std::vector<Scenario> callsFromSleep = requiring(kCalls && kSleep, {
+  };
+  std::vector<Scenario> callsFromSleep = {
     {"at-7-pm-a-climber-with-nothing-logged-calls", kipAt1858, {
       wait(500), expectTone(false), expectBuzz(false), wait(119000), expectAsleep(true), wait(1500), expectAsleep(false),
       expectBacklight(day), expectTone(true), expectBuzz(true), bubble, expectNvs("lastCall", 20261204), shot("call"),
@@ -1020,26 +947,15 @@ std::vector<Scenario> qaCases(void)
       wait(100000), expectAsleep(true), setRtc(2026, 12, 4, 21, 5), wait(60000), expectAsleep(true), expectTone(false),
       expectNvs("lastCall", 0),
     }},
-  });
-  std::vector<Scenario> callsAwake = requiring(kCalls && !kSleep, {
-    {"without-sleep-the-call-comes-on-the-lit-screen", kipAt1858, {
-      wait(119500), expectTone(false), wait(1500), expectTone(true), expectBuzz(true), expectBacklight(day), bubble,
-      expectNvs("lastCall", 20261204), wait(40000), expectBacklight(day), expectAsleep(false),
-    }},
-  });
-  std::vector<Scenario> noCalls = requiring(!kCalls, {
-    {"without-calls-7-pm-passes-quietly", kipAt1858, {
-      wait(150000), expectTone(false), expectBuzz(false), expectNvs("lastCall", 0),
-    }},
-  });
+  };
   std::vector<Scenario> everyCall;
-  for (int c = 0; kCalls && c < 4; ++c)
+  for (int c = 0; c < 4; ++c)
   {
     everyCall.push_back({std::string("every-climber-calls-at-7-pm-") + kNames[c], {c, 50, true, 0, 0, {2026, 12, 4, 18, 58}}, {
       wait(121200), bubble, shot("wave"), wait(300), bubble, shot("wave-up"), wait(3000), bubble, shot("stand"),
     }});
   }
-  for (const std::vector<Scenario> *more : {&sleep, &noSleep, &nights, &nightDims, &noNight, &headlamp, &everyLamp, &calls, &callsFromSleep, &callsAwake, &noCalls, &everyCall})
+  for (const std::vector<Scenario> *more : {&sleep, &nights, &nightDims, &headlamp, &everyLamp, &calls, &callsFromSleep, &everyCall})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }
@@ -1048,18 +964,18 @@ std::vector<Scenario> qaCases(void)
   // and it counts as using the board until it ends: PLAY opens about 25 s
   // before the round's end, and the minute before the screen dims starts
   // there.
-  std::vector<Scenario> roundsHoldSleep = requiring(kSleep && kGame, {
+  std::vector<Scenario> roundsHoldSleep = {
     {"a-round-of-catch-keeps-the-screen-lit-until-a-minute-after-it-ends", kip, join({{wait(500)}, openLog, playWithDayTilts, {
       wait(60000), expectBacklight(day), expectText("TIME!"), wait(25000), expectBacklight(dayDim), wait(30000), expectAsleep(true),
     }})},
-  });
+  };
   // PLAY opens at 6:59:45 PM, so the round runs past 7 PM to 7:00:10.
-  std::vector<Scenario> roundsHoldCalls = requiring(kCalls && kGame, {
+  std::vector<Scenario> roundsHoldCalls = {
     {"the-call-waits-for-a-round-of-catch-and-a-minute-after-it", {1, 50, true, 0, 0, {2026, 12, 4, 18, 59}}, join({{wait(44500)}, openLog, playWithDayTilts, {
       wait(15000), expectTone(false), expectNoText("TIME!"), expectText("SCORE"),
       wait(52200), expectTone(false), expectText("TIME!"), wait(16000), expectTone(true), bubble, expectNoText("TIME!"),
     }})},
-  });
+  };
   // A tired climber sweats and asks for a rest only while it idles awake: not
   // asleep at night, and not while it calls, which has a bubble of its own.
   // The REST? bubble shows 3 s of every 5 s, so a check each second meets it.
@@ -1076,27 +992,27 @@ std::vector<Scenario> qaCases(void)
     noRestAsk.push_back(wait(1000));
     noRestAsk.push_back(expectNoText("REST?"));
   }
-  std::vector<Scenario> tiredAtNight = requiring(kNight && kEnergy, {
+  std::vector<Scenario> tiredAtNight = {
     {"a-tired-climber-asleep-at-night-neither-sweats-nor-asks-for-a-rest", atTime(kipWithEnergy(30), 23, 0), join({{
       wait(500), expectText("Z"), noSweat,
     }, noRestAsk, {
       noSweat, shot("tired-asleep"),
     }})},
-  });
-  std::vector<Scenario> tiredCalls = requiring(kCalls && kEnergy, {
+  };
+  std::vector<Scenario> tiredCalls = {
     {"a-tired-climber-calls-without-sweating-or-asking-for-a-rest", atTime(kipWithEnergy(30), 20, 30), join({{
       wait(1500), expectTone(true), bubble, noSweat,
     }, noRestAsk, {
       noSweat, wait(28000), expectText("REST?"), sweat,
     }})},
-  });
+  };
   // Kip's send takes 8 s, and its banner shows from then for 2.2 s.
-  std::vector<Scenario> levelUpAtNight = requiring(kNight && kGrowth, {
+  std::vector<Scenario> levelUpAtNight = {
     {"a-climber-stays-awake-for-a-level-up-at-night-and-then-sleeps", atTime(grown(1, kStages[1].days - 1, 0), 23, 0), {
       wait(500), expectText("Z"), tap("send"), wait(8600), expectText("LEVEL UP!"), expectNoText("Z"), shot("level-up-at-night"),
       wait(2500), expectNoText("LEVEL UP!"), expectText("Z"),
     }},
-  });
+  };
   for (const std::vector<Scenario> *more : {&roundsHoldSleep, &roundsHoldCalls, &tiredAtNight, &tiredCalls, &levelUpAtNight})
   {
     cases.insert(cases.end(), more->begin(), more->end());

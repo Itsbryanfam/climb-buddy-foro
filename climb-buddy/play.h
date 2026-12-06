@@ -8,7 +8,6 @@
 #include "energy.h"
 #include "motion.h"
 #include "rewards.h"
-#include "switches.h"
 #include "trace.h"
 #include "generated/ui_art.h"
 #include "generated/select_art.h"
@@ -875,10 +874,6 @@ bool isWorkTile(LogTile tile) {
   return tile <= LogTile::Rest;
 }
 
-bool logTileShown(LogTile tile) {
-  return (tile != LogTile::Stats || kStats) && (tile != LogTile::Play || kGame);
-}
-
 int labelledWidth(const char *label) {
   return (int)strlen(label) * kGlyphPx + 2 * kLabelMargin;
 }
@@ -898,7 +893,7 @@ Rect backChipRect() {
   return sheetChipRect("BACK");
 }
 
-// The shown tool tiles fill the row. Each is as wide as its label, and they
+// The tool tiles fill the row. Each is as wide as its label, and they
 // share what is left equally.
 Rect toolTileRect(LogTile tile) {
   int count = 0;
@@ -907,7 +902,7 @@ Rect toolTileRect(LogTile tile) {
   int before = 0;
   int width = 0;
   for (const LogTileFace &face : kLogTiles) {
-    if (face.tile < LogTile::Climber || !logTileShown(face.tile)) {
+    if (face.tile < LogTile::Climber) {
       continue;
     }
     if (face.tile == tile) {

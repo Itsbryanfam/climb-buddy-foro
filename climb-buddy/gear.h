@@ -6,12 +6,11 @@
 // from the pet.
 
 #include "stages.h"
-#include "switches.h"
 #include "generated/gear_art.h"
 
 // A ROOKIE wears none.
 const GearArt *gearFor(int who, int stage) {
-  if (!kGrowth || stage < 1 || stage >= kStageCount) {
+  if (stage < 1 || stage >= kStageCount) {
     return nullptr;
   }
   return &kGearArt[who][stage - 1];
@@ -80,7 +79,7 @@ LevelUpClock gLevelUp = {};
 
 // who is the climber, and act the action its log plays.
 void startLevelUp(int from, int to, uint32_t now, int who, int act) {
-  if (kGrowth && to > from) {
+  if (to > from) {
     uint32_t waitMs = act == kActClimb ? std::max(kLevelUpDelayMs, scriptMs(who, act)) : kLevelUpDelayMs;
     gLevelUp = {true, now, waitMs, from, to};
     traceLine("level up %s", kStages[to].name);

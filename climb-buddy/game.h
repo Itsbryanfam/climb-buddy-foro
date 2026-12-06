@@ -9,7 +9,6 @@
 // the board restarts.
 
 #include <stdint.h>
-#include "switches.h"
 
 // The field in its own pixels: x from its left wall, y down from its top.
 const int kFieldW = 260;

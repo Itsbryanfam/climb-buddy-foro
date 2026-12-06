@@ -4,13 +4,16 @@
 usage: tools/eval/ab.py --seed N --packet DIR --key FILE [--a-defs FLAGS] [--b-defs FLAGS]
                         [--a-sketch DIR] [--b-sketch DIR] [--work DIR] [SCENARIO ...]
 
-  tools/eval/ab.py --seed 7 --packet /tmp/packet --key /tmp/key.json --b-defs=-DCLIMB_BUDDY_NO_STATS
+  git worktree add /tmp/before HEAD~1
+  tools/eval/ab.py --seed 7 --packet /tmp/packet --key /tmp/key.json \
+      --a-sketch /tmp/before/climb-buddy --b-sketch climb-buddy
 
 Builds the simulator twice with -DSIM_LIFE, once with each set of -D flags
 and sketch folder (both default to none and climb-buddy/), records the same
 scenarios from both with record.py, and deals the two builds to Version 1
-and Version 2 by the seed. With no SCENARIO it records every scenario the
-build lists. The packet holds:
+and Version 2 by the seed. Both folders build with this checkout's
+tools/sim, so an older sketch must still compile against it. With no
+SCENARIO it records every scenario the build lists. The packet holds:
 
   version-1/<scenario>.mp4  and  version-1/<scenario>.log.txt
   version-2/<scenario>.mp4  and  version-2/<scenario>.log.txt

@@ -15,7 +15,6 @@ namespace headgear
   struct Case
   {
     const char *name;
-    bool shown;
     int act;
     bool tired;
     bool calling;
@@ -47,18 +46,17 @@ namespace headgear
     std::vector<uint16_t> bare(kScreenW * kScreenH), dressed(kScreenW * kScreenH);
     const Rect scene = {0, kSceneTop, kScreenW, kButtonY - kSceneTop};
     const Case cases[] = {
-      {"trying in the headlamp", kHeadlamp, kActTry, false, false},
-      {"climbing in the headlamp", kHeadlamp, kActClimb, false, false},
-      {"asleep at night", kNight, kActIdle, false, false},
-      {"resting", true, kActRest, false, false},
-      {"tired", kEnergy, kActIdle, true, false},
-      {"calling", kCalls, kActIdle, false, true},
+      {"trying in the headlamp", kActTry, false, false},
+      {"climbing in the headlamp", kActClimb, false, false},
+      {"asleep at night", kActIdle, false, false},
+      {"resting", kActRest, false, false},
+      {"tired", kActIdle, true, false},
+      {"calling", kActIdle, false, true},
     };
     const uint32_t start = 100000, span = 12000;
     int failed = 0, moments = 0;
     for (const Case &c : cases)
     {
-      if (!c.shown) { continue; }
       bool lamp = c.act == kActTry || c.act == kActClimb;
       bool asleep = !lamp && !c.tired && !c.calling && c.act == kActIdle;
       for (int who = 0; who < kCharacterCount; ++who)

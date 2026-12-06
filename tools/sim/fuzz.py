@@ -5,7 +5,7 @@
   python3 tools/sim/fuzz.py --seeds 1-2000 --seconds 300 --jobs 8
   python3 tools/sim/fuzz.py --seeds 1-500 --ignore log-counts-today   set a known violation aside to find others
   python3 tools/sim/fuzz.py --seeds 1-500 --shrink               also cut each finding's first repro to a minimal step list
-  python3 tools/sim/fuzz.py --defs=-DCLIMB_BUDDY_SHARED_PET      with a feature switch set
+  python3 tools/sim/fuzz.py --defs=-DCLIMB_BUDDY_TRACE           with the serial trace built in
 
 Prints seeds, device-hours, what the runs exercised, and every invariant
 violation or crash with the seeds that hit it. Failing seeds keep their
@@ -94,7 +94,7 @@ def main():
     parser.add_argument("--ignore", default=os.environ.get("SIM_FUZZ_IGNORE", ""),
                         help="comma-separated invariants to skip (default: SIM_FUZZ_IGNORE)")
     parser.add_argument("--shrink", action="store_true", help="minimize the first repro of each finding")
-    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_NO_SLEEP")
+    parser.add_argument("--defs", default="", help="extra -D flags for the build, such as -DCLIMB_BUDDY_TRACE")
     args = parser.parse_args()
 
     out = Path(args.out).resolve()
