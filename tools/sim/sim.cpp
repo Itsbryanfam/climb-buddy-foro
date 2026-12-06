@@ -361,12 +361,12 @@ namespace sim
     return {bytes, bytes + size};
   }
 
-  std::vector<uint8_t> v2Save(const Pet (&all)[kCharacterCount], const World &w)
+  std::vector<uint8_t> v2Save(const Pet &p, const World &w)
   {
     Saved blob;
     memset(&blob, 0, sizeof(blob));
     blob.version = 2;
-    for (int i = 0; i < kCharacterCount; ++i) { storePet(blob.pets[i], all[i]); }
+    storePet(blob.pet, p);
     blob.world.lastCallYmd = w.lastCallYmd;
     return bytesOf(&blob, sizeof(blob));
   }
@@ -374,14 +374,12 @@ namespace sim
   // A climber born on Nov 1, saved on Dec 4 at 3:05 PM.
   Seed grown(int who, int loggedDays, int stage, const Stats &stats = {}, int energy = kNewPet.energy.level)
   {
-    Pet board[kCharacterCount];
-    for (Pet &p : board) { p = kNewPet; }
-    Pet &p = board[petSlot(who)];
+    Pet p = kNewPet;
     p.progress.ymd = 20261204;
     p.growth = {20261101, loggedDays, stage};
     p.stats = stats;
     p.energy.level = energy;
-    return Seed{who, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
+    return Seed{who, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(p, {})};
   }
 
   std::vector<Scenario> scenarios(void)
@@ -1519,46 +1517,32 @@ namespace qa
     return false;
   }
 
-  void addPetFields(std::vector<std::pair<std::string, int>> &fields, const std::string &prefix, const Pet &pet)
+  // Saves keep the pet and the world in one blob, read back the way the next
+  // boot reads them. The pet's fields go by the names of the separate keys
+  // older firmware wrote.
+  std::vector<std::pair<std::string, int>> savedFields(void)
   {
-    const Progress &p = pet.progress;
-    const Session &s = pet.session;
-    const Growth &g = pet.growth;
-    const Stats &t = pet.stats;
-    const std::pair<const char *, int> named[] = {
-      {"happy", pet.happiness}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
+    Preferences prefs;
+    prefs.begin("climb-buddy", true);
+    uint8_t blob[sizeof(Saved)] = {};
+    size_t blobLen = prefs.getBytes("state", blob, sizeof(blob));
+    prefs.end();
+    Pet loaded;
+    World w;
+    loadPet(loaded, w);
+    const Progress &p = loaded.progress;
+    const Session &s = loaded.session;
+    const Growth &g = loaded.growth;
+    const Stats &t = loaded.stats;
+    return {
+      {"happy", loaded.happiness}, {"ymd", p.ymd}, {"gained", p.gained}, {"prot", p.protectedDay ? 1 : 0},
       {"dA", p.attempts}, {"dS", p.sends}, {"dW", p.warm}, {"dT", p.train}, {"dE", p.endure}, {"dR", p.rest},
       {"sA", s.attempts}, {"sS", s.sends}, {"sW", s.warm}, {"sT", s.train}, {"sE", s.endure}, {"sR", s.rest},
       {"born", g.bornYmd}, {"loggedDays", g.loggedDays}, {"stage", g.stage},
       {"streak", t.streak}, {"bestStreak", t.bestStreak}, {"totalAttempts", t.totalAttempts}, {"totalSends", t.totalSends},
       {"totalLogs", t.totalLogs}, {"weekStart", t.weekStartYmd}, {"weekGain", t.weekGain}, {"bestWeek", t.bestWeek},
-      {"energy", pet.energy.level},
+      {"energy", loaded.energy.level}, {"lastCall", w.lastCallYmd}, {"version", blobLen ? blob[0] : 0},
     };
-    for (const auto &field : named) { fields.push_back({prefix + field.first, field.second}); }
-  }
-
-  // Saves keep every climber's pet and the world in one blob, read back the
-  // way the next boot reads them. The shown climber's pet goes by the names of
-  // the separate keys older firmware wrote, and the pet each climber shows
-  // also goes by the climber's name, as in "dusty.happy".
-  std::vector<std::pair<std::string, int>> savedFields(void)
-  {
-    Preferences prefs;
-    prefs.begin("climb-buddy", true);
-    int climber = prefs.getInt("character", 0);
-    uint8_t blob[sizeof(Saved)] = {};
-    size_t blobLen = prefs.getBytes("state", blob, sizeof(blob));
-    prefs.end();
-    int slot = petSlot(climber >= 0 && climber < kCharacterCount ? climber : 0);
-    Pet board[kCharacterCount];
-    World w;
-    loadPets(board, w, slot);
-    std::vector<std::pair<std::string, int>> fields;
-    addPetFields(fields, "", board[slot]);
-    for (int i = 0; i < kCharacterCount; ++i) { addPetFields(fields, std::string(sim::kNames[i]) + ".", board[petSlot(i)]); }
-    fields.push_back({"lastCall", w.lastCallYmd});
-    fields.push_back({"version", blobLen ? blob[0] : 0});
-    return fields;
   }
 
   std::string storedValue(const char *key)

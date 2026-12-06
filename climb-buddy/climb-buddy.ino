@@ -138,7 +138,7 @@ void traceTouchUp(const Held &h) {
 }
 
 void traceLog(const char *what) {
-  traceLine("log %s points=%d happy=%d", what, pet().progress.gained - undoTo.progress.gained, pet().happiness);
+  traceLine("log %s points=%d happy=%d", what, pet.progress.gained - undoTo.progress.gained, pet.happiness);
 }
 #else
 #define traceTouchDown(...)
@@ -166,7 +166,7 @@ void saveCharacter(int index) {
 }
 
 Summary currentSummary() {
-  const Session &session = pet().session;
+  const Session &session = pet.session;
   Summary summary;
   summary.attempts = session.attempts;
   summary.sends = session.sends;
@@ -178,7 +178,7 @@ Summary currentSummary() {
 }
 
 StatsBoard currentStatsBoard() {
-  const Pet &p = pet();
+  const Pet &p = pet;
   // The birth date is day 1, and a clock set back before it still shows day 1.
   int together = p.growth.bornYmd != 0 && p.progress.ymd != 0 ? daysBetween(p.growth.bornYmd, p.progress.ymd) + 1 : 1;
   const Stats &s = p.stats;
@@ -187,7 +187,7 @@ StatsBoard currentStatsBoard() {
 }
 
 void remember() {
-  savePets(pets, world);
+  savePet(pet, world);
 }
 
 Pop popOver(const Actor &actor, int kind, int points, int scale) {
@@ -207,7 +207,7 @@ Pop popOver(const Actor &actor, int kind, int points, int scale) {
 
 void startPop(int kind, int points, int scale) {
   PlayScene staged = {};
-  stageClimber(staged, characterIndex, pet().happiness, millis(), tired(pet().energy));
+  stageClimber(staged, characterIndex, pet.happiness, millis(), tired(pet.energy));
   stagePresence(staged, millis());
   popStart = popOver(staged.actor, kind, points, scale);
   popAt = millis();
@@ -222,20 +222,20 @@ void logAct(LogKind kind, int act, int scale) {
   // The date may have turned since the last pull, and a log counts toward the new day.
   int today = readRtc();
   beginAct(characterIndex, act);
-  undoTo = pet();
+  undoTo = pet;
   undoSaved = true;
   undoSince = millis();
-  int got = applyLog(pet(), kind, today);
+  int got = applyLog(pet, kind, today);
   startPop(got > 0 ? kPopPoints : kPopMax, got, scale);
-  startLevelUp(undoTo.growth.stage, pet().growth.stage, millis(), characterIndex, act);
+  startLevelUp(undoTo.growth.stage, pet.growth.stage, millis(), characterIndex, act);
 }
 
 void undo() {
-  pet() = undoTo;
-  undoLevelUp(pet().growth.stage);
+  pet = undoTo;
+  undoLevelUp(pet.growth.stage);
   undoSaved = false;
   cancelAction();
-  traceLine("undo happy=%d", pet().happiness);
+  traceLine("undo happy=%d", pet.happiness);
   remember();
   startPop(kPopUndone, 0, 1);
 }
@@ -357,9 +357,9 @@ void readRtcIntoClock() {
     clockDay = dt.date.date;
     clockHour = dt.time.hours;
     clockMinute = dt.time.minutes;
-  } else if (pet().progress.ymd != 0) {
+  } else if (pet.progress.ymd != 0) {
     // An untrusted clock starts from the last day the board saved, at noon.
-    unpackYmd(pet().progress.ymd, clockYear, clockMonth, clockDay);
+    unpackYmd(pet.progress.ymd, clockYear, clockMonth, clockDay);
     clockHour = 12;
     clockMinute = 0;
   }
@@ -380,7 +380,7 @@ void saveClock() {
   int day = packYmd(clockYear, clockMonth, clockDay);
   bool forward = day >= todayYmd();
   if (forward) {
-    relabel(pet(), day);
+    relabel(pet, day);
     remember();
   }
   m5::rtc_date_t date(clockYear, clockMonth, clockDay, -1);
@@ -388,7 +388,7 @@ void saveClock() {
   M5.Rtc.setDateTime(&date, &time);
   traceLine("clock set=%04d-%02d-%02dT%02d:%02d", clockYear, clockMonth, clockDay, clockHour, clockMinute);
   if (!forward) {
-    relabel(pet(), day);
+    relabel(pet, day);
     remember();
   }
   needClock = false;
@@ -428,10 +428,10 @@ int readRtc() {
   clockHour = dt.time.hours;
   clockMinute = dt.time.minutes;
   int today = packYmd(clockYear, clockMonth, clockDay);
-  if (today != pet().progress.ymd) {
+  if (today != pet.progress.ymd) {
     // The undo snapshot belongs to the old day.
     closeUndo();
-    rollToToday(pet(), today);
+    rollToToday(pet, today);
     remember();
   }
   return today;
@@ -504,7 +504,7 @@ void release(const Held &h) {
   } else if (h.part == HeldPart::Pet) {
     petClimber();
   } else if (h.part == HeldPart::Summary) {
-    pet().session = {};
+    pet.session = {};
     remember();
     overlay = kOverlayNone;
   } else if (h.part == HeldPart::Clock) {
@@ -543,15 +543,6 @@ void openCave() {
 }
 
 void confirmSelect() {
-  if (selectCanReturn) {
-    // The shown pet lives to today, and the chosen one resumes today with its
-    // days away paused. Both are saved before the climber, so a power cut
-    // between the writes boots the old climber, not the new one with a pet
-    // whose days away the boot would decay.
-    int today = readRtc();
-    rollToToday(pets[petSlot(pickIndex)], today, Gap::Paused);
-    remember();
-  }
   characterIndex = pickIndex;
   saveCharacter(characterIndex);
   screen = Screen::Play;
@@ -580,17 +571,17 @@ Scene buildScene(uint32_t now) {
   PlayScene &play = scene.play;
   play.who = characterIndex;
   // Staged first, so what sits by the head can make room for it.
-  play.gear = gearFor(characterIndex, shownStage(pet().growth.stage, now));
-  stageClimber(play, characterIndex, pet().happiness, now, tired(pet().energy));
+  play.gear = gearFor(characterIndex, shownStage(pet.growth.stage, now));
+  stageClimber(play, characterIndex, pet.happiness, now, tired(pet.energy));
   stagePresence(play, now);
   play.levelUp = levelUpAt(now);
   // The level-up banner covers the gauge's corner, and a tired climber's
   // bubble can reach it, so both wait for the banner to go.
   if (overlay == kOverlayNone && !play.levelUp.on) {
     if (kEnergy) {
-      play.energy = {true, pet().energy.level};
+      play.energy = {true, pet.energy.level};
     }
-    if (tired(pet().energy)) {
+    if (tired(pet.energy)) {
       stageTired(play, now);
     }
   }
@@ -604,14 +595,14 @@ Scene buildScene(uint32_t now) {
     uint32_t left = kUndoMs - (now - undoSince);
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
-  play.status = {pet().happiness, clockMonth, clockDay, clockHour, clockMinute};
+  play.status = {pet.happiness, clockMonth, clockDay, clockHour, clockMinute};
   play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
   When when = {clockYear, clockMonth, clockDay, clockHour, clockMinute};
   if (overlay == kOverlayLog) {
-    play.overlay.log = {pet().progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None};
+    play.overlay.log = {pet.progress.gained, held.part == HeldPart::Log ? held.tile : LogTile::None};
   } else if (overlay == kOverlaySummary) {
-    play.overlay.summary = {currentSummary(), pet().progress.gained, when, held.part == HeldPart::Summary};
+    play.overlay.summary = {currentSummary(), pet.progress.gained, when, held.part == HeldPart::Summary};
   } else if (overlay == kOverlayClock) {
     play.overlay.clock = {when, held.part == HeldPart::Clock ? held.clock : ClockControl::None, needClock};
   } else if (overlay == kOverlayStats) {
@@ -789,7 +780,7 @@ bool rtcClock(int &today, long &second) {
 
 // Rest counts as a log, and the pet's day can be older than today.
 bool callOwed(int today) {
-  bool logged = pet().progress.ymd == today && pet().progress.protectedDay;
+  bool logged = pet.progress.ymd == today && pet.progress.protectedDay;
   return !logged && world.lastCallYmd != today;
 }
 
@@ -998,12 +989,12 @@ void setup() {
     screen = Screen::CaveGrid;
     pickIndex = 0;
   }
-  loadPets(pets, world, petSlot(characterIndex));
-  // Only the shown climber's pet lives, and the first boot shows none yet.
+  loadPet(pet, world);
+  // The first boot shows no climber yet, so its pet waits for one.
   if (!clockOk()) {
     needClock = true;
   } else if (chosen) {
-    rollToToday(pet(), todayYmd());
+    rollToToday(pet, todayYmd());
     remember();
   }
   // First boot: choose a climber, then set the clock if it is not set.

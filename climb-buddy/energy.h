@@ -57,11 +57,9 @@ inline void logEnergy(Energy &e, LogKind kind) {
   }
 }
 
-// Each day the climber lives through brings some back. A paused climber's
-// time stands still, so its days away bring back nothing, just as they cost
-// it no happiness.
-inline void restOvernight(Energy &e, int days, Gap gap) {
-  if (kEnergy && gap == Gap::Lived) {
+// Each day the climber lives through brings some back.
+inline void restOvernight(Energy &e, int days) {
+  if (kEnergy) {
     addEnergy(e, days * kEnergyPerDay);
   }
 }
