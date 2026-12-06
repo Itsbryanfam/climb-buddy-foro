@@ -728,7 +728,8 @@ void sleepAtHome(PlayScene &scene, uint32_t now) {
 
 // The climber stands at home and waves in bursts under a bubble with a mark.
 // The bubble keeps to the resting pose's head, so it bobs with the hop
-// instead of jumping between the poses' heads.
+// instead of jumping between the poses' heads, and it steps past any gear
+// that would reach it, hopping or not.
 void callAtHome(PlayScene &scene, uint32_t now) {
   const Character &who = kCharacters[scene.who];
   uint32_t into = now - callAt;
@@ -744,7 +745,14 @@ void callAtHome(PlayScene &scene, uint32_t now) {
   const ArtFrame &rest = clipFrame(who.happy, 0);
   int headX = who.homeX - kSpriteW / 2 + rest.headX;
   int headY = kSceneTop + who.homeFeet - kSpriteH + rest.headY;
-  scene.call = {true, headX + 10 - kCallBubbleTipX, headY - 6 - kCallBubbleTipY - (up ? kCallBubbleBob : 0)};
+  int x = headX + 10 - kCallBubbleTipX;
+  int y = headY - 6 - kCallBubbleTipY;
+  Rect gear = gearRect(placeActor(rest, who.homeX, who.homeFeet, false, false), scene.gear);
+  Rect reach = {x, y - kCallBubbleBob, kCallBubbleW, kCallBubbleH + kCallBubbleBob};
+  if (!rectEmpty(clipRect(reach, {gear.x, gear.y - kWaveHop, gear.w, gear.h + kWaveHop}))) {
+    x = gear.x + gear.w + 1;
+  }
+  scene.call = {true, x, y - (up ? kCallBubbleBob : 0)};
 }
 
 // Night, the headlamp and the call change the climber stageClimber placed,

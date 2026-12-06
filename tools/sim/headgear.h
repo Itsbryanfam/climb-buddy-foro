@@ -1,13 +1,14 @@
 // sim --check-headgear stages each climber at every stage the way the scene
 // does, every kTickMs, in each case where something is drawn by its head: a
 // try and a climb wearing the headlamp, asleep at night and resting under a
-// Zzz, and tired, with the sweat drop and the REST? bubble. Each moment is
-// drawn with drawPlay three times: the climber bare, in its gear, and in its
-// gear with what the case adds. Every pixel the gear drew must still be the
-// gear's. With the headlamp on, the lens must also show unless it is off the
-// scene (a climber topping out can put its head under the status bar), and the
-// lamp's lowest row must cross the climber. A case with any miss prints one
-// line counting its misses, and the exit status is the number of such lines.
+// Zzz, tired, with the sweat drop and the REST? bubble, and waving under the
+// call's bubble. Each moment is drawn with drawPlay three times: the climber
+// bare, in its gear, and in its gear with what the case adds. Every pixel the
+// gear drew must still be the gear's. With the headlamp on, the lens must
+// also show unless it is off the scene (a climber topping out can put its
+// head under the status bar), and the lamp's lowest row must cross the
+// climber. A case with any miss prints one line counting its misses, and the
+// exit status is the number of such lines.
 
 namespace headgear
 {
@@ -17,6 +18,7 @@ namespace headgear
     bool shown;
     int act;
     bool tired;
+    bool calling;
   };
 
   // What the scene draws under the climber, and the climber.
@@ -45,11 +47,12 @@ namespace headgear
     std::vector<uint16_t> bare(kScreenW * kScreenH), dressed(kScreenW * kScreenH);
     const Rect scene = {0, kSceneTop, kScreenW, kButtonY - kSceneTop};
     const Case cases[] = {
-      {"trying in the headlamp", kHeadlamp, kActTry, false},
-      {"climbing in the headlamp", kHeadlamp, kActClimb, false},
-      {"asleep at night", kNight, kActIdle, false},
-      {"resting", true, kActRest, false},
-      {"tired", kEnergy, kActIdle, true},
+      {"trying in the headlamp", kHeadlamp, kActTry, false, false},
+      {"climbing in the headlamp", kHeadlamp, kActClimb, false, false},
+      {"asleep at night", kNight, kActIdle, false, false},
+      {"resting", true, kActRest, false, false},
+      {"tired", kEnergy, kActIdle, true, false},
+      {"calling", kCalls, kActIdle, false, true},
     };
     const uint32_t start = 100000, span = 12000;
     int failed = 0, moments = 0;
@@ -57,7 +60,7 @@ namespace headgear
     {
       if (!c.shown) { continue; }
       bool lamp = c.act == kActTry || c.act == kActClimb;
-      bool asleep = !lamp && !c.tired && c.act == kActIdle;
+      bool asleep = !lamp && !c.tired && !c.calling && c.act == kActIdle;
       for (int who = 0; who < kCharacterCount; ++who)
       {
         for (int stage = 0; stage < kStageCount; ++stage)
@@ -74,6 +77,11 @@ namespace headgear
             if (gAct != c.act) { break; }
             if (asleep) { sleepAtHome(staged, now); }
             if (c.tired) { stageTired(staged, now); }
+            if (c.calling)
+            {
+              callAt = start;
+              callAtHome(staged, now);
+            }
             PlayScene play = under(staged);
             Rect around = actorRect(play.actor);
             Rect clip = clipRect({around.x - 24, around.y - 24, around.w + 48, around.h + 48}, scene);
@@ -87,6 +95,7 @@ namespace headgear
             play.zzz = staged.zzz;
             play.sweat = staged.sweat;
             play.bubble = staged.bubble;
+            play.call = staged.call;
             drawPlay(canvas, play);
             canvas.clearClipRect();
             moments += 1;
