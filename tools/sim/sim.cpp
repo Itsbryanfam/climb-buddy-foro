@@ -618,13 +618,20 @@ namespace sim
     FILE *capture = nullptr;
     std::string captureTimes, captureOut;
 
-    void video(void)
+    void captureThrough(uint32_t deviceMs)
     {
-      for (; captured < captureAt.size() && captureAt[captured] <= earlierBootsMs + clockMs; ++captured)
+      for (; captured < captureAt.size() && captureAt[captured] <= deviceMs; ++captured)
       {
         fwrite(&captureAt[captured], 4, 1, capture);
         writeRgb(capture);
       }
+    }
+
+    void video(void)
+    {
+      // record.py lights a capture with the backlight as it stands after its
+      // millisecond, so a time waits until the clock has passed it.
+      if (earlierBootsMs + clockMs > 0) { captureThrough(earlierBootsMs + clockMs - 1); }
       if (videoFps <= 0) { return; }
       while (clockMs >= nextVideoMs)
       {
@@ -1950,6 +1957,10 @@ int main(int argc, char **argv)
   fclose(rec.taps);
   fclose(rec.segments);
   fclose(rec.events);
-  if (rec.capture) { fclose(rec.capture); }
+  if (rec.capture)
+  {
+    rec.captureThrough(rec.earlierBootsMs + sim::clockMs);
+    fclose(rec.capture);
+  }
   return 0;
 }
