@@ -1588,6 +1588,8 @@ void drawBubble(M5Canvas &canvas, const Bubble &bubble) {
   canvas.print(kRestAsk);
 }
 
+#include "presence.h"
+
 enum class Screen { None, Play, CaveGrid, CaveNote };
 
 struct CaveScene {
@@ -1606,6 +1608,8 @@ struct PlayScene {
   Heart heart;
   Confetti confetti;
   Zzz zzz;
+  Lamp lamp;
+  CallBubble call;
   Shadow shadow;
   Dust dust;
   StatusBar status;
@@ -1913,10 +1917,12 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.shadow.on) {
     drawShadow(canvas, scene.shadow, kCharacters[scene.who].shadowHalf);
   }
+  drawBeam(canvas, scene.lamp, scene.actor);
   if (scene.actor.frame && meetsClip(canvas, actorRect(scene.actor))) {
     blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
   drawGear(canvas, scene.actor, scene.gear);
+  drawLamp(canvas, scene.lamp, scene.actor);
   if (scene.dust.on) {
     drawDust(canvas, scene.dust, kCharacters[scene.who].shadowHalf);
   }
@@ -1938,6 +1944,7 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.bubble.on) {
     drawBubble(canvas, scene.bubble);
   }
+  drawCall(canvas, scene.call);
   if (scene.pop.kind != kPopNone) {
     drawPop(canvas, scene.pop);
   }
@@ -1986,6 +1993,8 @@ const int kRainDamage = kMovedDamage * kRainDrops;
 const int kHeartDamage = kMovedDamage;
 const int kConfettiDamage = kConfettiDots;
 const int kZzzDamage = kMovedDamage;
+const int kLampDamage = 2 * kMovedDamage;
+const int kCallDamage = kMovedDamage;
 const int kPopDamage = kMovedDamage;
 const int kChipDamage = 1;
 const int kStatusDamage = 1;
@@ -1994,8 +2003,8 @@ const int kButtonDamage = kMovedDamage;
 const int kEnergyDamage = 1 + 2 * kMovedDamage;
 const int kGameDamage = 1 + kRoundDamage;
 const int kDamageCap = kBackdropDamage + kActorDamage + kAmbienceDamage + kShadowDamage + kDustDamage + kRainDamage
-    + kHeartDamage + kConfettiDamage + kZzzDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage + kButtonDamage
-    + kEnergyDamage + kGameDamage + kGrowthDamage;
+    + kHeartDamage + kConfettiDamage + kZzzDamage + kLampDamage + kCallDamage + kPopDamage + kChipDamage + kStatusDamage + kPanelDamage
+    + kButtonDamage + kEnergyDamage + kGameDamage + kGrowthDamage;
 
 struct Damage {
   Rect rects[kDamageCap];
@@ -2222,6 +2231,13 @@ void addPlayDamage(Damage &damage, const PlayScene &was, const PlayScene &now) {
       addMoved(damage, now, zzzRect(was.zzz), zzzRect(now.zzz));
     }
     addEnergyDamage(damage, was, now);
+    if (was.lamp.on != now.lamp.on || (now.lamp.on && !sameActor(was.actor, now.actor))) {
+      addMoved(damage, now, lampRect(was.lamp, was.actor), lampRect(now.lamp, now.actor));
+      addMoved(damage, now, beamRect(was.lamp, was.actor), beamRect(now.lamp, now.actor));
+    }
+    if (!sameCall(was.call, now.call)) {
+      addMoved(damage, now, callRect(was.call), callRect(now.call));
+    }
     if (!samePop(was.pop, now.pop)) {
       addMoved(damage, now, popRect(was.pop), popRect(now.pop));
     }

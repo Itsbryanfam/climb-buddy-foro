@@ -42,6 +42,8 @@ namespace fuzz
     // rounds of the game get played to the end.
     int mg[3] = {0, 0, 1000};
     bool holdInGame = false;
+    // For Rtc, a second of the day to jump ahead to, resolved into seconds.
+    long dayAt = -1;
   };
 
   struct Count
@@ -297,9 +299,41 @@ namespace fuzz
     return b;
   }
 
+  // Presence episodes, drawn from a stream of their own so the touches stay as
+  // they were: the board left alone long enough to dim and sleep, an evening
+  // left alone across 19:00, and the clock set to the edges of the evening call
+  // and the night. None counts against the touch time.
+  void presenceSteps(Rng &rng, std::vector<Step> &steps)
+  {
+    int roll = rng.in(0, 999);
+    Step jump = {Kind::Rtc, 0};
+    if (roll < 6) { steps.push_back({Kind::Wait, rng.in(61000, 200000)}); }
+    else if (roll < 12)
+    {
+      long at = rng.in(18 * 3600 + 50 * 60, 19 * 3600 - 1);
+      jump.dayAt = 86400 + at;
+      steps.push_back(jump);
+      steps.push_back({Kind::Wait, (int)(19 * 3600 - at) * 1000 + rng.in(5000, 200000)});
+    }
+    else if (roll < 27)
+    {
+      const long kEdges[] = {19 * 3600, 21 * 3600, 7 * 3600, 8 * 3600};
+      int pick = rng.in(0, 5);
+      if (pick < 4) { jump.dayAt = kEdges[pick] + rng.in(-90, 90); }
+      else if (pick == 4) { jump.dayAt = rng.in(19 * 3600, 21 * 3600 - 1); }
+      else { jump.dayAt = rng.in(21 * 3600, 31 * 3600 - 1) % 86400; }
+      steps.push_back(jump);
+    }
+  }
+
+  // A jump ahead to a second of the day, by the RTC as it reads now, and a day
+  // further for each 86400 past it.
+  long secondsUntil(long dayAt) { return (dayAt % 86400 - (long)(M5.Rtc.now() % 86400) + 86400) % 86400 + dayAt / 86400 * 86400; }
+
   Plan plan(uint32_t seed)
   {
     Rng rng{seed};
+    Rng episodes{~(uint64_t)seed};
     Plan p;
     int who = rng.in(0, kCharacterCount);
     p.start.rtcSet = rng.in(0, 3) > 0;
@@ -389,6 +423,7 @@ namespace fuzz
         add(s);
       }
       add({Kind::Wait, rng.in(1, 400)});
+      presenceSteps(episodes, p.steps);
     }
     // Tilts, for the PLAY sheet's game, come from their own stream, so they
     // move no other step. The board stays face up.
@@ -471,6 +506,11 @@ namespace fuzz
     Step s = planned;
     if (s.holdInGame && (screen != Screen::Play || overlay != kOverlayGame)) { s.ms = 0; }
     s.holdInGame = false;
+    if (s.kind == Kind::Rtc && s.dayAt >= 0)
+    {
+      s.seconds = secondsUntil(s.dayAt);
+      s.dayAt = -1;
+    }
     if (s.kind != Kind::Touch && s.kind != Kind::Slide) { return s; }
     if (s.aim) { aimAt(s.aim, s.x, s.y); }
     if (s.aim2) { aimAt(s.aim2, s.x2, s.y2); }
@@ -974,9 +1014,214 @@ namespace fuzz
     return "ignored-changes";
   }
 
-  // Only the climber on screen has a live pet. The others are paused, and no
-  // rule here sets the world. Confirming another climber lives the shown pet
-  // to today, then resumes the chosen one there.
+  // Presence: sleep, night, the headlamp and the evening call, checked after
+  // every loop, and the sleep timer, checked before every step while the board
+  // sleeps. What the checks carry from one loop to the next:
+  struct Watch
+  {
+    Presence before = Presence::Awake;
+    // The board dims and sleeps on the idle time since the later of these.
+    uint32_t fingerAt = 0;
+    uint32_t calledAt = 0;
+    uint32_t tones = 0;
+    uint8_t volume = 0;
+    uint8_t volumeBefore = 0;
+    bool lamp = false;
+    // Since when a call has been owed with nothing to hold it.
+    bool owed = false;
+    uint32_t owedSince = 0;
+    // A touch that began while the board slept, and the logs before it.
+    bool waking = false;
+    int wakeLogs = 0;
+    // The RTC went back while the board slept, which only the fuzzer can do.
+    bool jumpedBack = false;
+  };
+  Watch watch;
+
+  // How far past the moment a rule names its check may come: a few loops. A
+  // brief buzz stops within a second, and the RTC counts whole seconds.
+  const uint32_t kLateMs = 100;
+  const uint32_t kBriefMs = 1000;
+  const uint64_t kRtcStepMs = 1000;
+
+  bool callHours(int hour) { return hour >= kCallFrom && hour < kQuietFrom && hour >= kQuietUntil; }
+  bool loggedOn(const Pet &p, int day) { return p.progress.ymd == day && p.progress.protectedDay; }
+
+  int sessionLogs(const Pet &p)
+  {
+    int n = 0;
+    for (const Count &c : kCounts) { n += p.session.*c.run; }
+    return n;
+  }
+
+  long rtcSecond(uint32_t ms) { return (long)((M5.Rtc.base + std::max<int32_t>(0, (int32_t)(ms - M5.Rtc.baseMs)) / 1000) % 86400); }
+
+  // Seconds until a call is owed: none while today has neither a log nor a
+  // call and it is 19:00 to 21:00, else until today's 19:00 or tomorrow's.
+  // -1 when no call can come: calls off, the RTC unset, or no climber in play.
+  long secondsToCall(uint32_t ms)
+  {
+    int today = rtcDay(ms);
+    if (!kCalls || screen != Screen::Play || today == 0 || M5.Rtc.voltLow) { return -1; }
+    long second = rtcSecond(ms);
+    bool owed = !loggedOn(pet(), today) && world.lastCallYmd != today;
+    long from = kCallFrom * 3600L;
+    if (owed && callHours((int)(second / 3600))) { return 0; }
+    if (owed && second < from) { return from - second; }
+    return 86400 - second + from;
+  }
+
+  // Only a call moves the world. It marks today as it starts, so it comes at
+  // most once a day, and only from 19:00 to 21:00 on a day with no log. It
+  // lights the play screen, sounds and buzzes, and never starts under a finger.
+  void checkCall(const Board &b, const Board &a, uint32_t startMs)
+  {
+    bool started = presence == Presence::Calling && watch.before != Presence::Calling;
+    bool marked = a.world.lastCallYmd != b.world.lastCallYmd;
+    check("call-marks-the-day", started == marked, [&] {
+      return str("a call %s while the last call went from %d to %d", started ? "started" : "did not start", b.world.lastCallYmd,
+                 a.world.lastCallYmd);
+    });
+    if (!started) { return; }
+    watch.calledAt = startMs;
+    watch.volumeBefore = watch.volume;
+    current.tally[watch.before == Presence::Asleep ? "calls-from-sleep" : "calls-while-awake"] += 1;
+    int today = rtcDay(startMs);
+    long second = rtcSecond(startMs);
+    const Pet &was = b.pets[slotOf(a.climber)];
+    check("call-rule", kCalls && today != 0 && a.world.lastCallYmd == today && callHours((int)(second / 3600)) && !loggedOn(was, today), [&] {
+      return str("a call marked day %d at %02ld:%02ld on day %d, from %s", a.world.lastCallYmd, second / 3600, second / 60 % 60, today,
+                 describe(was).c_str());
+    });
+    check("call-rule", screen == Screen::Play && overlay == kOverlayNone && !fingerDown() && !holding(held),
+          [&] { return str("a call started on screen %d overlay %d, a finger %s, holding part %d", (int)screen, overlay, fingerDown() ? "down" : "up", (int)held.part); });
+    check("call-sounds", M5.Speaker.tones > watch.tones && M5.Speaker.isRunning() && M5.Power.vibration > 0, [&] {
+      return str("a call started with %u new tones, the amp %s, the motor at %d", M5.Speaker.tones - watch.tones, M5.Speaker.isRunning() ? "on" : "off",
+                 M5.Power.vibration);
+    });
+    check("call-sounds", !M5.Display.panel.asleep && M5.Display.panel.brightness == kLightDay,
+          [&] { return str("a call started with the panel %s at backlight %d", M5.Display.panel.asleep ? "asleep" : "awake", M5.Display.panel.brightness); });
+  }
+
+  // The sketch reads the touch and the time as a loop starts, and a repaint on
+  // waking takes a few ms, so the checks go by the loop's start.
+  void checkPresence(const Board &b, const Board &a, uint32_t startMs)
+  {
+    checkCall(b, a, startMs);
+    uint32_t now = startMs;
+    // A finger as M5Unified reports it, a few ms after it lands, so a loop
+    // that slept ends without the finger that woke it.
+    bool finger = fingerDown();
+    if (finger) { watch.fingerAt = now; }
+    uint32_t idle = now - std::max(watch.fingerAt, watch.calledAt);
+    bool calling = presence == Presence::Calling;
+    if (presence != watch.before)
+    {
+      if (presence == Presence::Dim) { current.tally["dims"] += 1; }
+      if (presence == Presence::Asleep) { current.tally["sleeps"] += 1; }
+      if (watch.before == Presence::Asleep && presence == Presence::Awake) { current.tally["wakes"] += 1; }
+    }
+
+    uint32_t into = now - watch.calledAt;
+    bool idleOk = presence == Presence::Awake    ? !kSleep || idle < kDimAfterMs + kLateMs
+                  : presence == Presence::Dim    ? kSleep && idle >= kDimAfterMs && idle < kSleepAfterMs + kLateMs
+                  : presence == Presence::Asleep ? kSleep && idle >= kSleepAfterMs
+                                                 : into < kCallMs + kLateMs;
+    check("presence-follows-idle", idleOk,
+          [&] { return str("presence %d after %u ms without a touch or a call (the last call started at %u)", (int)presence, idle, watch.calledAt); });
+
+    uint8_t level = M5.Display.panel.brightness;
+    bool lightOk = presence == Presence::Asleep
+                       ? M5.Display.panel.asleep && level == 0 && light == 0
+                       : !M5.Display.panel.asleep && level == light && (level == lightFor(presence, false) || (kNight && level == lightFor(presence, true)));
+    check("light-follows-presence", lightOk, [&] {
+      return str("presence %d with the panel %s at backlight %d, the sketch's light %d", (int)presence, M5.Display.panel.asleep ? "asleep" : "awake", level,
+                 light);
+    });
+
+    if (calling)
+    {
+      check("call-goes-quiet", (into < kTuneMs + kLateMs || !M5.Speaker.isRunning()) && (into < kBriefMs || M5.Power.vibration == 0),
+            [&] { return str("%u ms into a call the amp is %s and the motor at %d", into, M5.Speaker.isRunning() ? "on" : "off", M5.Power.vibration); });
+      const Pet &shownPet = a.pets[slotOf(a.climber)];
+      check("call-ends-on-log", !loggedOn(shownPet, rtcDay(now)), [&] { return str("a call runs on after a log: %s", describe(shownPet).c_str()); });
+    }
+    else if (watch.before == Presence::Calling)
+    {
+      current.tally[finger ? "calls-answered" : "calls-unanswered"] += 1;
+      check("call-goes-quiet", !M5.Speaker.isRunning() && M5.Power.vibration == 0 && M5.Speaker.getVolume() == watch.volumeBefore, [&] {
+        return str("a call ended with the amp %s, the motor at %d, and volume %d, was %d", M5.Speaker.isRunning() ? "on" : "off", M5.Power.vibration,
+                   M5.Speaker.getVolume(), watch.volumeBefore);
+      });
+    }
+
+    bool mayCall = !finger && (presence == Presence::Awake || presence == Presence::Dim) && (overlay == kOverlayNone || idle >= kDimAfterMs) &&
+                   secondsToCall(now) == 0;
+    if (!mayCall) { watch.owed = false; }
+    else if (!watch.owed)
+    {
+      watch.owed = true;
+      watch.owedSince = now;
+    }
+    check("call-comes", !watch.owed || now - watch.owedSince <= kCallCheckMs + kLateMs, [&] {
+      return str("a call owed since %u ms has not come, on overlay %d with presence %d", watch.owedSince, overlay, (int)presence);
+    });
+
+    if (watch.waking)
+    {
+      check("wake-touch-presses-nothing", ownerId == kNoOwner && !holding(held) && sessionLogs(pet()) <= watch.wakeLogs, [&] {
+        return str("the touch that woke the board %s and holds part %d, and the session went from %d to %d logs", ownerId == kNoOwner ? "owns nothing" : "owns the touch",
+                   (int)held.part, watch.wakeLogs, sessionLogs(pet()));
+      });
+      if (presence != Presence::Asleep && !finger) { watch.waking = false; }
+    }
+
+    if (presence != Presence::Asleep && shown.screen == Screen::Play)
+    {
+      check("bubble-while-calling", shown.play.call.on == calling,
+            [&] { return str("the call's bubble %s on screen with presence %d", shown.play.call.on ? "shows" : "is gone", (int)presence); });
+      bool lamp = kHeadlamp && nightHour(sceneHour()) && (gAct == kActTry || gAct == kActClimb);
+      check("lamp-on-night-climbs", shown.play.lamp.on == lamp, [&] {
+        return str("the headlamp %s at hour %d with act %d", shown.play.lamp.on ? "shows" : "is off", sceneHour(), (int)gAct);
+      });
+      if (lamp && !watch.lamp) { current.tally["night-climbs"] += 1; }
+      watch.lamp = lamp;
+      bool night = shown.play.backdrop == kNightPlaces[shown.play.who];
+      bool dozing = night && !calling && (gAct == kActIdle || gAct == kActRest);
+      check("night-follows-the-clock", night == nightScene() && (!dozing || shown.play.zzz.on), [&] {
+        return str("the %s scene shows at hour %d with act %d, Zzz %s", night ? "night" : "day", sceneHour(), (int)gAct, shown.play.zzz.on ? "on" : "off");
+      });
+    }
+    watch.before = presence;
+    watch.tones = M5.Speaker.tones;
+    watch.volume = M5.Speaker.getVolume();
+  }
+
+  // On the script's thread, while the board waits for the step.
+  void beforeStep(sim::Recorder &rec, const Step &s)
+  {
+    if (!rec.asleep) { watch.jumpedBack = false; }
+    long due = rec.asleep && !watch.jumpedBack ? secondsToCall(millis()) : -1;
+    check("sleep-wakes-for-the-call", due < 0 || (rec.sleepLeftMs != sim::Recorder::kNoTimer && rec.sleepLeftMs <= (uint64_t)due * 1000 + kRtcStepMs), [&] {
+      return str("the board sleeps %lld ms more, and a call is owed in %ld s",
+                 rec.sleepLeftMs == sim::Recorder::kNoTimer ? -1ll : (long long)rec.sleepLeftMs, due);
+    });
+    if (s.kind == Kind::Rtc)
+    {
+      rec.sleptThrough(s.seconds);
+      watch.jumpedBack = watch.jumpedBack || (rec.asleep && s.seconds < 0);
+    }
+    if ((s.kind == Kind::Touch || s.kind == Kind::Slide) && (rec.asleep || presence == Presence::Asleep))
+    {
+      watch.waking = true;
+      watch.wakeLogs = sessionLogs(pet());
+      current.tally["wake-touches"] += 1;
+    }
+  }
+
+  // Only the climber on screen has a live pet. The others are paused, and only
+  // a call sets the world, by checkCall. Confirming another climber lives the
+  // shown pet to today, then resumes the chosen one there.
   const char *checkChange(const Board &b, const Board &a, uint32_t startMs)
   {
     int slot = slotOf(a.climber);
@@ -990,8 +1235,6 @@ namespace fuzz
                    describe(a.pets[i]).c_str(), describe(b.pets[i]).c_str());
       });
     }
-    check("documented-change", a.world.lastCallYmd == b.world.lastCallYmd,
-          [&] { return str("the world's last call moved from %d to %d", b.world.lastCallYmd, a.world.lastCallYmd); });
     tallyProgress(b.pets[slot], a.pets[slot]);
     if (!swap) { return checkPetChange(b.pets[slot], a.pets[slot], startMs); }
     int touchDay = rtcDay(startMs);
@@ -1139,6 +1382,7 @@ namespace fuzz
     if (!sim::nvsCut)
     {
       if (const char *change = checkChange(current.before, now, startMs)) { current.tally[change] += 1; }
+      checkPresence(current.before, now, startMs);
     }
     checkGame(current.before, now);
     const char *seen = view();
@@ -1382,6 +1626,7 @@ namespace fuzz
       {
         current.tally["cancels-while-the-clock-is-required"] += 1;
       }
+      beforeStep(rec, s);
       perform(rec, s);
     }
     rec.setLabel("end");
