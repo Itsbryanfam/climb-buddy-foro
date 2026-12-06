@@ -579,7 +579,10 @@ Scene buildScene(uint32_t now) {
   PlayScene &play = scene.play;
   play.who = characterIndex;
   stageClimber(play, characterIndex, pet().happiness, now, tired(pet().energy));
-  if (overlay == kOverlayNone) {
+  play.levelUp = levelUpAt(now);
+  // The level-up banner covers the gauge's corner, and a tired climber's
+  // bubble can reach it, so both wait for the banner to go.
+  if (overlay == kOverlayNone && !play.levelUp.on) {
     if (kEnergy) {
       play.energy = {true, pet().energy.level};
     }
@@ -598,7 +601,6 @@ Scene buildScene(uint32_t now) {
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
   play.gear = gearFor(characterIndex, shownStage(pet().growth.stage, now));
-  play.levelUp = levelUpAt(now);
   play.status = {pet().happiness, clockMonth, clockDay, clockHour, clockMinute};
   play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
