@@ -28,12 +28,6 @@ std::vector<Scenario> requiring(bool side, std::initializer_list<Scenario> cases
   return side ? std::vector<Scenario>(cases) : std::vector<Scenario>();
 }
 
-std::vector<uint8_t> bytesOf(const void *data, size_t size)
-{
-  const uint8_t *bytes = (const uint8_t *)data;
-  return {bytes, bytes + size};
-}
-
 // Version 1 saved one pet, the climber's.
 std::vector<uint8_t> v1Save(const Pet &p)
 {
@@ -43,16 +37,6 @@ std::vector<uint8_t> v1Save(const Pet &p)
   blob.happiness = p.happiness;
   blob.progress = p.progress;
   blob.session = p.session;
-  return bytesOf(&blob, sizeof(blob));
-}
-
-std::vector<uint8_t> v2Save(const Pet (&all)[kCharacterCount], const World &w)
-{
-  Saved blob;
-  memset(&blob, 0, sizeof(blob));
-  blob.version = 2;
-  for (int i = 0; i < kCharacterCount; ++i) { storePet(blob.pets[i], all[i]); }
-  blob.world.lastCallYmd = w.lastCallYmd;
   return bytesOf(&blob, sizeof(blob));
 }
 
@@ -747,17 +731,7 @@ std::vector<Scenario> qaCases(void)
   }
 
   // Life stages and stats. The README gives the stages' logged days and the week.
-  // A climber born on Nov 1, saved on Dec 4 at 3:05 PM.
-  auto grown = [](int who, int loggedDays, int stage, const Stats &stats) {
-    Pet board[kCharacterCount];
-    for (Pet &p : board) { p = kNewPet; }
-    Pet &p = board[petSlot(who)];
-    p.progress.ymd = 20261204;
-    p.growth = {20261101, loggedDays, stage};
-    p.stats = stats;
-    return Seed{who, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
-  };
-  auto kipAfter = [&](int loggedDays, int stage) { return grown(1, loggedDays, stage, {}); };
+  auto kipAfter = [](int loggedDays, int stage) { return grown(1, loggedDays, stage); };
   std::vector<Scenario> growth = requiring(kGrowth, {
     {"a-logged-day-counts-once-however-many-logs-it-gets", kip, join({{
       wait(500), tap("attempt"), wait(300), tap("send"), wait(300),
@@ -964,21 +938,27 @@ std::vector<Scenario> qaCases(void)
   });
   // Kip one logged day short of SCRAMBLER and tired, so a warm-up levels up
   // and leaves the climber idling with the tired look 1.2 s later.
-  auto tiredKipAfter = [](int loggedDays, int stage, int energy) {
-    Pet board[kCharacterCount] = {kNewPet, kNewPet, kNewPet, kNewPet};
-    Pet &p = board[petSlot(1)];
-    p.progress.ymd = 20261204;
-    p.growth = {20261101, loggedDays, stage};
-    p.energy.level = energy;
-    return Seed{1, 50, true, 0, 0, {2026, 12, 4, 15, 5}, v2Save(board, {})};
-  };
   std::vector<Scenario> levelUpWithEnergy = requiring(kGrowth && kEnergy, {
-    {"the-gauge-and-the-tired-look-wait-for-the-level-up-banner", tiredKipAfter(2, 0, 30), join({{wait(500)}, openLog, {
+    {"the-gauge-and-the-tired-look-wait-for-the-level-up-banner", grown(1, 2, 0, {}, 30), join({{wait(500)}, openLog, {
       tap("log.warmup"), wait(1500), expectText("LEVEL UP!"), expectNoText("ENERGY"), expectNoText("REST?"),
       wait(2000), expectNoText("LEVEL UP!"), expectText("ENERGY 25"),
     }})},
   });
-  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps, &statsSheet, &stageOnStats, &noStageOnStats, &levelUpWithEnergy})
+  // The gear's colors, which the field's wall, pads, and holds lack.
+  const auto &field = kFieldRect;
+  std::vector<Scenario> gearInCatch = requiring(kGrowth && kGame, {
+    {"kip-flies-its-star-flag-in-catch", grown(1, 7, 2), join({{wait(500)}, openLog, {
+      tap("log.play"), wait(300), expectColorIn(field.x, field.y, field.w, field.h, 56, 128, 222),
+      wait(700), tilt(-700, 0, 714), wait(700), expectColorIn(30, 62, 80, 124, 56, 128, 222),
+      tilt(700, 0, 714), wait(1600), expectColorIn(230, 62, 60, 124, 56, 128, 222),
+    }})},
+    {"momo-wears-its-flower-in-catch-at-half-size", grown(3, 3, 1), join({{wait(500)}, openLog, {
+      tap("log.play"), wait(300), expectColorIn(field.x, field.y, field.w, field.h, 248, 112, 152),
+      wait(700), tilt(-700, 0, 714), wait(700), expectColorIn(30, 62, 80, 124, 248, 112, 152),
+      tilt(700, 0, 714), wait(1600), expectColorIn(230, 62, 60, 124, 248, 112, 152),
+    }})},
+  });
+  for (const std::vector<Scenario> *more : {&levelUps, &noLevelUps, &statsSheet, &stageOnStats, &noStageOnStats, &levelUpWithEnergy, &gearInCatch})
   {
     cases.insert(cases.end(), more->begin(), more->end());
   }

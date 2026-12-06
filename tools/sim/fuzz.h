@@ -1117,6 +1117,9 @@ namespace fuzz
       Rect climber = gameClimberRect(drawn);
       check("game-in-field", inside(climber, kFieldRect),
             [&] { return str("climber drawn at %s, field %s", rectText(climber).c_str(), rectText(kFieldRect).c_str()); });
+      Rect gear = gameGearRect(drawn);
+      check("game-in-field", rectEmpty(gear) || inside(gear, kFieldRect),
+            [&] { return str("gear drawn at %s, field %s", rectText(gear).c_str(), rectText(kFieldRect).c_str()); });
       for (const GameHold &h : drawn.holds)
       {
         check("game-in-field", !h.on || (h.x >= kFieldRect.x && h.x + kHoldSize <= kFieldRect.x + kFieldRect.w),
