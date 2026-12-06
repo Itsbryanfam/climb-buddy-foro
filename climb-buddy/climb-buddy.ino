@@ -579,6 +579,8 @@ Scene buildScene(uint32_t now) {
   }
   PlayScene &play = scene.play;
   play.who = characterIndex;
+  // Staged first, so what sits by the head can make room for it.
+  play.gear = gearFor(characterIndex, shownStage(pet().growth.stage, now));
   stageClimber(play, characterIndex, pet().happiness, now, tired(pet().energy));
   stagePresence(play, now);
   play.levelUp = levelUpAt(now);
@@ -602,7 +604,6 @@ Scene buildScene(uint32_t now) {
     uint32_t left = kUndoMs - (now - undoSince);
     play.undo = {true, (int)((kUndoLineW * left + kUndoMs - 1) / kUndoMs), held.part == HeldPart::Undo};
   }
-  play.gear = gearFor(characterIndex, shownStage(pet().growth.stage, now));
   play.status = {pet().happiness, clockMonth, clockDay, clockHour, clockMinute};
   play.buttons = {overlay, held.part == HeldPart::Bar ? held.bar : BarButton::None};
   play.overlay.kind = overlay;
@@ -716,7 +717,13 @@ void sleepAtHome(PlayScene &scene, uint32_t now) {
   scene.actor = placeActor(frame, who.homeX, who.homeFeet - breath, false, false);
   scene.shadow = shadowAt(who.homeX, kSceneTop + who.homeFeet - kSpriteH + frame.opaqueBottom, breath, 0);
   scene.heart = {};
-  scene.zzz = {true, scene.actor.x + frame.headX + 6, scene.actor.y + frame.headY - 2, (int)((now / 120) % 6)};
+  // The Zzz rises beside the head, clear of any gear the climber wears.
+  int zzzX = scene.actor.x + frame.headX + 6;
+  Rect gear = gearRect(scene.actor, scene.gear);
+  if (!rectEmpty(gear)) {
+    zzzX = std::max(zzzX, gear.x + gear.w + 1);
+  }
+  scene.zzz = {true, zzzX, scene.actor.y + frame.headY - 2, (int)((now / 120) % 6)};
 }
 
 // The climber stands at home and waves in bursts under a bubble with a mark.

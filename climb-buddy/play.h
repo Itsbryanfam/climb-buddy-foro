@@ -1699,9 +1699,11 @@ void stageClimber(PlayScene &scene, int whoIndex, int happiness, uint32_t now, b
 
 // A tired climber at rest sweats, and asks for a rest kBubbleShowMs out of
 // every kBubbleCycleMs. Both sit by the head, on the side it faces away from
-// for the drop and toward for the bubble.
+// for the drop and toward for the bubble, and the bubble steps past any gear
+// on that side. A climber asleep under its Zzz needs no rest, and a calling
+// one has a bubble of its own.
 void stageTired(PlayScene &scene, uint32_t now) {
-  if (gAct != kActIdle || !scene.actor.frame) {
+  if (gAct != kActIdle || !scene.actor.frame || scene.zzz.on || scene.call.on) {
     return;
   }
   const Actor &actor = scene.actor;
@@ -1715,15 +1717,19 @@ void stageTired(PlayScene &scene, uint32_t now) {
     return;
   }
   int x = facesLeft ? headX - 6 - kBubbleW : headX + 6;
+  int y = headY - 4 - kBubbleH - kBubbleTail;
+  if (y < kSceneTop + 2) {
+    y = kSceneTop + 2;
+  }
+  Rect gear = gearRect(actor, scene.gear);
+  if (!rectEmpty(clipRect({x, y, kBubbleW, kBubbleH + kBubbleTail}, gear))) {
+    x = facesLeft ? gear.x - 2 - kBubbleW : gear.x + gear.w + 2;
+  }
   if (x < 2) {
     x = 2;
   }
   if (x > kScreenW - 2 - kBubbleW) {
     x = kScreenW - 2 - kBubbleW;
-  }
-  int y = headY - 4 - kBubbleH - kBubbleTail;
-  if (y < kSceneTop + 2) {
-    y = kSceneTop + 2;
   }
   scene.bubble = {true, x, y, !facesLeft};
 }
