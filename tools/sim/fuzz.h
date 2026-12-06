@@ -859,6 +859,9 @@ namespace fuzz
           [&] { return str("%s %d attempts and %d sends in %d logs", whose, s.totalAttempts, s.totalSends, s.totalLogs); });
   }
 
+  // The play screen pulls the RTC, so its day follows the RTC's.
+  bool dayBehind(const Pet &p, int today) { return screen == Screen::Play && overlay != kOverlayClock && today != 0 && p.progress.ymd != today; }
+
   void checkState(const Board &board)
   {
     checkSaved(board.pet, "memory, the pet,");
@@ -880,7 +883,7 @@ namespace fuzz
           [&] { return str("the clock was never set, yet play shows overlay %d", overlay); });
 
     int today = rtcDay(millis());
-    bool behind = screen == Screen::Play && overlay != kOverlayClock && today != 0 && now.progress.ymd != today;
+    bool behind = dayBehind(now, today);
     if (behind && !current.behind) { current.behindSince = millis(); }
     current.behind = behind;
     check("day-follows-rtc", !behind || millis() - current.behindSince <= 600, [&] {
@@ -1343,8 +1346,13 @@ namespace fuzz
     current.writesAtLoop = sim::nvsWrites;
   }
 
-  // On the board's thread, as lightSleep() stops it mid-loop.
-  void beforeSleep(void) { current.sleepDay = rtcDay(sim::clockMs); }
+  // On the board's thread, as lightSleep() stops it mid-loop. That loop ends
+  // only after the wake, so a day it caught up to before sleeping counts now.
+  void beforeSleep(void)
+  {
+    current.sleepDay = rtcDay(sim::clockMs);
+    if (!dayBehind(pet, current.sleepDay)) { current.behind = false; }
+  }
 
   void perform(sim::Recorder &rec, const Step &s)
   {
