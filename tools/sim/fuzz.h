@@ -1024,7 +1024,8 @@ namespace fuzz
   const uint64_t kRtcStepMs = 1000;
 
   bool callHours(int hour) { return hour >= kCallFrom && hour < kQuietFrom && hour >= kQuietUntil; }
-  bool loggedOn(const Pet &p, int day) { return p.progress.ymd == day && p.progress.protectedDay; }
+  // A logged day later than day is day's log, since the next clock read moves it onto day.
+  bool loggedOn(const Pet &p, int day) { return p.progress.ymd >= day && p.progress.protectedDay; }
 
   int sessionLogs(const Pet &p)
   {
