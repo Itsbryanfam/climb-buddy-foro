@@ -1,0 +1,55 @@
+FAIL a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests
+  a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests step 8: expectNoText("+10")
+    on screen at 91605 ms:
+      HAPPY 60 DEC 4 3:06 PM Kip
+      ENERGY 80
+      UNDO
+      +10
+      +10
+      ATTEMPT LOG SEND
+    dimmed:
+      +10 +10
+      +10
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=60 ymd=20261204 gained=10 prot=1 dA=0 dS=1 dW=0 dT=0 dE=0 dR=0 sA=0 sS=1 sW=0 sT=0 sE=0 sR=0 born=20261204 loggedDays=1 stage=0 streak=1 bestStreak=1 totalAttempts=0 totalSends=1 totalLogs=1 weekStart=20261130 weekGain=10 bestWeek=10 energy=80 lastCall=0 version=2
+    screenshot /tmp/qa-wake2/a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests/shots/a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests-fail.ppm
+FAIL a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests-newer-finger-first
+  a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests-newer-finger-first step 8: expectNoText("+10")
+    on screen at 91605 ms:
+      HAPPY 60 DEC 4 3:06 PM Kip
+      ENERGY 80
+      UNDO
+      +10
+      +10
+      ATTEMPT LOG SEND
+    dimmed:
+      +10 +10
+      +10
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=60 ymd=20261204 gained=10 prot=1 dA=0 dS=1 dW=0 dT=0 dE=0 dR=0 sA=0 sS=1 sW=0 sT=0 sE=0 sR=0 born=20261204 loggedDays=1 stage=0 streak=1 bestStreak=1 totalAttempts=0 totalSends=1 totalLogs=1 weekStart=20261130 weekGain=10 bestWeek=10 energy=80 lastCall=0 version=2
+    screenshot /tmp/qa-wake2/a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests-newer-finger-first/shots/a-tap-beside-the-thumb-that-woke-the-board-presses-once-the-thumb-rests-newer-finger-first-fail.ppm
+FAIL a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts
+  a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts step 9: expectNvs("dS", 0)
+    saw 1
+    on screen at 92305 ms:
+      HAPPY 60 DEC 4 3:06 PM Kip
+      ENERGY 80
+      UNDO
+      ATTEMPT LOG SEND
+    dimmed:
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=60 ymd=20261204 gained=10 prot=1 dA=0 dS=1 dW=0 dT=0 dE=0 dR=0 sA=0 sS=1 sW=0 sT=0 sE=0 sR=0 born=20261204 loggedDays=1 stage=0 streak=1 bestStreak=1 totalAttempts=0 totalSends=1 totalLogs=1 weekStart=20261130 weekGain=10 bestWeek=10 energy=80 lastCall=0 version=2
+    screenshot /tmp/qa-wake2/a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts/shots/a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts-fail.ppm
+FAIL a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts-newer-finger-first
+  a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts-newer-finger-first step 9: expectNvs("dS", 0)
+    saw 1
+    on screen at 92305 ms:
+      HAPPY 60 DEC 4 3:06 PM Kip
+      ENERGY 80
+      UNDO
+      ATTEMPT LOG SEND
+    dimmed:
+    nvs character=1 gained=0 happy=50 state=120 bytes ymd=20261204
+    saved happy=60 ymd=20261204 gained=10 prot=1 dA=0 dS=1 dW=0 dT=0 dE=0 dR=0 sA=0 sS=1 sW=0 sT=0 sE=0 sR=0 born=20261204 loggedDays=1 stage=0 streak=1 bestStreak=1 totalAttempts=0 totalSends=1 totalLogs=1 weekStart=20261130 weekGain=10 bestWeek=10 energy=80 lastCall=0 version=2
+    screenshot /tmp/qa-wake2/a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts-newer-finger-first/shots/a-tap-beside-the-finger-that-woke-the-board-presses-once-it-lifts-newer-finger-first-fail.ppm
+4 cases: 0 passed, 4 failed
