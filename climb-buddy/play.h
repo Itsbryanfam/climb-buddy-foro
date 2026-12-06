@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <math.h>
 #include <M5Unified.h>
 #include "calendar.h"
@@ -736,8 +737,15 @@ void blitSheet(M5Canvas &canvas, const uint16_t *sheet, int sheetW,
   }
 }
 
-// The strips are longer than the buttons and the panel, so each edge is
-// one continuous piece of the wall. ox/oy pick where along that wall to start.
+// An edge starts along its strip where the box sits on screen, moved back so
+// the edge fits, or at the strip's start when the edge is longer.
+int stripStart(int at, int edge, int length) {
+  return std::max(0, std::min(at, length - edge));
+}
+
+// Each edge is one continuous piece of the wall when its strip is long enough,
+// as it is for the buttons and the panel. A longer edge repeats its strip, so
+// no box reads past the strip art.
 void drawStripFrame(M5Canvas &canvas, RockStrips frame, int x, int y, int w, int h) {
   int t = frame.thick;
   int hw = w - 2 * t;
@@ -745,30 +753,24 @@ void drawStripFrame(M5Canvas &canvas, RockStrips frame, int x, int y, int w, int
   if (hw < 1 || vh < 1) {
     return;
   }
-  int hx = x;
-  if (hx + hw > frame.hlen) {
-    hx = frame.hlen - hw;
-  }
-  if (hx < 0) {
-    hx = 0;
-  }
-  int hy = y;
-  if (hy + vh > frame.vlen) {
-    hy = frame.vlen - vh;
-  }
-  if (hy < 0) {
-    hy = 0;
-  }
   canvas.startWrite();
   for (int which = 0; which < 4; which++) {
     int dx = (which == 1 || which == 3) ? x + w - t : x;
     int dy = (which >= 2) ? y + h - t : y;
     blitSheet(canvas, frame.corners + which * t * t, t, 0, 0, t, t, dx, dy);
   }
-  blitSheet(canvas, frame.top, frame.hlen, hx, 0, hw, t, x + t, y);
-  blitSheet(canvas, frame.bottom, frame.hlen, hx, 0, hw, t, x + t, y + h - t);
-  blitSheet(canvas, frame.left, t, 0, hy, t, vh, x, y + t);
-  blitSheet(canvas, frame.right, t, 0, hy, t, vh, x + w - t, y + t);
+  for (int done = 0, from = stripStart(x, hw, frame.hlen); done < hw; from = 0) {
+    int run = std::min(hw - done, frame.hlen - from);
+    blitSheet(canvas, frame.top, frame.hlen, from, 0, run, t, x + t + done, y);
+    blitSheet(canvas, frame.bottom, frame.hlen, from, 0, run, t, x + t + done, y + h - t);
+    done += run;
+  }
+  for (int done = 0, from = stripStart(y, vh, frame.vlen); done < vh; from = 0) {
+    int run = std::min(vh - done, frame.vlen - from);
+    blitSheet(canvas, frame.left, t, 0, from, t, run, x, y + t + done);
+    blitSheet(canvas, frame.right, t, 0, from, t, run, x + w - t, y + t + done);
+    done += run;
+  }
   canvas.endWrite();
 }
 

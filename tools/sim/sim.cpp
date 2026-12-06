@@ -975,6 +975,7 @@ namespace sim
 
 #include "fuzz.h"
 #include "anchors.h"
+#include "frames.h"
 
 #ifdef SIM_LAYOUT
 // --layout prints no geometry of its own. Every box and position comes from the
@@ -1718,6 +1719,7 @@ int main(int argc, char **argv)
     else if (a == "--tick-per-read") { sim::tickPerRead = true; }
     else if (fuzz::flag(argc, argv, i)) {}
     else if (a == "--check-anchors") { return anchors::check(); }
+    else if (a == "--check-frames") { return frames::check(); }
 #ifdef SIM_LAYOUT
     else if (a == "--layout")
     {
