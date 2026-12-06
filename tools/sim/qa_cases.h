@@ -842,6 +842,73 @@ std::vector<Scenario> qaCases(void)
     cases.insert(cases.end(), more->begin(), more->end());
   }
 
+  // The cave dresses every climber in its own gear for the shared pet's stage.
+  // Each climber's SCRAMBLER gear has a color the cave and the other climbers'
+  // SCRAMBLER gear lack, and every gear has a dark outline the cave lacks.
+  const int scramblerInk[4][3] = {{226, 56, 42}, {255, 210, 64}, {56, 128, 222}, {248, 112, 152}};
+  auto inPlace = [&](int who) {
+    const int *c = scramblerInk[who];
+    return expectColorIn(who * 80, 30, 80, 160, c[0], c[1], c[2]);
+  };
+  // The note's top, above the climber's name.
+  auto inNote = [&](int who) {
+    const int *c = scramblerInk[who];
+    return expectColorIn(kNoteRect.x, kNoteRect.y, kNoteRect.w, 90, c[0], c[1], c[2]);
+  };
+  const Action noGear = expectNoColorIn(0, 0, kScreenW, kScreenH, 24, 12, 8);
+  const Action someGear = expectColorIn(0, 0, kScreenW, kScreenH, 24, 12, 8);
+  // The top of each cave frame's head, read off the art by eye as
+  // tools/sim/anchors.h reads it, at rest and hopping. Kip stands in the
+  // cave in art of its own.
+  const ::Rect caveHeads[4][2] = {
+    {{42, 21, 13, 6}, {38, 21, 13, 6}},
+    {{42, 27, 9, 6}, {44, 28, 9, 6}},
+    {{34, 25, 13, 6}, {34, 26, 13, 6}},
+    {{38, 21, 13, 6}, {33, 21, 13, 6}},
+  };
+  auto onHeads = [&](bool hop) {
+    std::vector<Action> all;
+    for (int who = 0; who < 4; ++who)
+    {
+      ::Rect at = caveClimberRect(who, hop);
+      const ::Rect &head = caveHeads[who][hop];
+      all.push_back(expectColorIn(at.x + head.x, at.y + head.y, head.w, head.h, 24, 12, 8));
+    }
+    return all;
+  };
+  std::vector<Scenario> gearInCave = {
+    {"the-cave-dresses-each-climber-in-its-own-gear-for-the-pets-stage", kipAfter(2, 0), join({{
+      wait(500), tap("attempt"), wait(1000), expectText("SCRAMBLER"),
+    }, openCave, {
+      expectText("CHOOSE CLIMBER"), inPlace(0), inPlace(1), inPlace(2), inPlace(3),
+      tap("select.dusty"), wait(500), inNote(0), tap("info.back"), wait(500),
+      tap("select.kip"), wait(500), inNote(1), tap("info.back"), wait(500),
+      tap("select.craggy"), wait(500), inNote(2), tap("info.back"), wait(500),
+      tap("select.momo"), wait(500), inNote(3),
+    }})},
+    {"a-rookie-pets-cave-shows-no-gear-until-it-grows", kipAfter(2, 0), join({{wait(500)}, openCave, {
+      expectText("CHOOSE CLIMBER"), noGear, tap("select.kip"), wait(500), noGear,
+      tap("info.back"), wait(300), tap("select.back"), wait(300), tap("attempt"), wait(1000), expectText("SCRAMBLER"),
+    }, openCave, {
+      someGear,
+    }})},
+    // A pet saved with no climber boots into the first boot's cave.
+    {"a-first-boots-cave-shows-no-gear-until-a-climber-is-chosen", grown(1, kStages[1].days, 1), join({{
+      eraseStored("character"), reboot(), wait(500), expectText("CHOOSE CLIMBER"), expectNoText("BACK"), noGear,
+      tap("select.kip"), wait(500), noGear, tap("info.confirm"), wait(500), expectText("HAPPY"),
+    }, openCave, {
+      someGear,
+    }})},
+    // The climbers change pose every 420 ms. The checks land at 1890 ms and
+    // 2310 ms, each in the middle of a pose.
+    {"the-gear-sits-on-the-head-in-both-cave-poses", grown(1, kStages[4].days, 4), join({{wait(500)}, openCave, {
+      wait(372), shot("rest"),
+    }, onHeads(false), {
+      wait(420), shot("hop"),
+    }, onHeads(true)})},
+  };
+  cases.insert(cases.end(), gearInCave.begin(), gearInCave.end());
+
   // Presence. The seeds boot at 3:05 PM with nothing logged that day.
   const uint8_t day = 127;
   const uint8_t dayDim = 42;
