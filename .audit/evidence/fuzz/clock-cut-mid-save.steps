@@ -1,0 +1,13 @@
+start 1 80 1
+wait 500
+touch 160 220 90
+wait 300
+touch 140 168 90
+wait 300
+rtc 172800
+wait 300
+touch 136 90 90
+wait 300
+cut 0 -1
+touch 229 170 90
+wait 2000
