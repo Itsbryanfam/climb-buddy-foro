@@ -1921,8 +1921,9 @@ void drawPlay(M5Canvas &canvas, const PlayScene &scene) {
   if (scene.actor.frame && meetsClip(canvas, actorRect(scene.actor))) {
     blitSprite(canvas, scene.actor.frame->pixels, scene.actor.x, scene.actor.y, scene.actor.flip);
   }
-  drawGear(canvas, scene.actor, scene.gear);
+  // The gear goes on over the lamp.
   drawLamp(canvas, scene.lamp, scene.actor);
+  drawGear(canvas, scene.actor, scene.gear);
   if (scene.dust.on) {
     drawDust(canvas, scene.dust, kCharacters[scene.who].shadowHalf);
   }

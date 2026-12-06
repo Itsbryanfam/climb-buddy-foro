@@ -1027,6 +1027,7 @@ namespace sim
 #include "anchors.h"
 #include "frames.h"
 #include "facing.h"
+#include "lamps.h"
 
 #ifdef SIM_LAYOUT
 // --layout prints no geometry of its own. Every box and position comes from the
@@ -1772,6 +1773,7 @@ int main(int argc, char **argv)
     else if (a == "--check-anchors") { return anchors::check(); }
     else if (a == "--check-frames") { return frames::check(); }
     else if (a == "--check-facing") { return facing::check(); }
+    else if (a == "--check-lamps") { return lamps::check(); }
 #ifdef SIM_LAYOUT
     else if (a == "--layout")
     {

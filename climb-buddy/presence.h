@@ -123,8 +123,8 @@ const LampPicture &lampPicture(Facing drawn) {
     paintLamp(front, kLampFrontRows, kLampFrontW, kLampFrontH, false);
     painted = true;
   }
-  // The strap crosses the head a pixel below its top, and a side lamp sits
-  // toward the face.
+  // The pin is the housing's lowest pixel, so the strap crosses a pixel below
+  // it, and a side lamp sits toward the face.
   static const LampPicture pictures[3] = {
     {{left, kLampSideW, kLampSideH}, {4, 3}, 0, 2},
     {{front, kLampFrontW, kLampFrontH}, {3, 4}, 3, 2},
@@ -141,17 +141,28 @@ const LampPicture &wornLamp(const Actor &actor) {
   return lampPicture(actor.frame->facing);
 }
 
+// The lamp is worn across the brow, this far below the head anchor where a
+// hat, a flag's pole or a crown sits, and it draws under the gear, so a grown
+// climber shows both whole.
+const int kLampBelowHead = 6;
+
+Rect wornLampRect(const Actor &actor) {
+  const LampPicture &picture = wornLamp(actor);
+  Rect r = accessoryRect(picture.art, actor, picture.pin);
+  r.y += kLampBelowHead;
+  return r;
+}
+
 Rect lampRect(const Lamp &lamp, const Actor &actor) {
   if (!lamp.on || !actor.frame) {
     return kNoRect;
   }
-  const LampPicture &picture = wornLamp(actor);
-  return accessoryRect(picture.art, actor, picture.pin);
+  return wornLampRect(actor);
 }
 
 void lampLens(const Actor &actor, int &x, int &y) {
   const LampPicture &picture = wornLamp(actor);
-  Rect r = accessoryRect(picture.art, actor, picture.pin);
+  Rect r = wornLampRect(actor);
   x = r.x + (actor.flip ? picture.art.w - 1 - picture.lensX : picture.lensX);
   y = r.y + picture.lensY;
 }
@@ -221,7 +232,8 @@ void drawLamp(M5Canvas &canvas, const Lamp &lamp, const Actor &actor) {
     return;
   }
   const LampPicture &picture = wornLamp(actor);
-  drawAccessory(canvas, picture.art, actor, picture.pin);
+  Rect r = wornLampRect(actor);
+  blitPicture(canvas, picture.art.pixels, r.x, r.y, picture.art.w, picture.art.h, actor.flip);
 }
 
 // The evening call. From 19:00 a board whose climber has nothing logged that
