@@ -247,6 +247,9 @@ namespace sim
   };
 
   extern bool nvsCut;
+  extern int nvsWritesBeforeCut;
+  // The next RTC write arms a cut at the flash write after it.
+  extern bool cutAfterClockWrite;
 
   // The Core2's BM8563 keeps time across resets. A cleared chip reads 2000-01-01.
   // Its voltage-low flag stays set until the time is written.
@@ -293,6 +296,11 @@ namespace sim
       baseMs = millis();
       voltLow = false;
       event("clock", "%lld %lld", (long long)was, (long long)base);
+      if (cutAfterClockWrite)
+      {
+        cutAfterClockWrite = false;
+        nvsWritesBeforeCut = 0;
+      }
     }
   };
 

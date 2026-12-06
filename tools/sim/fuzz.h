@@ -27,6 +27,8 @@ namespace fuzz
   std::string replayPath;
 
   enum class Kind { Wait, Touch, Slide, Rtc, Cut, Tilt };
+  // What a planned touch can aim at by name, for the clock episode.
+  enum class Place { None, LogButton, ClockTile, DayMinus, DayPlus, ClockSave };
 
   struct Step
   {
@@ -35,6 +37,7 @@ namespace fuzz
     int x = 0, y = 0, x2 = 0, y2 = 0;
     long seconds = 0;
     uint32_t aim = 0, aim2 = 0;
+    Place place = Place::None;
     bool again = false;
     int writes = 0, bootWrites = -1;
     // A tilt's lean x, y and z in thousandths of g, as M5.Imu.lean takes them.
@@ -325,6 +328,39 @@ namespace fuzz
   // further for each 86400 past it.
   long secondsUntil(long dayAt) { return (dayAt % 86400 - (long)(M5.Rtc.now() % 86400) + 86400) % 86400 + dayAt / 86400 * 86400; }
 
+  // The clock sheet opened from play, the RTC one to three days on while the
+  // sheet holds off its reads, the day stepped, and the save, mostly under a
+  // cut. A save of a day between the pet's and the RTC's, cut after the RTC
+  // write, is the case it is drawn toward.
+  std::vector<Step> clockEpisode(Rng &rng)
+  {
+    auto at = [](Place place) {
+      Step s = {Kind::Touch, 90};
+      s.place = place;
+      return s;
+    };
+    const Step settle = {Kind::Wait, 300};
+    std::vector<Step> e = {at(Place::LogButton), settle, at(Place::ClockTile), settle};
+    Step jump = {Kind::Rtc, 0};
+    jump.seconds = rng.in(1, 3) * 86400L;
+    e.push_back(jump);
+    Place day = rng.in(0, 3) ? Place::DayPlus : Place::DayMinus;
+    for (int n = rng.in(1, 3); n > 0; --n)
+    {
+      e.push_back(at(day));
+      e.push_back(settle);
+    }
+    if (rng.in(0, 3))
+    {
+      Step cut = {Kind::Cut, 0};
+      cut.writes = rng.in(0, 1);
+      e.push_back(cut);
+    }
+    e.push_back(at(Place::ClockSave));
+    e.push_back(settle);
+    return e;
+  }
+
   Plan plan(uint32_t seed)
   {
     Rng rng{seed};
@@ -442,6 +478,14 @@ namespace fuzz
       }
       steps.push_back(tilt);
     }
+    // One seed in five gets a clock episode, from its own stream, so the
+    // other seeds keep their steps.
+    Rng clocks{seed ^ 0xc10cu};
+    if (clocks.in(0, 4) == 0)
+    {
+      std::vector<Step> episode = clockEpisode(clocks);
+      steps.insert(steps.begin() + clocks.in(0, (int)steps.size()), episode.begin(), episode.end());
+    }
     p.steps = steps;
     return p;
   }
@@ -493,6 +537,20 @@ namespace fuzz
     y = pick.in(r.y, r.y + r.h - 1);
   }
 
+  Rect placeRect(Place place)
+  {
+    switch (place)
+    {
+    case Place::LogButton: return buttonRect(BarButton::Log);
+    case Place::ClockTile: return logTileRect(LogTile::Clock);
+    case Place::DayMinus: return clockControlRect(ClockControl::DayMinus);
+    case Place::DayPlus: return clockControlRect(ClockControl::DayPlus);
+    case Place::ClockSave: return clockControlRect(ClockControl::Save);
+    case Place::None: break;
+    }
+    return kNoRect;
+  }
+
   Step resolve(const Step &planned, int &lastX, int &lastY)
   {
     Step s = planned;
@@ -506,6 +564,13 @@ namespace fuzz
     if (s.kind != Kind::Touch && s.kind != Kind::Slide) { return s; }
     if (s.aim) { aimAt(s.aim, s.x, s.y); }
     if (s.aim2) { aimAt(s.aim2, s.x2, s.y2); }
+    if (s.place != Place::None)
+    {
+      Rect r = placeRect(s.place);
+      s.x = r.x + r.w / 2;
+      s.y = r.y + r.h / 2;
+      s.place = Place::None;
+    }
     if (s.again)
     {
       s.x += lastX;
@@ -632,13 +697,15 @@ namespace fuzz
     return p;
   }
 
-  int rtcDay(uint32_t ms)
+  int dayOf(time_t base, uint32_t baseMs, uint32_t ms)
   {
-    time_t t = M5.Rtc.base + std::max<int32_t>(0, (int32_t)(ms - M5.Rtc.baseMs)) / 1000;
+    time_t t = base + std::max<int32_t>(0, (int32_t)(ms - baseMs)) / 1000;
     struct tm v;
     gmtime_r(&t, &v);
     return v.tm_year + 1900 < 2024 ? 0 : packYmd(v.tm_year + 1900, v.tm_mon + 1, v.tm_mday);
   }
+
+  int rtcDay(uint32_t ms) { return dayOf(M5.Rtc.base, M5.Rtc.baseMs, ms); }
 
   int earned(const Pet &b, const Count &c) { return std::max(0, std::min({c.gain, kDailyCap - b.progress.gained, 100 - b.happiness})); }
 
@@ -1265,6 +1332,25 @@ namespace fuzz
     exit(1);
   }
 
+  // A clock save only relabels the day, so the boot after a cut inside one
+  // loads the pet as the whole save leaves it or as no save would, each up to
+  // the day it is labeled with.
+  void checkClockCut(const Pet &left)
+  {
+    const Pet &b = current.before.pet;
+    uint32_t now = millis();
+    int rtcWas = dayOf(current.rtcBase, current.rtcBaseMs, now);
+    current.tally[b.progress.ymd != 0 && b.progress.ymd < rtcWas ? "cuts-mid-clock-save-behind-the-rtc" : "cuts-mid-clock-save"] += 1;
+    Pet none = rolledTo(b, rtcWas);
+    Pet whole = relabeled(b, rtcDay(now));
+    Pet booted = rolledTo(left, rtcDay(now));
+    auto keeps = [&](const Pet &want) { return same(relabeled(booted, want.progress.ymd), want); };
+    check("cut-keeps-a-whole-clock-save", keeps(none) || keeps(whole), [&] {
+      return str("power failed saving the clock from day %d to %d with the pet on day %d, and the next boot loads %s, want %s or %s",
+                 rtcWas, rtcDay(now), b.progress.ymd, describe(booted).c_str(), describe(whole).c_str(), describe(none).c_str());
+    });
+  }
+
   [[noreturn]] void powerCut(bool booting)
   {
     int landed = (int)(sim::nvsWrites - current.writesAtArm);
@@ -1278,6 +1364,7 @@ namespace fuzz
                  current.armedAt.c_str(), describe(left, current.whole).c_str(), describe(current.whole, left).c_str());
     });
     checkSaved(left.pet, "after the power cut, NVS holds the pet with");
+    if (!booting && (M5.Rtc.base != current.rtcBase || M5.Rtc.baseMs != current.rtcBaseMs)) { checkClockCut(left.pet); }
     reboot(booting ? -1 : current.bootWrites);
   }
 
@@ -1334,6 +1421,8 @@ namespace fuzz
     checkGame(current.before, now);
     const char *seen = view();
     if (strcmp(seen, current.view) != 0) { current.tally[std::string("views-") + seen] += 1; }
+    // checkClockCut needs the pet and the RTC as this loop found them.
+    if (sim::nvsCut) { powerCut(false); }
     current.view = seen;
     current.before = now;
     current.undoBefore = undoTo;
@@ -1342,7 +1431,6 @@ namespace fuzz
     current.rtcBase = M5.Rtc.base;
     current.rtcBaseMs = M5.Rtc.baseMs;
     current.sleepDay = 0;
-    if (sim::nvsCut) { powerCut(false); }
     current.writesAtLoop = sim::nvsWrites;
   }
 

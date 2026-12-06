@@ -376,8 +376,16 @@ void saveClock() {
   // A power cut between the RTC write and the save must not leave the saved
   // day behind the RTC, or the next boot decays days that never passed, so the
   // write that moves the day back goes first. Either way the boot relabels.
+  // The open sheet holds off the RTC's reads, so the saved day can lag the
+  // RTC's. It catches up first, so a cut after the RTC write never leaves it
+  // behind a day between the two.
   int day = packYmd(clockYear, clockMonth, clockDay);
-  bool forward = day >= todayYmd();
+  int today = todayYmd();
+  if (pet.progress.ymd != 0 && pet.progress.ymd < today) {
+    relabel(pet, today);
+    remember();
+  }
+  bool forward = day >= today;
   if (forward) {
     relabel(pet, day);
     remember();
