@@ -34,6 +34,12 @@ struct ArtFrame {
   Facing facing;
 };
 
+// Whether to mirror a frame so it faces right, or left. A frame drawn facing
+// front looks the same either way round and is never mirrored.
+inline bool flipToFace(const ArtFrame &frame, bool right) {
+  return frame.facing != Facing::Front && (frame.facing == Facing::Right) != right;
+}
+
 struct ArtClip {
   const ArtFrame *frames;
   uint8_t count;
