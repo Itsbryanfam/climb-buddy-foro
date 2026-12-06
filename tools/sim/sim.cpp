@@ -1664,7 +1664,8 @@ namespace qa
     rec.shot("fail");
     printf("%s step %zu: %s\n", rec.scenario.c_str(), step + 1, want);
     if (!saw.empty()) { printf("  saw %s\n", saw.c_str()); }
-    printf("  on screen at %u ms:\n", sim::clockMs);
+    if (M5.Display.panel.asleep) { printf("  the display is asleep at %u ms, so nothing shows; its memory holds:\n", sim::clockMs); }
+    else { printf("  on screen at %u ms:\n", sim::clockMs); }
     for (const std::string &row : rows(rec.screen)) { printf("    %s\n", row.c_str()); }
     printf("  dimmed:\n");
     for (const std::string &row : rows(rec.screen, inkDimmed)) { printf("    %s\n", row.c_str()); }
