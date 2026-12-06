@@ -219,7 +219,7 @@ git worktree add /tmp/before HEAD~1
 python3 tools/eval/ab.py --seed 7 --packet /tmp/packet --key /tmp/key.json --a-sketch /tmp/before/climb-buddy --b-sketch climb-buddy
 ```
 
-`.audit/evidence/tamagotchi-judging.md` records how the parts above were judged this way. Each was judged against the app without it, and stayed only if the version with it won twice, with the labels swapped the second time. The headlamp was asked for, so it stayed though one of its rounds saw no difference. One pet per climber lost to one shared pet and was dropped.
+`tools/eval/judging.md` records how the parts above were judged this way. Each was judged against the app without it, and stayed only if the version with it won twice, with the labels swapped the second time. The headlamp was asked for, so it stayed though one of its rounds saw no difference. One pet per climber lost to one shared pet and was dropped.
 
 ## Roadmap
 
