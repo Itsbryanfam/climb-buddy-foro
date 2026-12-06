@@ -12,6 +12,7 @@ the whole tree at that commit, unpacked to a temp folder. It keeps:
   parity/*.csv           sim --fixed-step --all, the scenarios bench.py --parity compares
   bench/*.csv            sim, the scenarios bench.py measures
   life/<day>/*.csv       each day in life.h, built with -DSIM_LIFE and run as tools/eval/record.py runs it
+  layout.json            sim --layout, every box, touch area, and label tools/check_text_layout.py checks
   fuzz.txt               tools/sim/fuzz.py --seeds 1-200
 
 compare prints every case, row, and fuzz count that differs between two
@@ -21,6 +22,7 @@ recordings, and exits non-zero when any does.
 import argparse
 import csv
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -101,6 +103,13 @@ def record(args):
             subprocess.run([str(life), "--out", str(fresh(out / "life" / day)), day], check=True, stdout=subprocess.DEVNULL)
             print("life: %s recorded" % day)
 
+        env = dict(os.environ, SIM_NAME="equivalence-layout", SIM_DEFS=("-DSIM_LAYOUT " + defs).strip())
+        subprocess.run([str(root / "tools/sim/build.sh"), str(sketch)], check=True, env=env, stdout=subprocess.DEVNULL)
+        shown = subprocess.run([str(root / "tools/sim/build/equivalence-layout/sim"), "--layout"], check=True,
+                               capture_output=True, text=True).stdout
+        (out / "layout.json").write_text(shown)
+        print("layout recorded")
+
         fuzz = subprocess.run([sys.executable, str(root / "tools/sim/fuzz.py"), "--seeds", "1-200", "--out",
                                str(Path(work) / "fuzz")] + flag, capture_output=True, text=True)
         (out / "fuzz.txt").write_text(fuzz.stdout)
@@ -135,6 +144,31 @@ def compare_csvs(base, new, label, report):
     return differ
 
 
+def leaves(value, path=""):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from leaves(item, "%s.%s" % (path, key))
+    elif isinstance(value, list):
+        for i, item in enumerate(value):
+            yield from leaves(item, "%s[%d]" % (path, i))
+    else:
+        yield path, value
+
+
+def compare_layout(base, new, report):
+    a = dict(leaves(json.loads((base / "layout.json").read_text())))
+    b = dict(leaves(json.loads((new / "layout.json").read_text())))
+    if a == b:
+        report.append("  %-28s %-13s identical, %d values" % ("layout (sim --layout)", "layout.json", len(a)))
+        return 0
+    paths = sorted(set(a) | set(b))
+    changed = [path for path in paths if a.get(path) != b.get(path)]
+    report.append("  %-28s %-13s DIFFERS: %d of %d values" % ("layout (sim --layout)", "layout.json", len(changed), len(paths)))
+    for path in changed[:20]:
+        report.append("    %s: %s -> %s" % (path, a.get(path, "(none)"), b.get(path, "(none)")))
+    return 1
+
+
 def fuzz_counts(path):
     lines = Path(path).read_text().splitlines()
     exercised = next((line for line in lines if line.startswith("exercised: ")), "exercised: ")
@@ -165,6 +199,7 @@ def compare(args):
     days = sorted({p.name for p in (base / "life").iterdir()} | {p.name for p in (new / "life").iterdir()})
     for day in days:
         differ += compare_csvs(base / "life" / day, new / "life" / day, "life " + day, report)
+    differ += compare_layout(base, new, report)
     report.append("")
 
     head_a, counts_a, findings_a = fuzz_counts(base / "fuzz.txt")
