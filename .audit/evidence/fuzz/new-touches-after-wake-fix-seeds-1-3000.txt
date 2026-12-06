@@ -1,0 +1,9 @@
+python3 tools/sim/fuzz.py --seeds 1-3000, after the wake-touch fix
+
+3000 seeds, 259.82 device-hours, 3000 clean
+exercised: attempts 9241, boots-needing-the-clock 1176, boots-that-relabel 996, boots-that-roll 1196, calls-answered 937, calls-from-sleep 463, calls-unanswered 591, calls-under-a-resting-thumb 131, calls-while-awake 1106, cancels-while-the-clock-is-required 1265, clock-relabels 1078, cuts 2902, cuts-after-0-writes 1046, cuts-after-1-writes 851, cuts-after-10-writes 22, cuts-after-11-writes 13, cuts-after-12-writes 7, cuts-after-2-writes 559, cuts-after-3-writes 89, cuts-after-4-writes 73, cuts-after-5-writes 75, cuts-after-6-writes 46, cuts-after-7-writes 43, cuts-after-8-writes 49, cuts-after-9-writes 29, cuts-armed 5066, cuts-in-boot 25, cuts-mid-clock-save 8, cuts-mid-clock-save-behind-the-rtc 37, cuts-mid-loop 201, dims 3438, endurances 788, gains-held-at-100 654, level-ups 1197, logs-that-roll 290, maxes 6505, night-climbs 2578, reboots 2902, relabels 1129, rests 784, rollovers 4630, rounds-played 104, rtc-jumps 10037, rtc-jumps-back 1745, sends 9352, sleeps 2712, starts-foreign-v1-blob-over-old-keys 341, starts-foreign-v2-blob-over-old-keys 356, starts-nothing 579, starts-old-keys 325, starts-v1-blob 372, starts-v1-blob-over-old-keys 368, starts-v2 340, starts-v2-over-old-keys 319, streaks-ended 2137, summary-closes 762, taps-beside-a-resting-thumb 3513, taps-of-1-to-5-ms 5279, taps-of-1-to-5-ms-while-asleep 501, thumb-rests 2734, thumb-rests-past-the-dim-time 226, thumb-rests-past-the-sleep-time 805, tilts 57850, tilts-held-in-the-game 257, trainings 809, undos 2626, views-cave 13111, views-clock 1161, views-game 751, views-log 10348, views-note 11938, views-play 15307, views-stats 762, views-summary 989, wake-touches 2395, wakes 2199, warm-ups 790, weeks-turned 1763
+
+real	4m2.667s
+user	30m34.617s
+sys	0m7.718s
+DONE

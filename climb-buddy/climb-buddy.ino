@@ -668,6 +668,9 @@ uint32_t touchedAt = 0;
 // The touch interrupt ended the last light sleep. The finger may have lifted
 // before the first read of the touch chip after the wake.
 bool wokeByTouch = false;
+// A finger in use has stayed down since the touch that woke the board. A
+// finger that lands before then is part of that touch, so it presses nothing.
+bool wakeTouchDown = false;
 // The backlight level last set.
 uint8_t light = kLightDay;
 // When the call started, the next note of its tune, the motor's level, and
@@ -961,6 +964,7 @@ bool stepPresence(uint32_t now) {
   if (touching || roundInPlay()) {
     touchedAt = now;
   }
+  wakeTouchDown = wakeTouchDown && touching;
   if (presence == Presence::Asleep) {
     // The date may have turned while the board slept.
     if (screen == Screen::Play && overlay != kOverlayClock) {
@@ -968,6 +972,7 @@ bool stepPresence(uint32_t now) {
     }
     if (landed || wokeByTouch) {
       wokeByTouch = false;
+      wakeTouchDown = touching;
       presence = Presence::Awake;
       touchedAt = now;
       ownerId = kNoOwner;
@@ -1061,6 +1066,9 @@ void setup() {
 
 // loop() runs over and over for as long as the board is on.
 bool handleTouch(uint32_t now) {
+  if (wakeTouchDown) {
+    return false;
+  }
   const m5::Touch_Class::touch_detail_t *pressed = nullptr;
   const m5::Touch_Class::touch_detail_t *owner = nullptr;
   for (int i = 0; i < M5.Touch.getCount(); ++i) {
